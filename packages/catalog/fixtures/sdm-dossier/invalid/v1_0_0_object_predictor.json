@@ -1,0 +1,81 @@
+{
+  "type": "Feature",
+  "stac_version": "1.0.0",
+  "stac_extensions": [
+    "https://marinesensitivity.github.io/stac-sdm/v1.0.0/schema.json"
+  ],
+  "id": "synthetic_envelope_static",
+  "collection": "synthetic_envelope",
+  "bbox": [
+    -71,
+    40,
+    -65,
+    45
+  ],
+  "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+      [
+        [
+          -71,
+          40
+        ],
+        [
+          -65,
+          40
+        ],
+        [
+          -65,
+          45
+        ],
+        [
+          -71,
+          45
+        ],
+        [
+          -71,
+          40
+        ]
+      ]
+    ]
+  },
+  "properties": {
+    "datetime": null,
+    "title": "synthetic stac-sdm 1.0.0 item, as published catalogs declare it",
+    "sdm:response_type": "suitability",
+    "sdm:method": "env_envelope",
+    "sdm:source_authority": "synthetic",
+    "sdm:temporal_interval": "static",
+    "sdm:value_unit": "percent",
+    "sdm:value_range": [
+      0,
+      100
+    ],
+    "sdm:predictors": [
+      {
+        "name": "depth",
+        "unit": "m"
+      },
+      "sst"
+    ],
+    "sdm:taxon": {
+      "scientific_name": "Alopias vulpinus",
+      "authorities": {
+        "worms": 105836,
+        "gbif": 2420694
+      },
+      "group": "fish",
+      "redlist_code": "VU"
+    }
+  },
+  "assets": {
+    "data": {
+      "href": "./suitability.tif",
+      "type": "image/tiff; application=geotiff; profile=cloud-optimized",
+      "roles": [
+        "data"
+      ]
+    }
+  },
+  "links": []
+}

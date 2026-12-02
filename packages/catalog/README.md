@@ -67,16 +67,28 @@ profiles define themselves (`atlas:flower`, `h3:layout`, `sdm:evaluation` ...) a
   is required, one string per cube dimension (at least one); `atlas:value_range` is [n, n], `atlas:absent` a boolean;
   on assets `atlas:bidx` (integer >= 1), `atlas:rescale` ([n, n] or `auto`), `atlas:colormap`, `atlas:value_column`,
   `atlas:key_column`, `atlas:id_field` (strings) and `sdm:h3_resolution` (0 to 15).
-- **`sdm-dossier`**: the stac-sdm 1.1 fields proposed for species distribution model products
-  (`atlas/pipeline/docs/stac-sdm-proposal.md`) on the 1.0.0 fields
-  ([schema](https://marinesensitivity.github.io/stac-sdm/v1.0.0/schema.json)). Written by the atlas pipeline and
-  `workflows/R`; read by the atlas species dossier. The fields are in `properties` on an Item and at the top level on a
-  Collection. Rules: `sdm:response_type` (the 1.0.0 values plus `richness` and `uncertainty`), `sdm:method`,
-  `sdm:source_authority` and `sdm:temporal_interval` are required; `sdm:taxa` (each with `scientific_name`, maybe
-  `authorities` worms, botw, itis, gbif, iucn, `common_name`, `group`, `redlist_code`) and `sdm:taxon` exclude each
-  other; `sdm:aggregation` has `method` (mean, sum, max, min, richness, share, composite), maybe `of` and `n`;
-  `sdm:evaluation` has at least one metric (`name`, `value`, maybe `partition` train, test or cv), maybe `roc`
-  (`fpr`, `tpr`) and `notes`; each of `sdm:response_curves` has `predictor`, `x` and `y`, maybe `unit` and `density`.
+- **`sdm-dossier`** (profile 1.1): the `sdm:` fields of a species distribution model product, read by what the
+  document declares. Written by the atlas pipeline and `workflows/R`; read by the atlas species dossier. The fields are
+  in `properties` on an Item and at the top level on a Collection. In every document `sdm:response_type` (the 1.0.0
+  values plus `richness` and `uncertainty`), `sdm:method`, `sdm:source_authority` and `sdm:temporal_interval` (a string,
+  so `annual` passes) are required, and `sdm:taxa` (each with `scientific_name`, maybe `authorities` worms, botw, itis,
+  gbif, iucn, `common_name`, `group`, `redlist_code`) and `sdm:taxon` exclude each other.
+  - A document whose `stac_extensions` names **stac-sdm 1.1** or a later 1.x
+    ([schema](https://oceanmetrics.io/stac-sdm/v1.1.0/schema.json)) takes the 1.1 shapes: each of `sdm:predictors` is a
+    plain name or a Predictor Object (`name`, maybe `title`, `description`, `unit`, `temporal` static, climatology or
+    dynamic, `depth`, `importance` with `value` and maybe `metric`, `asset`, `href`, `variable`); `sdm:aggregation` has
+    `method` (an open word), maybe `of`, `level`, `group` and `n_taxa` (at least 1); `sdm:evaluation` has metrics
+    (`name`, `value`, maybe `partition`, an open word, and `threshold`, a number), `notes`, or both. The curves are in
+    the diagnostics bundle, so `sdm:evaluation.roc` and `sdm:response_curves` are refused.
+  - Every other document, one that declares the 1.0.0 identifier
+    ([schema](https://marinesensitivity.github.io/stac-sdm/v1.0.0/schema.json)) or none, takes the rules of profile 1.0
+    unchanged, the 1.0.0 fields with those proposed for 1.1 before it was written
+    (`atlas/pipeline/docs/stac-sdm-proposal.md`): `sdm:predictors` are strings; `sdm:aggregation` has `method` (mean,
+    sum, max, min, richness, share, composite), maybe `of` and `n`; `sdm:evaluation` has at least one metric (`name`,
+    `value`, maybe `partition` train, test or cv), maybe `roc` (`fpr`, `tpr`) and `notes`; each of
+    `sdm:response_curves` has `predictor`, `x` and `y`, maybe `unit` and `density`. `fixtures/sdm-dossier/` keeps the
+    profile 1.0.0 schema, and a test holds these rules to it key for key.
+
   The 1.0.0 fields are typed loosely, as used today: `sdm:taxon.group` is a string in the atlas pipeline and a boolean
   in the MST manifest, and both pass. Reader checks the schema cannot express: `roc.fpr` and `roc.tpr` have equal
   length, and so do a curve's `x`, `y` and `density`.

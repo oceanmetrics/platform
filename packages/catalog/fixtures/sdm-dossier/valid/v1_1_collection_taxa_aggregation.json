@@ -1,0 +1,43 @@
+{
+  "type": "Collection",
+  "stac_version": "1.1.0",
+  "stac_extensions": [
+    "https://oceanmetrics.io/stac-sdm/v1.1.0/schema.json"
+  ],
+  "id": "synthetic_shark_richness",
+  "license": "CC-BY-4.0",
+  "links": [],
+  "title": "synthetic stac-sdm 1.1 collection: taxa and their aggregation",
+  "description": "synthetic fixture: a multi-taxon product that declares stac-sdm 1.1, with its taxa and the 1.1 aggregation (an open method, level, group, n_taxa) at the top level.",
+  "sdm:response_type": "richness",
+  "sdm:method": "derived_merge",
+  "sdm:source_authority": "synthetic",
+  "sdm:temporal_interval": "seasonal",
+  "sdm:value_unit": "species",
+  "sdm:aggregation": {
+    "method": "weighted_sum",
+    "of": "probability",
+    "level": "group",
+    "group": "shark",
+    "n_taxa": 2
+  },
+  "sdm:taxa": [
+    {
+      "scientific_name": "Alopias vulpinus",
+      "common_name": "Common thresher",
+      "authorities": {
+        "worms": 105836
+      },
+      "group": "shark",
+      "redlist_code": "VU"
+    },
+    {
+      "scientific_name": "Carcharodon carcharias",
+      "authorities": {
+        "worms": "105838",
+        "itis": 159903
+      },
+      "group": "shark"
+    }
+  ]
+}

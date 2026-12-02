@@ -1,0 +1,128 @@
+{
+  "type": "Feature",
+  "stac_version": "1.1.0",
+  "stac_extensions": [
+    "https://oceanmetrics.io/stac-sdm/v1.1.0/schema.json"
+  ],
+  "id": "synthetic_gam_annual",
+  "collection": "synthetic_gam",
+  "bbox": [
+    -71,
+    40,
+    -65,
+    45
+  ],
+  "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+      [
+        [
+          -71,
+          40
+        ],
+        [
+          -65,
+          40
+        ],
+        [
+          -65,
+          45
+        ],
+        [
+          -71,
+          45
+        ],
+        [
+          -71,
+          40
+        ]
+      ]
+    ]
+  },
+  "properties": {
+    "datetime": null,
+    "title": "synthetic stac-sdm 1.1 item: predictor objects, a metric threshold, an annual interval",
+    "sdm:response_type": "probability",
+    "sdm:method": "gam",
+    "sdm:source_authority": "synthetic",
+    "sdm:temporal_interval": "annual",
+    "sdm:value_unit": "unitless",
+    "sdm:value_range": [
+      0,
+      1
+    ],
+    "sdm:taxon": {
+      "scientific_name": "Alopias vulpinus",
+      "common_name": "Common thresher",
+      "authorities": {
+        "worms": 105836
+      },
+      "group": "shark",
+      "redlist_code": "VU"
+    },
+    "sdm:predictors": [
+      {
+        "name": "sst",
+        "title": "Sea surface temperature",
+        "description": "monthly mean, synthetic",
+        "unit": "degC",
+        "temporal": "dynamic",
+        "depth": "surface",
+        "importance": {
+          "value": 0.52,
+          "metric": "permutation"
+        },
+        "asset": "predictor_sst"
+      },
+      {
+        "unit": "m",
+        "temporal": "static",
+        "importance": {
+          "value": 0.31
+        },
+        "href": "https://example.org/stac/bathymetry/item.json",
+        "variable": "elevation"
+      },
+      {
+        "name": "o2",
+        "temporal": "climatology",
+        "depth": 200
+      },
+      "chl"
+    ],
+    "sdm:evaluation": {
+      "metrics": [
+        {
+          "name": "auc",
+          "value": 0.87,
+          "partition": "validation"
+        },
+        {
+          "name": "tss",
+          "value": 0.61,
+          "partition": "cv",
+          "threshold": 0.42
+        }
+      ],
+      "notes": "synthetic values"
+    }
+  },
+  "assets": {
+    "data": {
+      "href": "./probability.tif",
+      "type": "image/tiff; application=geotiff; profile=cloud-optimized",
+      "roles": [
+        "data"
+      ]
+    },
+    "predictor_sst": {
+      "href": "./sst.tif",
+      "type": "image/tiff; application=geotiff; profile=cloud-optimized",
+      "roles": [
+        "predictor"
+      ],
+      "sdm:predictor": "sst"
+    }
+  },
+  "links": []
+}

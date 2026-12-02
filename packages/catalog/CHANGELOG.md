@@ -1,5 +1,29 @@
 # Changelog
 
+## 0.6.2 (unreleased)
+
+- **`sdm-dossier` profile 1.1 reads stac-sdm 1.1 documents** (`$id` `.../sdm-dossier/v1.1.0/schema.json`). A document
+  whose `stac_extensions` names stac-sdm 1.1 or a later 1.x (`https://oceanmetrics.io/stac-sdm/v1.1.0/schema.json`)
+  takes the 1.1 shapes: `sdm:predictors` as plain names or Predictor Objects (`name`, `title`, `description`, `unit`,
+  `temporal`, `depth`, `importance`, `asset`, `href`, `variable`), a metric's `threshold` and an open `partition`,
+  `sdm:aggregation` with an open `method`, `level`, `group` and `n_taxa`, and a `sdm:evaluation` of metrics, notes or
+  both. Why: the profile was written from the 1.1 proposal, before the spec, and refused what the spec then defined
+  (`'threshold' was unexpected`, a Predictor Object `is not of type 'string'`), so the atlas pipeline could not build a
+  collection that declares 1.1.
+- **A document that does not declare 1.1 is read exactly as before**: the 1.0.0 identifier, or none, takes the rules
+  of profile 1.0 unchanged (a Predictor Object, a `threshold`, `level`, `group` or `n_taxa` are still refused there).
+  The profile 1.0.0 schema is kept in `fixtures/sdm-dossier/profile-v1.0.0.schema.json` and a test compares the rules
+  with it key for key.
+- In a 1.1 document the profile refuses what stac-sdm 1.1 moved or renamed: `sdm:evaluation.roc` and
+  `sdm:response_curves` (the curves are in the diagnostics bundle) and `sdm:aggregation.n` (now `n_taxa`).
+- Already accepted, now tested for a 1.1 document: `sdm:taxa`, the `richness` and `uncertainty` response types, and
+  the `annual` interval (`sdm:temporal_interval` is a string in both branches).
+- Types `SdmFields11`, `SdmPredictor`, `SdmAggregation11`, `SdmMetric11`, `SdmEvaluation11`; `STAC_SDM_1_1` and
+  `declaresSdm11(doc)`, the test the profile branches on. `SdmFields` is unchanged.
+- Fixtures: `sdm-dossier/valid/v1_1_item_predictors_evaluation.json`, `v1_1_collection_taxa_aggregation.json`,
+  `v1_0_0_item_declared.json`; `invalid/v1_1_predictor_without_name.json`, `v1_1_aggregation_n.json`,
+  `v1_1_response_curves_in_fields.json`, `v1_0_0_object_predictor.json`, `v1_0_0_metric_threshold.json`.
+
 ## 0.6.1 (unreleased)
 
 - **`atlas-collection` profile 1.1: `atlas:profile`** (new, optional; `$id` `.../atlas-collection/v1.1.0/schema.json`).

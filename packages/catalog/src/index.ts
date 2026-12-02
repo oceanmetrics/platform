@@ -211,6 +211,27 @@ export interface SdmTaxon { scientific_name: string; authorities?: SdmAuthoritie
 export interface SdmAggregation { method: 'mean' | 'sum' | 'max' | 'min' | 'richness' | 'share' | 'composite'; of?: string; n?: number }
 export interface SdmMetric { name: string; value: number; partition?: 'train' | 'test' | 'cv' }
 export interface SdmEvaluation { metrics: SdmMetric[]; roc?: { fpr: number[]; tpr: number[] }; notes?: string }
+/** one predictor of a document that declares stac-sdm 1.1 (a Predictor Object); a plain name stands for `{ name }`. */
+export interface SdmPredictor {
+  name: string
+  title?: string
+  description?: string
+  unit?: string
+  temporal?: 'static' | 'climatology' | 'dynamic'
+  /** metres below the surface, or a named level (surface, bottom, mean). */
+  depth?: number | string
+  importance?: { value: number; metric?: string }
+  /** where the surface is: an asset key of the same document, a link, a variable of a data cube. */
+  asset?: string
+  href?: string
+  variable?: string
+}
+/** `sdm:aggregation` of a document that declares stac-sdm 1.1: an open method, and `n_taxa` in place of `n`. */
+export interface SdmAggregation11 { method: string; of?: string; level?: string; group?: string; n_taxa?: number }
+/** a metric of a document that declares stac-sdm 1.1: an open partition, and the threshold of a threshold-dependent metric. */
+export interface SdmMetric11 { name: string; value: number; partition?: string; threshold?: number }
+/** `sdm:evaluation` of a document that declares stac-sdm 1.1: metrics, notes or both; the curves are in the diagnostics bundle. */
+export interface SdmEvaluation11 { metrics?: SdmMetric11[]; notes?: string }
 export interface SdmResponseCurve { predictor: string; unit?: string; x: number[]; y: number[]; density?: number[] }
 /** the sdm fields: in `properties` of an Item, at the top level of a Collection. */
 export interface SdmFields {
@@ -229,4 +250,18 @@ export interface SdmFields {
   'sdm:evaluation'?: SdmEvaluation
   'sdm:response_curves'?: SdmResponseCurve[]
   [key: `sdm:${string}`]: unknown
+}
+/** the sdm fields of a document whose `stac_extensions` names stac-sdm 1.1 (`STAC_SDM_1_1`): the 1.1 shapes of the
+ * predictors, the aggregation and the evaluation, and no `sdm:response_curves`. */
+export interface SdmFields11 extends Omit<SdmFields, 'sdm:predictors' | 'sdm:aggregation' | 'sdm:evaluation' | 'sdm:response_curves'> {
+  'sdm:predictors'?: (string | SdmPredictor)[]
+  'sdm:aggregation'?: SdmAggregation11
+  'sdm:evaluation'?: SdmEvaluation11
+  'sdm:response_curves'?: never
+}
+/** a `stac_extensions` entry that declares stac-sdm 1.1 or a later 1.x: the test the `sdm-dossier` profile branches on. */
+export const STAC_SDM_1_1 = /^https:\/\/oceanmetrics\.io\/stac-sdm\/v1\.[1-9][0-9]*\.[0-9]+\/schema\.json$/
+/** whether `doc` declares stac-sdm 1.1 (so its sdm fields are `SdmFields11`); any other document is read as before. */
+export function declaresSdm11(doc: { stac_extensions?: unknown }): boolean {
+  return Array.isArray(doc.stac_extensions) && doc.stac_extensions.some(x => typeof x === 'string' && STAC_SDM_1_1.test(x))
 }

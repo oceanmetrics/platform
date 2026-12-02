@@ -1,8 +1,8 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://oceanmetrics.io/schemas/sdm-dossier/v1.0.0/schema.json",
-  "title": "sdm-dossier: the stac-sdm 1.1 fields of a species distribution model product",
-  "description": "The sdm: fields proposed for stac-sdm 1.1 (atlas/pipeline/docs/stac-sdm-proposal.md) on top of the 1.0.0 fields (https://marinesensitivity.github.io/stac-sdm/v1.0.0/schema.json): the richness and uncertainty response types, the taxa and the aggregation of a multi-species product, the model evaluation and the response curves. On an Item (type Feature) the fields are in properties; on a Collection they are at the top level. The 1.0.0 fields are typed loosely, as producers use them today. Written by the atlas pipeline and workflows/R; read by the atlas species dossier. STAC core is out of scope: only type, stac_version, id and the profile's own fields are constrained, and other keys pass through. Reader checks this schema cannot express: sdm:evaluation.roc fpr and tpr have equal length; a response curve's x, y and density have equal length.",
+  "$id": "https://oceanmetrics.io/schemas/sdm-dossier/v1.1.0/schema.json",
+  "title": "sdm-dossier: the sdm: fields of a species distribution model product, as stac-sdm 1.1 or as the 1.0.0 fields with the 1.1 proposal",
+  "description": "The sdm: fields of a species distribution model product, read by what the document declares. A document whose stac_extensions names stac-sdm 1.1 or a later 1.x (https://oceanmetrics.io/stac-sdm/v1.1.0/schema.json) takes the 1.1 shapes: sdm:predictors as plain names or Predictor Objects, a metric's threshold and an open partition, sdm:aggregation with level, group and n_taxa and an open method, and no curves among the fields (they are in the diagnostics bundle). Every other document, one that declares the 1.0.0 identifier (https://marinesensitivity.github.io/stac-sdm/v1.0.0/schema.json) or none, takes the rules of profile 1.0 unchanged: the 1.0.0 fields plus the fields proposed for 1.1 before it was written (atlas/pipeline/docs/stac-sdm-proposal.md): the richness and uncertainty response types, the taxa and the aggregation of a multi-species product, the model evaluation and the response curves. On an Item (type Feature) the fields are in properties; on a Collection they are at the top level. The 1.0.0 fields are typed loosely, as producers use them today. Written by the atlas pipeline and workflows/R; read by the atlas species dossier. STAC core is out of scope: only type, stac_version, id and the profile's own fields are constrained, and other keys pass through. Reader checks this schema cannot express: sdm:evaluation.roc fpr and tpr have equal length; a response curve's x, y and density have equal length.",
   "type": "object",
   "required": ["type", "stac_version", "id"],
   "properties": {
@@ -10,15 +10,41 @@
     "stac_version": { "description": "the STAC version, e.g. 1.1.0", "type": "string" },
     "id": { "description": "the item or collection id", "type": "string", "minLength": 1 }
   },
-  "if": { "type": "object", "required": ["type"], "properties": { "type": { "const": "Feature" } } },
-  "then": {
-    "description": "an Item carries the sdm: fields in properties",
+  "if": {
     "type": "object",
-    "required": ["properties"],
-    "properties": { "properties": { "description": "the Item properties, holding the sdm: fields", "$ref": "#/$defs/fields" } }
+    "required": ["stac_extensions"],
+    "properties": {
+      "stac_extensions": {
+        "type": "array",
+        "contains": { "type": "string", "pattern": "^https://oceanmetrics\\.io/stac-sdm/v1\\.[1-9][0-9]*\\.[0-9]+/schema\\.json$" }
+      }
+    }
   },
-  "else": { "$ref": "#/$defs/fields" },
+  "then": { "$ref": "#/$defs/document_1_1" },
+  "else": { "$ref": "#/$defs/document_1_0" },
   "$defs": {
+    "document_1_0": {
+      "description": "a document that does not declare stac-sdm 1.1: the rules of profile 1.0, unchanged",
+      "if": { "type": "object", "required": ["type"], "properties": { "type": { "const": "Feature" } } },
+      "then": {
+        "description": "an Item carries the sdm: fields in properties",
+        "type": "object",
+        "required": ["properties"],
+        "properties": { "properties": { "description": "the Item properties, holding the sdm: fields", "$ref": "#/$defs/fields" } }
+      },
+      "else": { "$ref": "#/$defs/fields" }
+    },
+    "document_1_1": {
+      "description": "a document that declares stac-sdm 1.1 (or a later 1.x) in stac_extensions: the 1.1 shapes",
+      "if": { "type": "object", "required": ["type"], "properties": { "type": { "const": "Feature" } } },
+      "then": {
+        "description": "an Item carries the sdm: fields in properties",
+        "type": "object",
+        "required": ["properties"],
+        "properties": { "properties": { "description": "the Item properties, holding the sdm: fields", "$ref": "#/$defs/fields_1_1" } }
+      },
+      "else": { "$ref": "#/$defs/fields_1_1" }
+    },
     "pair": {
       "type": "array",
       "prefixItems": [{ "type": "number" }, { "type": "number" }],
@@ -148,6 +174,104 @@
               "density": { "description": "the share of the records (or cells) at each x, for a rug or a shaded band", "$ref": "#/$defs/numbers" }
             }
           }
+        }
+      }
+    },
+    "predictor": {
+      "description": "a stac-sdm 1.1 Predictor Object: one environmental predictor of the model and where its surface can be read",
+      "type": "object",
+      "required": ["name"],
+      "additionalProperties": false,
+      "properties": {
+        "name": { "description": "the short name, unique within sdm:predictors; an asset's sdm:predictor and the diagnostics bundle refer to it", "type": "string", "minLength": 1 },
+        "title": { "description": "the name to show", "type": "string" },
+        "description": { "description": "what the predictor is", "type": "string" },
+        "unit": { "description": "the unit of the predictor", "type": "string" },
+        "temporal": { "description": "static (time-invariant, e.g. bathymetry), climatology (a recurring long-term mean) or dynamic (contemporaneous with the prediction)", "enum": ["static", "climatology", "dynamic"] },
+        "depth": { "description": "the depth the predictor was taken at: metres below the surface, or a named level (surface, bottom, mean)", "type": ["number", "string"] },
+        "importance": {
+          "description": "the overall importance of the predictor in the model",
+          "type": "object",
+          "required": ["value"],
+          "additionalProperties": false,
+          "properties": {
+            "value": { "description": "the importance", "type": "number" },
+            "metric": { "description": "what the value measures (open vocabulary: permutation, contribution, deviance_explained, gain, shap ...)", "type": "string", "minLength": 1 }
+          }
+        },
+        "asset": { "description": "the key of an asset of this Item or Collection that holds the predictor surface", "type": "string", "minLength": 1 },
+        "href": { "description": "a link to a STAC Item or Collection, or a file, that holds the predictor surface", "type": "string", "minLength": 1 },
+        "variable": { "description": "the variable (e.g. a cube:variables key) when the source is a data cube", "type": "string", "minLength": 1 }
+      }
+    },
+    "fields_1_1": {
+      "description": "the sdm: fields of a document that declares stac-sdm 1.1: the same four required descriptors and the same exclusion of sdm:taxon and sdm:taxa as profile 1.0, with the 1.1 shapes of sdm:predictors, sdm:aggregation and sdm:evaluation, and no curves (they are in the diagnostics bundle)",
+      "type": "object",
+      "required": ["sdm:response_type", "sdm:method", "sdm:source_authority", "sdm:temporal_interval"],
+      "not": {
+        "description": "sdm:taxon (one taxon) and sdm:taxa (a multi-species product) are mutually exclusive",
+        "type": "object",
+        "required": ["sdm:taxon", "sdm:taxa"]
+      },
+      "properties": {
+        "sdm:response_type": { "description": "what the per-cell value represents (the same nine values as profile 1.0; richness and uncertainty are in stac-sdm 1.1)", "$ref": "#/$defs/fields/properties/sdm:response_type" },
+        "sdm:method": { "description": "the modelling approach (open vocabulary)", "$ref": "#/$defs/fields/properties/sdm:method" },
+        "sdm:method_detail": { "description": "free-text detail of the algorithm settings or the merge rule", "$ref": "#/$defs/fields/properties/sdm:method_detail" },
+        "sdm:source_authority": { "description": "the originating authority", "$ref": "#/$defs/fields/properties/sdm:source_authority" },
+        "sdm:temporal_interval": { "description": "the granularity of the prediction interval (static, annual, seasonal, monthly in 1.1); a string here, as in profile 1.0", "$ref": "#/$defs/fields/properties/sdm:temporal_interval" },
+        "sdm:predictors": {
+          "description": "the environmental predictors of the model: plain names (the 1.0.0 form), Predictor Objects, or both",
+          "type": "array",
+          "items": {
+            "description": "a predictor is a plain name or a Predictor Object with a name",
+            "anyOf": [{ "type": "string" }, { "$ref": "#/$defs/predictor" }]
+          }
+        },
+        "sdm:value_unit": { "description": "the unit of the per-cell value", "$ref": "#/$defs/fields/properties/sdm:value_unit" },
+        "sdm:value_range": { "description": "the nominal [min, max] domain of the value", "$ref": "#/$defs/fields/properties/sdm:value_range" },
+        "sdm:taxon": { "description": "the one taxon a single-species product predicts, typed as in profile 1.0", "$ref": "#/$defs/fields/properties/sdm:taxon" },
+        "sdm:taxa": { "description": "the taxa contributing to a multi-species product, typed as in profile 1.0", "$ref": "#/$defs/fields/properties/sdm:taxa" },
+        "sdm:aggregation": {
+          "description": "how a multi-taxon value was formed from per-taxon surfaces (the 1.1 shape: an open method, level, group and n_taxa in place of n)",
+          "type": "object",
+          "required": ["method"],
+          "additionalProperties": false,
+          "properties": {
+            "method": { "description": "how the per-taxon surfaces were combined (open vocabulary: sum, mean, max, min, weighted_sum, weighted_mean ...)", "type": "string", "minLength": 1 },
+            "of": { "description": "the per-taxon quantity that was combined, preferably a sdm:response_type value", "type": "string", "minLength": 1 },
+            "level": { "description": "the taxonomic or thematic level that defines the set of taxa (open vocabulary: all, group, class, order, family, genus, redlist ...)", "type": "string", "minLength": 1 },
+            "group": { "description": "the name of the set at that level (shark, Cetacea, VU ...)", "type": "string", "minLength": 1 },
+            "n_taxa": { "description": "the number of taxa combined", "type": "integer", "minimum": 1 }
+          }
+        },
+        "sdm:evaluation": {
+          "description": "a summary of the model evaluation: named metrics, notes, or both (the 1.1 shape: the ROC curve is in the diagnostics bundle)",
+          "type": "object",
+          "minProperties": 1,
+          "additionalProperties": false,
+          "properties": {
+            "metrics": {
+              "description": "the evaluation metrics, at least one",
+              "type": "array",
+              "minItems": 1,
+              "items": {
+                "type": "object",
+                "required": ["name", "value"],
+                "additionalProperties": false,
+                "properties": {
+                  "name": { "description": "the metric (open vocabulary: auc, tss, boyce, kappa, sensitivity, specificity, rmse, deviance_explained ...)", "type": "string", "minLength": 1 },
+                  "value": { "description": "its value", "type": "number" },
+                  "partition": { "description": "the data it was computed on (open vocabulary: train, validation, test, cv ...)", "type": "string", "minLength": 1 },
+                  "threshold": { "description": "the threshold on the predicted value that a threshold-dependent metric used", "type": "number" }
+                }
+              }
+            },
+            "notes": { "description": "free text on the evaluation", "type": "string" }
+          }
+        },
+        "sdm:response_curves": {
+          "description": "sdm:response_curves is not a stac-sdm 1.1 field: the response curves are in the diagnostics bundle, an asset with role diagnostic",
+          "not": {}
         }
       }
     }

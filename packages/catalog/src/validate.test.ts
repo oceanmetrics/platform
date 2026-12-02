@@ -4,6 +4,7 @@ import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { listProfiles, loadSchema, validate } from './validate.js'
 import { run, USAGE } from './cli.js'
+import { declaresSdm11, STAC_SDM_1_1 } from './index.js'
 
 // ---- fixtures ----
 
@@ -26,7 +27,7 @@ const fails = (profile: string, doc: unknown, sub: string) => {
 }
 
 // the profile versions past 1.0.0 (a minor version only adds optional fields, so a 1.0 document stays valid)
-const PROFILE_VERSION: Record<string, string> = { h3: '1.1.0', 'atlas-collection': '1.1.0' }
+const PROFILE_VERSION: Record<string, string> = { h3: '1.1.0', 'atlas-collection': '1.1.0', 'sdm-dossier': '1.1.0' }
 
 // ---- every schema, every fixture (a profile added on another branch is covered once merged) ----
 
@@ -451,6 +452,159 @@ describe('sdm-dossier rules', () => {
   it('requires predictor, x and y in a response curve', () => {
     for (const k of ['predictor', 'x', 'y']) fails(P, edit(rich, d => delete d.properties['sdm:response_curves'][0][k]), `'${k}'`)
     fails(P, edit(rich, d => { d.properties['sdm:response_curves'][0].x = ['20'] }), '/properties/sdm:response_curves/0/x/0')
+  })
+})
+
+// profile 1.1: a document that declares stac-sdm 1.1 takes the 1.1 shapes; every other document takes the rules of
+// profile 1.0, key for key
+describe('sdm-dossier rules for stac-sdm 1.1', () => {
+  const P = 'sdm-dossier'
+  const V10 = 'https://marinesensitivity.github.io/stac-sdm/v1.0.0/schema.json'
+  const V11 = 'https://oceanmetrics.io/stac-sdm/v1.1.0/schema.json'
+  const item = fixture(P, 'v1_1_item_predictors_evaluation')
+  const coll = fixture(P, 'v1_1_collection_taxa_aggregation')
+  const old = fixture(P, 'v1_0_0_item_declared')
+  const rich = fixture(P, 'richness_item_evaluation_curves')
+  const multi = fixture(P, 'multi_species_collection')
+  /** `doc` declaring `ids` in stac_extensions (none when empty). */
+  const declaring = (doc: any, ...ids: string[]) => edit(doc, d => { if (ids.length) d.stac_extensions = ids; else delete d.stac_extensions })
+  const objectPredictor = (d: any) => { d.properties['sdm:predictors'] = [{ name: 'sst', unit: 'degC' }] }
+
+  it('takes the 1.1 shapes when stac_extensions names stac-sdm 1.1 or a later 1.x, among other extensions', () => {
+    const proj = 'https://stac-extensions.github.io/projection/v2.0.0/schema.json'
+    for (const id of [V11, 'https://oceanmetrics.io/stac-sdm/v1.1.3/schema.json', 'https://oceanmetrics.io/stac-sdm/v1.12.0/schema.json'])
+      passes(P, declaring(item, proj, id))
+  })
+  it('exports the same test as declaresSdm11, so a reader and the profile cannot disagree on which rules apply', () => {
+    const inSchema = new RegExp((loadSchema(P) as any).if.properties.stac_extensions.contains.pattern)
+    const ids = [V11, V10, 'https://oceanmetrics.io/stac-sdm/v1.1.3/schema.json', 'https://oceanmetrics.io/stac-sdm/v1.12.0/schema.json',
+      'https://oceanmetrics.io/stac-sdm/v1.0.0/schema.json', 'https://oceanmetrics.io/stac-sdm/v2.0.0/schema.json', 'https://example.org/stac-sdm/v1.1.0/schema.json', `${V11}#x`]
+    for (const id of ids) expect([id, STAC_SDM_1_1.test(id)]).toEqual([id, inSchema.test(id)])
+    expect(ids.filter(id => declaresSdm11({ stac_extensions: ['https://example.org/other.json', id] }))).toEqual([ids[0], ids[2], ids[3]])
+    for (const doc of [{}, { stac_extensions: V11 }, { stac_extensions: [1, null] }, { stac_extensions: [] }]) expect(declaresSdm11(doc)).toBe(false)
+    // the profile agrees document by document: a Predictor Object passes exactly where declaresSdm11 says 1.1
+    for (const id of ids) {
+      const doc = edit(declaring(old, id), objectPredictor)
+      expect([id, validate(P, doc).ok]).toEqual([id, declaresSdm11(doc)])
+    }
+  })
+  it('takes the rules of profile 1.0 for the 1.0.0 identifier, for no identifier and for a lookalike', () => {
+    const lookalikes = ['https://oceanmetrics.io/stac-sdm/v1.0.0/schema.json', 'https://oceanmetrics.io/stac-sdm/v2.0.0/schema.json', 'https://example.org/stac-sdm/v1.1.0/schema.json', `${V11}#x`]
+    for (const ids of [[V10], [], ...lookalikes.map(id => [id])]) {
+      passes(P, declaring(old, ...ids))
+      fails(P, edit(declaring(old, ...ids), objectPredictor), '/properties/sdm:predictors/0: must be string')
+    }
+    fails(P, edit(old, d => { d.stac_extensions = V11 as any; objectPredictor(d) }), '/properties/sdm:predictors/0: must be string')
+  })
+  // the regression guard of "a 1.0.0 document behaves exactly as before": the rules such a document meets are the
+  // archived profile 1.0.0 schema's, compared as data, so an edit to them fails here whatever the fixtures cover
+  it('keeps the rules of profile 1.0.0 key for key for a document that does not declare 1.1', () => {
+    const was = read(join(FIXTURES, P, 'profile-v1.0.0.schema.json'))
+    const now = loadSchema(P) as any
+    expect(was.$id).toBe('https://oceanmetrics.io/schemas/sdm-dossier/v1.0.0/schema.json')
+    for (const k of ['type', 'required', 'properties']) expect(now[k]).toEqual(was[k])
+    for (const k of Object.keys(was.$defs)) expect(now.$defs[k]).toEqual(was.$defs[k])
+    const { description: _, ...branch } = now.$defs.document_1_0
+    expect(branch).toEqual({ if: was.if, then: was.then, else: was.else })
+    expect(now.else).toEqual({ $ref: '#/$defs/document_1_0' })
+  })
+  it('gives every earlier fixture the same verdict once it declares the 1.0.0 identifier', () => {
+    const dir = join(FIXTURES, P)
+    const expected: Record<string, string> = read(join(dir, 'invalid.json'))
+    for (const f of ['richness_item_evaluation_curves', 'multi_species_collection']) passes(P, declaring(fixture(P, f), V10))
+    for (const f of ['response_type_abundance', 'evaluation_no_metrics', 'response_curve_without_y'])
+      fails(P, declaring(read(join(dir, 'invalid', `${f}.json`)), V10), expected[`${f}.json`])
+  })
+
+  it('reads sdm:predictors as plain names, Predictor Objects, or both', () => {
+    passes(P, edit(item, d => { d.properties['sdm:predictors'] = ['sst', 'chl'] }))
+    passes(P, edit(item, d => { d.properties['sdm:predictors'] = [{ name: 'sst' }] }))
+    fails(P, edit(item, d => delete d.properties['sdm:predictors'][0].name), "/properties/sdm:predictors/0: must have required property 'name'")
+    fails(P, edit(item, d => { d.properties['sdm:predictors'][0].name = '' }), '/properties/sdm:predictors/0/name')
+    fails(P, edit(item, d => { d.properties['sdm:predictors'][0].units = 'degC' }), '/properties/sdm:predictors/0: must NOT have additional properties: "units"')
+    fails(P, edit(item, d => { d.properties['sdm:predictors'][0].temporal = 'monthly' }), '/properties/sdm:predictors/0/temporal: must be equal to one of the allowed values: "static", "climatology", "dynamic"')
+    fails(P, edit(item, d => { d.properties['sdm:predictors'][0].depth = true }), '/properties/sdm:predictors/0/depth')
+    fails(P, edit(item, d => delete d.properties['sdm:predictors'][0].importance.value), "/properties/sdm:predictors/0/importance: must have required property 'value'")
+    fails(P, edit(item, d => { d.properties['sdm:predictors'][3] = 7 }), '/properties/sdm:predictors/3: must match a schema in anyOf (a predictor is a plain name or a Predictor Object with a name)')
+  })
+  it('reads a Predictor Object only from a document that declares 1.1', () => {
+    for (const ids of [[V10], []]) fails(P, edit(declaring(rich, ...ids), objectPredictor), '/properties/sdm:predictors/0: must be string')
+    passes(P, edit(declaring(old, V11), objectPredictor))
+  })
+
+  it('reads a metric threshold as a number and its partition as an open word', () => {
+    passes(P, edit(item, d => { d.properties['sdm:evaluation'].metrics[0].partition = 'holdout' }))
+    fails(P, edit(item, d => { d.properties['sdm:evaluation'].metrics[1].threshold = '0.42' }), '/properties/sdm:evaluation/metrics/1/threshold: must be number')
+    fails(P, edit(item, d => { d.properties['sdm:evaluation'].metrics[0].partition = '' }), '/properties/sdm:evaluation/metrics/0/partition')
+    fails(P, edit(item, d => delete d.properties['sdm:evaluation'].metrics[0].value), "/properties/sdm:evaluation/metrics/0: must have required property 'value'")
+  })
+  it('reads a metric threshold only from a document that declares 1.1', () => {
+    const threshold = (d: any) => { d.properties['sdm:evaluation'].metrics[0].threshold = 0.4 }
+    for (const ids of [[V10], []]) fails(P, edit(declaring(rich, ...ids), threshold), '/properties/sdm:evaluation/metrics/0: must NOT have additional properties: "threshold"')
+    passes(P, edit(item, threshold))
+  })
+  it('reads a 1.1 sdm:evaluation as metrics, notes or both, and its curves from the diagnostics bundle', () => {
+    passes(P, edit(item, d => { d.properties['sdm:evaluation'] = { notes: 'not evaluated: an expert range' } }))
+    passes(P, edit(item, d => delete d.properties['sdm:evaluation'].notes))
+    fails(P, edit(item, d => { d.properties['sdm:evaluation'] = {} }), '/properties/sdm:evaluation: must NOT have fewer than 1 properties')
+    fails(P, edit(item, d => { d.properties['sdm:evaluation'].metrics = [] }), '/properties/sdm:evaluation/metrics: must NOT have fewer than 1 items')
+    fails(P, edit(item, d => { d.properties['sdm:evaluation'].roc = { fpr: [0, 1], tpr: [0, 1] } }), '/properties/sdm:evaluation: must NOT have additional properties: "roc"')
+    fails(P, edit(item, d => { d.properties['sdm:response_curves'] = [] }), '/properties/sdm:response_curves: must NOT be valid (sdm:response_curves is not a stac-sdm 1.1 field')
+  })
+
+  it('reads sdm:taxa in a 1.1 document as in profile 1.0, on a Collection and on an Item', () => {
+    const taxa = coll['sdm:taxa']
+    passes(P, edit(item, d => { delete d.properties['sdm:taxon']; d.properties['sdm:taxa'] = taxa }))
+    fails(P, edit(coll, d => delete d['sdm:taxa'][1].scientific_name), "/sdm:taxa/1: must have required property 'scientific_name'")
+    fails(P, edit(coll, d => { d['sdm:taxa'] = [] }), '/sdm:taxa: must NOT have fewer than 1 items')
+    fails(P, edit(coll, d => { d['sdm:taxa'][0].authorities.obis = 1 }), '/sdm:taxa/0/authorities')
+    fails(P, edit(coll, d => { d['sdm:taxa'][0].redlist_code = 'XX' }), '/sdm:taxa/0/redlist_code')
+    fails(P, edit(coll, d => { d['sdm:taxa'][0].rank = 'species' }), '/sdm:taxa/0: must NOT have additional properties: "rank"')
+    fails(P, edit(item, d => { d.properties['sdm:taxa'] = taxa }), '/properties: must NOT be valid (sdm:taxon (one taxon) and sdm:taxa')
+  })
+
+  it('reads a 1.1 sdm:aggregation: an open method, of, level, group and n_taxa', () => {
+    for (const m of ['sum', 'weighted_mean', 'ecoregion_weighted']) passes(P, edit(coll, d => { d['sdm:aggregation'].method = m }))
+    passes(P, edit(coll, d => { d['sdm:aggregation'] = { method: 'sum' } }))
+    passes(P, edit(item, d => { d.properties['sdm:aggregation'] = coll['sdm:aggregation'] }))
+    fails(P, edit(coll, d => delete d['sdm:aggregation'].method), "/sdm:aggregation: must have required property 'method'")
+    fails(P, edit(coll, d => { d['sdm:aggregation'].method = '' }), '/sdm:aggregation/method')
+    fails(P, edit(coll, d => { d['sdm:aggregation'].n_taxa = 0 }), '/sdm:aggregation/n_taxa: must be >= 1')
+    fails(P, edit(coll, d => { d['sdm:aggregation'].n_taxa = 2.5 }), '/sdm:aggregation/n_taxa: must be integer')
+    fails(P, edit(coll, d => { d['sdm:aggregation'].n = 2 }), '/sdm:aggregation: must NOT have additional properties: "n"')
+    fails(P, edit(coll, d => { d['sdm:aggregation'].weights = 'ecoregion' }), '/sdm:aggregation: must NOT have additional properties: "weights"')
+  })
+  it('reads level, group, n_taxa and an open method only from a document that declares 1.1', () => {
+    for (const ids of [[V10], []]) {
+      for (const k of ['level', 'group', 'n_taxa'])
+        fails(P, edit(declaring(multi, ...ids), d => { d['sdm:aggregation'][k] = coll['sdm:aggregation'][k] }), `/sdm:aggregation: must NOT have additional properties: "${k}"`)
+      fails(P, edit(declaring(multi, ...ids), d => { d['sdm:aggregation'].method = 'weighted_sum' }), '/sdm:aggregation/method: must be equal to one of the allowed values')
+      passes(P, declaring(multi, ...ids))
+    }
+  })
+
+  it('reads the nine response types, richness and uncertainty among them, in a 1.1 document', () => {
+    for (const t of ['occurrence', 'range', 'suitability', 'probability', 'density', 'biomass', 'mixed', 'richness', 'uncertainty'])
+      passes(P, edit(item, d => { d.properties['sdm:response_type'] = t }))
+    fails(P, edit(item, d => { d.properties['sdm:response_type'] = 'abundance' }), '/properties/sdm:response_type: must be equal to one of the allowed values')
+    fails(P, edit(coll, d => { d['sdm:response_type'] = 'abundance' }), '/sdm:response_type: must be equal to one of the allowed values')
+  })
+  it('reads the annual interval, in a 1.1 document and (a string, as before) in any other', () => {
+    for (const t of ['static', 'annual', 'seasonal', 'monthly']) {
+      passes(P, edit(item, d => { d.properties['sdm:temporal_interval'] = t }))
+      passes(P, edit(old, d => { d.properties['sdm:temporal_interval'] = t }))
+    }
+    for (const doc of [item, old]) {
+      fails(P, edit(doc, d => { d.properties['sdm:temporal_interval'] = '' }), '/properties/sdm:temporal_interval')
+      fails(P, edit(doc, d => { d.properties['sdm:temporal_interval'] = 12 }), '/properties/sdm:temporal_interval: must be string')
+    }
+  })
+  it('requires the four core descriptors of a 1.1 document, in properties on an Item and at the top level on a Collection', () => {
+    for (const k of ['sdm:response_type', 'sdm:method', 'sdm:source_authority', 'sdm:temporal_interval']) {
+      fails(P, edit(coll, d => delete d[k]), `/: must have required property '${k}'`)
+      fails(P, edit(item, d => delete d.properties[k]), `/properties: must have required property '${k}'`)
+    }
+    fails(P, edit(item, d => { Object.assign(d, d.properties); d.properties = { datetime: null } }), "/properties: must have required property 'sdm:response_type'")
   })
 })
 

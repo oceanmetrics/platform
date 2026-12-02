@@ -1,5 +1,10 @@
 {
   "response_type_abundance.json": "/properties/sdm:response_type",
   "evaluation_no_metrics.json": "/properties/sdm:evaluation/metrics",
-  "response_curve_without_y.json": "/properties/sdm:response_curves/0"
+  "response_curve_without_y.json": "/properties/sdm:response_curves/0",
+  "v1_1_predictor_without_name.json": "/properties/sdm:predictors/1: must have required property 'name'",
+  "v1_1_aggregation_n.json": "/sdm:aggregation: must NOT have additional properties: \"n\"",
+  "v1_1_response_curves_in_fields.json": "/properties/sdm:response_curves: must NOT be valid (sdm:response_curves is not a stac-sdm 1.1 field",
+  "v1_0_0_object_predictor.json": "/properties/sdm:predictors/0: must be string",
+  "v1_0_0_metric_threshold.json": "/properties/sdm:evaluation/metrics/0: must NOT have additional properties: \"threshold\""
 }
