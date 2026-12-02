@@ -1,0 +1,85 @@
+# om-publish: the hosted door of the Ocean Metrics catalog of species distribution models (publish.oceanmetrics.io).
+# the routes, the key layout, the plans and the runbook are in README.md.
+# no account id, no address and no key is ever in this file: the secrets (PUBLISH_KEY, RESEND_KEY, TURNSTILE_SECRET,
+# STRIPE_SECRET_KEY, STRIPE_WEBHOOK_SECRET, GITHUB_DISPATCH_TOKEN, HARVEST_KEY) are set with
+# `wrangler secret put <NAME> --env <env>`.
+#
+# ALWAYS deploy with an environment: `wrangler deploy --env staging`. the top level has no bindings on purpose, so a
+# bare `wrangler deploy` yields a Worker that answers 503 not_configured and writes nowhere.
+name = "om-publish"
+main = "src/index.ts"
+compatibility_date = "2026-10-01"
+
+# ---- staging: the default target. its own bucket and KV, signup by invitation, billing off, no mail leaves ----
+[env.staging]
+name = "om-publish-staging"
+
+[env.staging.triggers]
+crons = ["17 5 * * *"]   # daily: count the accounts' storage, write the over-quota report, sweep _staging/
+
+[env.staging.vars]
+SIGNUP         = "invite"                                  # open | invite | off
+BILLING        = "off"                                     # off | stripe
+PROVIDER       = "log"                                     # log | resend (resend needs the RESEND_KEY secret)
+FROM           = "Ocean Metrics <info@oceanmetrics.io>"
+API_BASE       = "https://om-publish-staging.example.workers.dev"   # REPLACE_WITH_STAGING_WORKERS_DEV_URL after the first deploy
+OM_STORAGE     = "https://om-publish-staging.example.workers.dev"   # REPLACE_WITH_STAGING_BUCKET_PUBLIC_URL (the bucket's r2.dev url): where staged files are read
+ATLAS_BASE     = "https://oceanmetrics.io/atlas/"
+MAX_ITEM_BYTES = "94371840"                                # 90 MiB an item (README "Upload size")
+CONTACT_URL    = "https://oceanmetrics.io/contact/"
+NODES_URL      = "https://storage.oceanmetrics.io/atlas/nodes.json"
+# PLANS (optional JSON) overrides the defaults: free 10 MiB, small 1 GiB, large 10 GiB, internal unlimited, e.g.
+# PLANS = '{"small":{"quota_bytes":1073741824,"price":"price_REPLACE"},"large":{"quota_bytes":10737418240,"price":"price_REPLACE"}}'
+
+[[env.staging.r2_buckets]]
+binding     = "BUCKET"
+bucket_name = "om-publish-staging"
+
+[[env.staging.kv_namespaces]]
+binding = "PUBLISH"
+id      = "REPLACE_WITH_STAGING_KV_NAMESPACE_ID"
+
+[[env.staging.analytics_engine_datasets]]
+binding = "EVENTS"
+dataset = "om_publish_staging"
+
+# ---- production: commented until the owner has read the terms, set the secrets and pointed DNS (README "OWNER DOES") ----
+# [env.production]
+# name   = "om-publish"
+# routes = [{ pattern = "publish.oceanmetrics.io", custom_domain = true }]
+#
+# [env.production.triggers]
+# crons = ["17 5 * * *"]
+#
+# [env.production.vars]
+# SIGNUP              = "invite"        # start closed; "open" when the terms are final and Turnstile is on
+# BILLING             = "off"           # "stripe" once the price ids are in PLANS and both Stripe secrets are set
+# PROVIDER            = "resend"
+# FROM                = "Ocean Metrics <info@oceanmetrics.io>"
+# API_BASE            = "https://publish.oceanmetrics.io"
+# OM_STORAGE          = "storage"       # https://storage.oceanmetrics.io, by @oceanmetrics/catalog/storage
+# ATLAS_BASE          = "https://oceanmetrics.io/atlas/"
+# MAX_ITEM_BYTES      = "94371840"
+# CONTACT_URL         = "https://oceanmetrics.io/contact/"
+# TERMS_URL           = "https://oceanmetrics.io/publish/terms/"
+# PRIVACY_URL         = "https://oceanmetrics.io/publish/privacy/"
+# UPGRADE_URL         = "https://oceanmetrics.io/publish/upgrade/"
+# BILLING_SUCCESS_URL = "https://oceanmetrics.io/publish/upgrade/?done=1"
+# BILLING_CANCEL_URL  = "https://oceanmetrics.io/publish/upgrade/"
+# STRIPE_MANAGED_PAYMENTS = "true"      # Stripe as merchant of record; needs STRIPE_API_VERSION 2025-03-31.basil or later
+# STRIPE_API_VERSION  = "REPLACE_WITH_THE_ACCOUNT_API_VERSION"
+# NODES_URL           = "https://storage.oceanmetrics.io/atlas/nodes.json"
+# HARVEST_REPO        = "oceanmetrics/REPLACE_WITH_HARVESTER_REPO"
+# PLANS               = '{"small":{"quota_bytes":1073741824,"price":"price_REPLACE_SMALL_YEARLY"},"large":{"quota_bytes":10737418240,"price":"price_REPLACE_LARGE_YEARLY"}}'
+#
+# [[env.production.r2_buckets]]
+# binding     = "BUCKET"
+# bucket_name = "oceanmetrics-io-public"   # the public bucket behind storage.oceanmetrics.io (the Worker writes atlas/community*/ and _staging/publish/ only)
+#
+# [[env.production.kv_namespaces]]
+# binding = "PUBLISH"
+# id      = "REPLACE_WITH_PRODUCTION_KV_NAMESPACE_ID"
+#
+# [[env.production.analytics_engine_datasets]]
+# binding = "EVENTS"
+# dataset = "om_publish"

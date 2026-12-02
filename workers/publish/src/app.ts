@@ -1,0 +1,101 @@
+// om-publish: the routes (README "API"). the module entry (index.ts) exports only the handlers: workerd reads every
+// named export of the main module as an entrypoint ----
+import { confirm, me, rotate, signup } from './account.js'
+import { authenticate, mustCurate } from './auth.js'
+import { checkout, portal, webhook } from './billing.js'
+import { billingOn, defaultDeps, signupMode } from './env.js'
+import type { Deps, Env } from './env.js'
+import { SPEC_SOURCE } from './generated/spec.js'
+import { harvestPending, harvestPing } from './harvest.js'
+import { fail, HttpError, json, meter, withCors } from './http.js'
+import { parseItemPath, parseReviewPath } from './paths.js'
+import { plansOf, plansOk, UNLIMITED, upgradeUrl } from './plans.js'
+import { deleteItem, putItem } from './publish.js'
+import { decideReview, listReview, submitReview } from './review.js'
+import { IDENTIFIERS, schemaKeys } from './validate.js'
+
+export const VERSION = '0.1.0'
+
+/** the fetch handler, with the network and the clock passed in; CORS on every response */
+export async function handle(req: Request, env: Env, deps: Deps = defaultDeps()): Promise<Response> {
+  return withCors(await route(req, env, deps))
+}
+
+const allow = (methods: string) => fail(405, 'method_not_allowed', `allowed: ${methods}`, {}, { allow: `${methods}, OPTIONS` })
+
+async function route(req: Request, env: Env, deps: Deps): Promise<Response> {
+  if (req.method === 'OPTIONS') return new Response(null, { status: 204 })
+  const url = new URL(req.url)
+  const path = url.pathname.replace(/\/+$/, '') || '/'
+  const method = req.method
+  try {
+    if (path === '/v1/health') return method === 'GET' || method === 'HEAD' ? health(env) : allow('GET')
+    if (!env.BUCKET || !env.PUBLISH) return fail(503, 'not_configured', 'the Worker has no bucket or KV binding: deploy it with --env')
+    if (path === '/v1/plans') return method === 'GET' ? plans(env) : allow('GET')
+    if (path === '/v1/me') return method === 'GET' ? await me(req, env, deps) : allow('GET')
+    if (path === '/v1/signup') return method === 'POST' ? await signup(req, env, deps) : allow('POST')
+    if (path === '/v1/confirm') return method === 'GET' || method === 'POST' ? await confirm(req, env, deps, url) : allow('GET, POST')
+    if (path === '/v1/token/rotate') return method === 'POST' ? await rotate(req, env, deps) : allow('POST')
+    if (path === '/v1/billing/checkout') return method === 'POST' ? await checkout(req, env, deps) : allow('POST')
+    if (path === '/v1/billing/portal') return method === 'POST' ? await portal(req, env, deps) : allow('POST')
+    if (path === '/v1/billing/webhook') return method === 'POST' ? await webhook(req, env, deps) : allow('POST')
+    if (path === '/v1/harvest/pending') return method === 'GET' ? await harvestPending(req, env, deps) : allow('GET')
+    if (path === '/v1/admin/over-quota') return method === 'GET' ? await overQuota(req, env, deps) : allow('GET')
+    const node = /^\/v1\/harvest\/([^/]+)$/.exec(path)
+    if (node) return method === 'POST' ? await harvestPing(req, env, deps, safeDecode(node[1])) : allow('POST')
+    if (path === '/v1/review') return method === 'GET' ? await listReview(req, env, deps, url) : allow('GET')
+    const item = parseItemPath(path)
+    if (item) {
+      if (method === 'PUT') return await putItem(req, env, deps, item)
+      if (method === 'DELETE') return await deleteItem(req, env, deps, item)
+      return allow('PUT, DELETE')
+    }
+    const review = parseReviewPath(path)
+    if (review) {
+      if (method !== 'POST') return allow('POST')
+      return review.action === 'submit' ? await submitReview(req, env, deps, review) : await decideReview(req, env, deps, review, review.action)
+    }
+    if (/^\/v1\/(collections|review)\//.test(path))
+      return fail(400, 'bad_path', 'user and collection: a-z 0-9 _ . - (start and end with a letter or digit, no `--`); item: A-Z a-z 0-9 _ . -')
+    return fail(404, 'not_found', 'no such route; see GET /v1/health and the README')
+  } catch (e) {
+    if (e instanceof HttpError) return fail(e.status, e.code, e.message, e.extra, e.headers)
+    // the name only: a message could carry what a log must not hold
+    console.error('om-publish error', (e as Error)?.name ?? 'unknown')
+    meter(env, { action: 'error', outcome: (e as Error)?.name ?? 'unknown', status: 500 })
+    return fail(500, 'error', 'something went wrong; try again later')
+  }
+}
+
+function safeDecode(s: string): string {
+  try { return decodeURIComponent(s) } catch { return '' }
+}
+
+function health(env: Env): Response {
+  return json({
+    ok: true, service: 'om-publish', version: VERSION,
+    signup: signupMode(env), billing: billingOn(env) ? 'stripe' : 'off',
+    provider: env.PROVIDER === 'resend' ? 'resend' : 'log',
+    turnstile: env.TURNSTILE_SECRET ? 'on' : 'skipped',
+    keyed: !!env.PUBLISH_KEY, bound: !!env.BUCKET && !!env.PUBLISH, plans_ok: plansOk(env),
+    spec: SPEC_SOURCE, schemas: schemaKeys(), identifiers: Object.keys(IDENTIFIERS),
+  })
+}
+
+/** GET /v1/plans: the plans and their room, for the upgrade page */
+function plans(env: Env): Response {
+  const sold = billingOn(env)
+  return json({
+    billing: sold ? 'stripe' : 'off', upgrade_url: upgradeUrl(env),
+    plans: Object.entries(plansOf(env)).filter(([name]) => name !== 'internal').map(([name, p]) => ({
+      plan: name, quota_bytes: p.quota_bytes ?? UNLIMITED, unlimited: p.quota_bytes === null, for_sale: sold && !!p.price,
+    })),
+  })
+}
+
+/** GET /v1/admin/over-quota: the scheduled report (accounts over their quota for more than 90 days), for curators */
+async function overQuota(req: Request, env: Env, deps: Deps): Promise<Response> {
+  const { account } = await authenticate(req, env, deps)
+  mustCurate(account)
+  return json((await env.PUBLISH.get('report:over_quota', 'json')) ?? { at: null, over_90_days: [] })
+}
