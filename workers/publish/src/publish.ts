@@ -8,8 +8,9 @@ import { planRecord } from './account.js'
 import { authenticate, mustOwn } from './auth.js'
 import { multihash, randomToken } from './crypto.js'
 import { DEFAULTS, publishPrefix } from './env.js'
-import type { Deps, Env, Usage } from './env.js'
+import type { Account, Deps, Env, Usage } from './env.js'
 import { HttpError, isoNow, json, meter, overLimit, rateLimited } from './http.js'
+import { withLease } from './lease.js'
 import { ALLOWED_TYPES, contentType, fileNameFor, kindOf, TEXT_MAX_BYTES, textProblem } from './media.js'
 import type { Kind } from './media.js'
 import { boundaryOf, readAll, readParts } from './multipart.js'
@@ -58,7 +59,11 @@ export async function putItem(req: Request, env: Env, deps: Deps, ref: ItemRef):
   if (wait) throw rateLimited(wait)
   const boundary = boundaryOf(req.headers.get('content-type'))
   if (!boundary || !req.body) throw new HttpError(400, 'bad_request', 'expected multipart/form-data: the part `item` (application/geo+json) first, then one part `asset:<asset key>` per file')
+  // one at a time per account: the count below is then still true when the files are written
+  return withLease(env, deps, account.user, () => putLocked(req, env, deps, ref, account, boundary))
+}
 
+async function putLocked(req: Request, env: Env, deps: Deps, ref: ItemRef, account: Account, boundary: string): Promise<Response> {
   const eff = effectivePlan(account, await planRecord(env, account.user), env)
   const prefix = publishPrefix(env)
   const keys = userKeys(prefix, ref)
@@ -86,7 +91,7 @@ export async function putItem(req: Request, env: Env, deps: Deps, ref: ItemRef):
     let item: Json | null = null
     let collectionPart: Json | null = null
     let stagedBytes = 0
-    for await (const part of readParts(req.body, boundary)) {
+    for await (const part of readParts(req.body!, boundary)) {
       if (!item) {
         if (part.name !== 'item') throw new HttpError(400, 'bad_request', 'the first part must be `item` (the STAC Item as application/geo+json)')
         const text = new TextDecoder().decode(await readAll(part, ITEM_MAX_BYTES, 'the item part'))
@@ -241,6 +246,10 @@ export async function deleteItem(req: Request, env: Env, deps: Deps, ref: ItemRe
   mustOwn(account, ref.user)
   const wait = await overLimit(env, deps, 'publish', account.user)
   if (wait) throw rateLimited(wait)
+  return withLease(env, deps, account.user, () => deleteLocked(env, deps, ref, account))
+}
+
+async function deleteLocked(env: Env, deps: Deps, ref: ItemRef, account: Account): Promise<Response> {
   const keys = userKeys(publishPrefix(env), ref)
   const now = isoNow(deps)
   const objects = await listAll(env, keys.assets)

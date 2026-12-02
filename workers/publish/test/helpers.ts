@@ -49,7 +49,8 @@ export function rig(over: Partial<Env> = {}): Rig {
   }
   const clock = { now: new Date('2026-12-02T09:00:00Z') }
   const e = {
-    BUCKET: env.BUCKET, PUBLISH: env.PUBLISH,
+    BUCKET: env.BUCKET, UPLOADS: env.UPLOADS, PUBLISH: env.PUBLISH,
+    DEPLOY_ENV: 'staging', BUCKET_NAME: 'om-publish-staging', UPLOADS_NAME: 'om-publish-staging-uploads', PRODUCTION_BUCKET: 'om-public-example',
     EVENTS: { writeDataPoint: (p: Point) => { points.push(p) } },
     SIGNUP: 'open', BILLING: 'off', PROVIDER: 'resend', RESEND_KEY: 'test-resend-key', PUBLISH_KEY: KEY,
     API_BASE: API, OM_STORAGE: STORAGE, ATLAS_BASE: 'https://oceanmetrics.io/atlas/', NODES_URL,
@@ -190,11 +191,13 @@ export async function dumpKV(): Promise<Record<string, string>> {
 }
 
 /** every key in the bucket and its size */
-export async function listBucket(prefix = ''): Promise<Record<string, number>> {
+export const listUploads = (prefix = '') => listBucket(prefix, env.UPLOADS)
+
+export async function listBucket(prefix = '', bucket: R2Bucket = env.BUCKET): Promise<Record<string, number>> {
   const out: Record<string, number> = {}
   let cursor: string | undefined
   do {
-    const page = await env.BUCKET.list({ prefix, cursor })
+    const page = await bucket.list({ prefix, cursor })
     for (const o of page.objects) out[o.key] = o.size
     cursor = page.truncated ? page.cursor : undefined
   } while (cursor)

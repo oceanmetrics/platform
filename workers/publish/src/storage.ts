@@ -37,11 +37,11 @@ export async function putJson(env: Env, key: string, body: Json, contentType: st
 }
 
 /** every object under a prefix (R2 lists 1000 at a time) */
-export async function listAll(env: Env, prefix: string): Promise<R2Object[]> {
+export async function listAll(env: Env, prefix: string, bucket: R2Bucket = env.BUCKET): Promise<R2Object[]> {
   const out: R2Object[] = []
   let cursor: string | undefined
   do {
-    const page = await env.BUCKET.list({ prefix, cursor, limit: 1000 })
+    const page = await bucket.list({ prefix, cursor, limit: 1000 })
     out.push(...page.objects)
     cursor = page.truncated ? page.cursor : undefined
   } while (cursor)
@@ -131,7 +131,7 @@ export async function stage(env: Env, key: string, chunks: AsyncIterable<Uint8Ar
         if (o.keep) throw o.over(size)
         const all = join(pending, pendingBytes)
         const rest = all.subarray(PART_BYTES)
-        upload ??= await env.BUCKET.createMultipartUpload(key)
+        upload ??= await env.UPLOADS.createMultipartUpload(key)
         parts.push(await upload.uploadPart(parts.length + 1, all.subarray(0, PART_BYTES)))
         pending = rest.length ? [rest] : []
         pendingBytes = rest.length
@@ -144,7 +144,7 @@ export async function stage(env: Env, key: string, chunks: AsyncIterable<Uint8Ar
       if (rest.length) parts.push(await upload.uploadPart(parts.length + 1, rest))
       await upload.complete(parts)
     } else {
-      await env.BUCKET.put(key, rest)
+      await env.UPLOADS.put(key, rest)
     }
     await hasher.close()
     return { key, size, sha256: hex(await digest.digest), ...(o.keep ? { bytes: rest } : {}) }
@@ -155,16 +155,16 @@ export async function stage(env: Env, key: string, chunks: AsyncIterable<Uint8Ar
   }
 }
 
-/** copy a staged file to its final key (R2 checks the bytes against the hash) and delete the staged object */
+/** copy a staged file from the private bucket to its public key (R2 checks the bytes against the hash) and delete the staged object */
 export async function promote(env: Env, staged: Staged, finalKey: string, contentType: string): Promise<void> {
-  const obj = await env.BUCKET.get(staged.key)
+  const obj = await env.UPLOADS.get(staged.key)
   if (!obj) throw new HttpError(500, 'error', 'a staged file went missing')
   await env.BUCKET.put(finalKey, obj.body, {
     httpMetadata: { contentType, cacheControl: CACHE.asset },
     customMetadata: { sha256: staged.sha256 },
     sha256: staged.sha256,
   })
-  await env.BUCKET.delete(staged.key)
+  await env.UPLOADS.delete(staged.key)
 }
 
 /** copy an object to another key, keeping its metadata */
@@ -177,13 +177,13 @@ export async function copyObject(env: Env, from: string, to: string): Promise<nu
 
 /** delete the staged objects of an upload (after a refusal) */
 export async function discard(env: Env, uploadId: string): Promise<void> {
-  const left = await listAll(env, `${STAGING_PREFIX}/${uploadId}/`)
-  if (left.length) await env.BUCKET.delete(left.map((o) => o.key))
+  const left = await listAll(env, `${STAGING_PREFIX}/${uploadId}/`, env.UPLOADS)
+  if (left.length) await env.UPLOADS.delete(left.map((o) => o.key))
 }
 
 /** the scheduled sweep: staged objects older than a day belong to requests that died mid-way */
 export async function sweepStaging(env: Env, now: Date, maxAgeMs = 86_400_000): Promise<number> {
-  const old = (await listAll(env, `${STAGING_PREFIX}/`)).filter((o) => now.getTime() - o.uploaded.getTime() > maxAgeMs)
-  for (let i = 0; i < old.length; i += 1000) await env.BUCKET.delete(old.slice(i, i + 1000).map((o) => o.key))
+  const old = (await listAll(env, `${STAGING_PREFIX}/`, env.UPLOADS)).filter((o) => now.getTime() - o.uploaded.getTime() > maxAgeMs)
+  for (let i = 0; i < old.length; i += 1000) await env.UPLOADS.delete(old.slice(i, i + 1000).map((o) => o.key))
   return old.length
 }

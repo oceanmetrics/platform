@@ -10,14 +10,23 @@ name = "om-publish"
 main = "src/index.ts"
 compatibility_date = "2026-10-01"
 
-# ---- staging: the default target. its own bucket and KV, signup by invitation, billing off, no mail leaves ----
+# ---- staging: the default target. signup by invitation, billing off, no mail leaves ----
+# staging has a public bucket, a private uploads bucket, a KV namespace and an Analytics dataset OF ITS OWN, none shared
+# with production. none of them exists yet: each is TO BE CREATED BY THE OWNER (docs/deploy-checklist.md, steps 2-4);
+# the names and the id below are placeholders until then. the Worker refuses every request (503 `misconfigured`) when
+# the names say that staging is bound to the production bucket (src/config.ts), and test/units.test.ts holds the
+# names in [vars] equal to the bindings.
 [env.staging]
 name = "om-publish-staging"
 
 [env.staging.triggers]
-crons = ["17 5 * * *"]   # daily: count the accounts' storage, write the over-quota report, sweep _staging/
+crons = ["17 5 * * *"]   # daily: count the accounts' storage, write the over-quota report, sweep the uploads bucket
 
 [env.staging.vars]
+DEPLOY_ENV        = "staging"
+BUCKET_NAME       = "om-publish-staging"            # = the BUCKET binding's bucket_name below
+UPLOADS_NAME      = "om-publish-staging-uploads"    # = the UPLOADS binding's bucket_name below
+PRODUCTION_BUCKET = "oceanmetrics-io-public-enam"   # CONFIRM (scripts/om-publish/README.md): the bucket staging must never be bound to
 SIGNUP         = "invite"                                  # open | invite | off
 BILLING        = "off"                                     # off | stripe
 PROVIDER       = "log"                                     # log | resend (resend needs the RESEND_KEY secret)
@@ -33,15 +42,19 @@ NODES_URL      = "https://storage.oceanmetrics.io/atlas/nodes.json"
 
 [[env.staging.r2_buckets]]
 binding     = "BUCKET"
-bucket_name = "om-publish-staging"
+bucket_name = "om-publish-staging"            # TO BE CREATED BY THE OWNER; public (an r2.dev url) so staged catalogs can be read
+
+[[env.staging.r2_buckets]]
+binding     = "UPLOADS"
+bucket_name = "om-publish-staging-uploads"    # TO BE CREATED BY THE OWNER; private, never given a public url
 
 [[env.staging.kv_namespaces]]
 binding = "PUBLISH"
-id      = "REPLACE_WITH_STAGING_KV_NAMESPACE_ID"
+id      = "REPLACE_WITH_STAGING_KV_NAMESPACE_ID"   # TO BE CREATED BY THE OWNER; the id replaces this placeholder
 
 [[env.staging.analytics_engine_datasets]]
 binding = "EVENTS"
-dataset = "om_publish_staging"
+dataset = "om_publish_staging"                # made by Cloudflare at the first write; staging's own
 
 # ---- production: commented until the owner has read the terms, set the secrets and pointed DNS (README "OWNER DOES") ----
 # [env.production]
@@ -52,6 +65,10 @@ dataset = "om_publish_staging"
 # crons = ["17 5 * * *"]
 #
 # [env.production.vars]
+# DEPLOY_ENV          = "production"
+# BUCKET_NAME         = "oceanmetrics-io-public-enam"   # = the BUCKET binding's bucket_name below, and = PRODUCTION_BUCKET
+# UPLOADS_NAME        = "om-publish-uploads"            # = the UPLOADS binding's bucket_name below
+# PRODUCTION_BUCKET   = "oceanmetrics-io-public-enam"
 # SIGNUP              = "invite"        # start closed; "open" when the terms are final and Turnstile is on
 # BILLING             = "off"           # "stripe" once the price ids are in PLANS and both Stripe secrets are set
 # PROVIDER            = "resend"
@@ -75,11 +92,15 @@ dataset = "om_publish_staging"
 # [[env.production.r2_buckets]]
 # binding     = "BUCKET"
 # bucket_name = "oceanmetrics-io-public-enam"   # CONFIRM: the R2 public bucket behind storage.oceanmetrics.io (scripts/om-publish/README.md). the Worker
-#                                              # writes and deletes under atlas/community/, atlas/community_reviewed/ and _staging/publish/ only (README "Production storage")
+#                                              # writes and deletes under atlas/community/ and atlas/community_reviewed/ only (README "Production storage")
+#
+# [[env.production.r2_buckets]]
+# binding     = "UPLOADS"
+# bucket_name = "om-publish-uploads"            # TO BE CREATED BY THE OWNER; private: uploads in flight and the per-account leases
 #
 # [[env.production.kv_namespaces]]
 # binding = "PUBLISH"
-# id      = "REPLACE_WITH_PRODUCTION_KV_NAMESPACE_ID"
+# id      = "REPLACE_WITH_PRODUCTION_KV_NAMESPACE_ID"   # TO BE CREATED BY THE OWNER
 #
 # [[env.production.analytics_engine_datasets]]
 # binding = "EVENTS"

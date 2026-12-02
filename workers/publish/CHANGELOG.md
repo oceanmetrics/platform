@@ -4,6 +4,17 @@ All notable changes to the `om-publish` Worker. The format follows [Keep a Chang
 
 ## [Unreleased]
 
+### Added
+
+- One publish or delete at a time per account (a lease by R2 conditional put): requests that race can no longer pass
+  the quota or lose a link in `collection.json`. The second request gets 409 `publish_in_progress` with `Retry-After`.
+- A private uploads bucket (binding `UPLOADS`) for uploads in flight and the leases: nothing unchecked is ever in the
+  public bucket.
+- The vars `DEPLOY_ENV`, `BUCKET_NAME`, `UPLOADS_NAME`, `PRODUCTION_BUCKET`: the Worker answers 503 `misconfigured`
+  when its config binds staging to the production bucket. `GET /v1/health` reports `deploy_env`, `config_ok` and
+  `config_problems`.
+- `docs/deploy-checklist.md`: every account-side step, in order, for the owner.
+
 ## [0.1.0] - 2026-12-02
 
 First version: built and tested locally, not deployed.

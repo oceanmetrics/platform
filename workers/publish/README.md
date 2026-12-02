@@ -20,8 +20,8 @@ CORS headers for any origin (the API takes a bearer token, never a cookie). An e
 | Route | Auth | Body | Answer |
 |---|---|---|---|
 | `GET /v1/me` | token | | **200** `{user, name, tier, quota_bytes, used_bytes, items, max_item_bytes, unlimited, curator, plan_status, current_period_end, upgrade_url}`. An unlimited plan reports `quota_bytes: 9007199254740991` and `unlimited: true` |
-| `PUT /v1/collections/<user>/<collection>/items/<item>` | token (owner) | `multipart/form-data`: part `item` first (the Item), an optional part `collection` (descriptive fields of the collection), then one part `asset:<asset key>` per file | **200** `{item_id, review_status: "draft", bytes, used_bytes, quota_bytes, links: {item, collection, atlas, assets: {<key>: url}}}`. 401 `missing_token`/`invalid_token`; 403 `not_owner`/`token_disabled`; 402 `quota_exceeded` (+ `quota_bytes`, `used_bytes`, `bytes`, `tier`, `upgrade_url`); 413 `too_large` (+ `max_item_bytes`); 422 `invalid_item` (+ `errors[]`, `details[]`); 400 `bad_request`/`bad_path`; 429 `rate_limited` |
-| `DELETE /v1/collections/<user>/<collection>/items/<item>` | token (owner) | | **200** `{deleted, released_bytes, used_bytes, quota_bytes}`; 404 `not_found`. Always allowed, also over quota |
+| `PUT /v1/collections/<user>/<collection>/items/<item>` | token (owner) | `multipart/form-data`: part `item` first (the Item), an optional part `collection` (descriptive fields of the collection), then one part `asset:<asset key>` per file | **200** `{item_id, review_status: "draft", bytes, used_bytes, quota_bytes, links: {item, collection, atlas, assets: {<key>: url}}}`. 401 `missing_token`/`invalid_token`; 403 `not_owner`/`token_disabled`; 402 `quota_exceeded` (+ `quota_bytes`, `used_bytes`, `bytes`, `tier`, `upgrade_url`); 413 `too_large` (+ `max_item_bytes`); 422 `invalid_item` (+ `errors[]`, `details[]`); 400 `bad_request`/`bad_path`; 409 `publish_in_progress` (+ `Retry-After`) while another publish or delete of the account runs; 429 `rate_limited` |
+| `DELETE /v1/collections/<user>/<collection>/items/<item>` | token (owner) | | **200** `{deleted, released_bytes, used_bytes, quota_bytes}`; 404 `not_found`; 409 `publish_in_progress`. Always allowed, also over quota |
 | `POST /v1/review/<user>/<collection>/<item>` | token (owner) | `{note?}` | **202** `{status: "submitted", item_id, submitted, review_url}`; 404 `not_found` |
 | `GET /v1/review[?status=submitted\|approved\|rejected\|all]` | token (curator) | | **200** `{status, count, entries[]}`; 403 `not_curator` |
 | `POST /v1/review/<user>/<collection>/<item>/approve` | token (curator) | `{note?}` | **200** `{status: "approved", item_id, reviewed_id, links}`: the Item and its files are copied to the reviewed collection; 404 `not_in_queue`; 409 `not_submitted` |
@@ -36,11 +36,12 @@ CORS headers for any origin (the API takes a bearer token, never a cookie). An e
 | `POST /v1/billing/portal` | token | | **200** `{url}` (the Stripe Customer Portal); 409 `no_subscription` |
 | `POST /v1/billing/webhook` | `Stripe-Signature` | Stripe's event | **200** `{ok, action, ...}`; 400 `bad_signature` |
 | `GET /v1/admin/over-quota` | token (curator) | | **200** the daily report: accounts over their quota for more than 90 days |
-| `GET /v1/health` | none | | **200** `{ok, service, version, signup, billing, provider, turnstile, keyed, bound, plans_ok, spec, schemas, identifiers}` |
+| `GET /v1/health` | none | | **200** `{ok, service, version, signup, billing, provider, turnstile, keyed, bound, plans_ok, deploy_env, config_ok, config_problems, spec, schemas, identifiers}` |
 | `OPTIONS *` | | | 204 with CORS |
 
 Other methods are 405 `method_not_allowed`, other paths 404 `not_found`. A Worker deployed without its bindings
-answers 503 `not_configured`.
+answers 503 `not_configured`; one whose config does not keep staging and production apart answers 503
+`misconfigured` to everything but the health route ([Environments](#environments)).
 
 ### Names
 
@@ -53,15 +54,17 @@ answers 503 `not_configured`.
 
 ### What a PUT does
 
-1. Authenticates, reads the plan and counts what the account stores (a listing of the bucket; the truth).
+1. Authenticates, takes the account's lease (one publish or delete at a time per account, see
+   [Plans and quota](#plans-and-quota)), reads the plan and counts what the account stores (a listing of the bucket;
+   the truth).
 2. Refuses from `Content-Length`, before reading the body, a request that cannot fit the per-item ceiling (413) or the
    quota (402), counting the bytes this item already holds as released.
 3. Reads the `item` part and validates it (below). Nothing has been written yet.
-4. Streams each `asset:<key>` part to a private staging key, hashing it (SHA-256) as it goes and checking: the asset's
+4. Streams each `asset:<key>` part to the private uploads bucket, hashing it (SHA-256) as it goes and checking: the asset's
    `type` is on the allow-list, the file starts (and for Parquet ends) with that type's magic bytes, and any
    `file:size` / `file:checksum` the Item declares match. The running total is checked against the ceiling and the
    quota after every chunk.
-5. Only when every part has passed: moves the files to their public keys, deletes the files the item no longer names,
+5. Only when every part has passed: copies the files to their public keys, deletes the files the item no longer names,
    writes the Item, merges it into `collection.json`.
 
 A publish is all or nothing for validation errors: a refused request leaves the bucket as it was. In the stored Item
@@ -129,8 +132,16 @@ atlas/community/<user>/<collection>/items/<item>/<asset file>
 atlas/community_reviewed/collection.json                         public: a child of atlas/catalog.json once it holds an item
 atlas/community_reviewed/items/<user>--<collection>--<item>.json
 atlas/community_reviewed/items/<user>--<collection>--<item>/<asset file>
-_staging/publish/<upload id>/<n>                                 an upload in flight; removed at the end of the request, swept daily
 ```
+
+The private uploads bucket (binding `UPLOADS`, never given a public URL) holds what is not published:
+
+```text
+_staging/publish/<upload id>/<n>      an upload in flight; removed at the end of the request, swept daily
+_leases/publish/<user>                the account's lease while one of its publishes or deletes runs
+```
+
+No byte reaches the public bucket before its request has passed every check.
 
 "Unlisted" means: public to whoever has the URL, linked from no catalog. Approval copies the Item and its files into
 the reviewed collection (the copy has a `canonical` link to the original and is charged to nobody); the owner deleting
@@ -166,8 +177,39 @@ while it stores more than the free quota. Deletes still work. **Nothing is delet
 (cron) only counts, and writes a report of the accounts that have been over their quota for more than 90 days
 (`GET /v1/admin/over-quota`), for a person to act on.
 
-Known limit: the quota is checked against a count taken at the start of the request, so two publishes by one account
-at the same moment can together pass it by at most one request's bytes.
+### How exact the quota is
+
+Publishes and deletes of one account run **one at a time**. The request takes a lease, an object in the uploads
+bucket made with a conditional put (`If-None-Match: *`; R2 is strongly consistent, so exactly one request gets it;
+KV could not hold a lock). A second request meanwhile is refused with 409 `publish_in_progress` and `Retry-After: 2`:
+a client sends an account's items one after another. So the count taken at the start of a request is still true when
+it writes, requests that race cannot pass the quota, and they cannot lose each other's link in `collection.json`.
+
+What is left, exactly:
+
+- **A lease is taken over after 10 minutes**, for a request that died holding it (until then the account's publishes
+  answer 409). If the first request is in fact still running after 10 minutes (a very slow upload), a second can run
+  beside it, and the two can pass the quota by at most the bytes of one item: the smaller of the room that was left
+  and `max_item_bytes`, so **never more than 90 MiB, once per such event**.
+- A review status change rewrites the stored Item without a quota check: **at most 4 bytes** an item.
+- The reviewed copy of an approved item is charged to nobody.
+
+Without the lease the bound would be `(k - 1) × min(room, max_item_bytes)` for `k` requests at once. The conditional
+put is tested in the local runtime (`test/isolation.test.ts`), not against a real bucket.
+
+## Environments
+
+Staging and production share nothing: each has a public bucket, a private uploads bucket, a KV namespace and an
+Analytics Engine dataset of its own (`wrangler.toml`). None of staging's exists yet; each is a placeholder marked
+`TO BE CREATED BY THE OWNER`.
+
+A Worker cannot ask a binding which bucket it is, so the config says it twice: the bindings, and the vars
+`DEPLOY_ENV`, `BUCKET_NAME`, `UPLOADS_NAME` and `PRODUCTION_BUCKET`. Before it reads or writes anything the Worker
+checks the vars (`src/config.ts`) and answers 503 `misconfigured`, naming the reason, when: `DEPLOY_ENV` is not
+`staging` or `production`; a name is missing; `BUCKET` and `UPLOADS` are one bucket; `UPLOADS` is the production
+bucket; **staging is bound to the production bucket**; or production is bound to another. The daily run does nothing
+in that state. `test/isolation.test.ts` reads `wrangler.toml` (the commented production block included) and fails
+when a var differs from its binding or when the two environments share a bucket, a KV id or a dataset.
 
 ## Upload size
 
@@ -250,11 +292,13 @@ node registry are one fake `fetch`. `test/fixtures/` holds a real 1 kB COG and a
 
 ## Runbook
 
-Nothing below has been done.
+Nothing below has been done. **[`docs/deploy-checklist.md`](docs/deploy-checklist.md) is the owner's list**: every
+account-side step in order, each with its command. What follows is the same in short.
 
-### Can be done by the assistant from the Mac mini, once approved
+### Staging (owner-only; run from the machine that holds the wrangler login)
 
-These touch the Ocean Metrics Cloudflare account and nothing outside it. Staging only.
+These touch the Ocean Metrics Cloudflare account and nothing outside it. The assistant runs none of them without the
+owner's word.
 
 1. Create the KV namespace and put its id in `wrangler.toml` (`REPLACE_WITH_STAGING_KV_NAMESPACE_ID`; the id is not a
    secret):
@@ -263,10 +307,12 @@ These touch the Ocean Metrics Cloudflare account and nothing outside it. Staging
    npx wrangler kv namespace create om-publish-staging
    ```
 
-2. Create the staging bucket and give it a public `r2.dev` URL; set `OM_STORAGE` in `wrangler.toml` to that URL:
+2. Create the two staging buckets; give the public one (only) an `r2.dev` URL and set `OM_STORAGE` in
+   `wrangler.toml` to that URL:
 
    ```bash
    npx wrangler r2 bucket create om-publish-staging
+   npx wrangler r2 bucket create om-publish-staging-uploads
    npx wrangler r2 bucket dev-url enable om-publish-staging
    ```
 
@@ -304,7 +350,9 @@ These touch the Ocean Metrics Cloudflare account and nothing outside it. Staging
   `GITHUB_DISPATCH_TOKEN` (a fine-grained token that can only dispatch to `HARVEST_REPO`).
 - **Resend**: a verified sending domain for the `FROM` address.
 - **Turnstile**: a widget for the signup page; its site key goes in that page, its secret above.
-- **DNS**: the custom domain `publish.oceanmetrics.io` (the commented `[env.production]` block of `wrangler.toml`).
+- **Production buckets and KV**: the private uploads bucket `om-publish-uploads` and the KV namespace, then
+  uncomment and fill the `[env.production]` block of `wrangler.toml`.
+- **DNS**: the custom domain `publish.oceanmetrics.io` (that block's `routes`).
 - **Production storage** (a decision, see below).
 - **Pages that do not exist yet**: the signup form (with Turnstile and the terms), `/publish/upgrade/`, and a
   curator's view of the review queue. The API is ready for them.
@@ -314,10 +362,10 @@ These touch the Ocean Metrics Cloudflare account and nothing outside it. Staging
 
 The repo's rule is that the public bucket has one publisher, `scripts/om-publish.sh`, which writes both stores (R2 and
 S3) and never deletes. In production this Worker would be a **second writer**, of R2 only, and it **deletes** (an item
-its owner deletes, the files a re-publish no longer names, a takedown), always and only under `atlas/community/`,
-`atlas/community_reviewed/` and `_staging/publish/`. The owner decides between:
+its owner deletes, the files a re-publish no longer names, a takedown), always and only under `atlas/community/`
+and `atlas/community_reviewed/` (uploads in flight are in the private uploads bucket). The owner decides between:
 
-- an exception to the rule for those three prefixes in the public R2 bucket (then: nothing reaches S3, so the storage
+- an exception to the rule for those two prefixes in the public R2 bucket (then: nothing reaches S3, so the storage
   host must serve these prefixes from R2; and no mirror job may treat R2 as a copy to be synced from elsewhere), or
 - a bucket of its own for community content behind its own public host (`OM_STORAGE` takes any `https://` URL; the
   reviewed collection would then be linked from the root catalog by an absolute URL, which the Worker does not do yet:
@@ -334,6 +382,6 @@ The staging deployment has a bucket of its own.
 - Stripe, Resend, Turnstile and GitHub are mocked; Managed Payments in particular is untested.
 - The full STAC core schema is not run; a COG's internal layout is not checked beyond its magic bytes.
 - The one-file item index of a collection (`items.parquet`) is not written; the collection links its items.
-- Staging objects live in the same bucket as the public files, under unguessable keys, for the length of one request.
-- Rate limits and the quota check are not atomic (KV and a bucket listing): see "Plans and quota".
+- Rate limits are KV counters, so approximate. The per-account lease rests on R2's conditional put, which is tested
+  in the local runtime only.
 - An account cannot delete itself through the API yet; write to `info@oceanmetrics.io`.

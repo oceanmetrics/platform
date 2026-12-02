@@ -282,7 +282,7 @@ describe('when a plan ends', () => {
 
   it('the daily run sweeps staged files older than a day and no other', async () => {
     const r = rig()
-    await r.env.BUCKET.put('_staging/publish/dead-upload/0', 'left by a request that died')
+    await r.env.UPLOADS.put('_staging/publish/dead-upload/0', 'left by a request that died')
     await r.env.BUCKET.put('atlas/community/alice/models/items/a/a.tif', 'kept')
     expect((await runDaily(r.env, r.deps)).staging_swept).toBe(0)
     r.clock.now = new Date(Date.now() + 2 * 86_400_000)

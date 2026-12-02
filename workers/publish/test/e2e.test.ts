@@ -5,7 +5,7 @@ import { env, reset } from 'cloudflare:test'
 import { PART_BYTES } from '../src/storage'
 import { validateWith } from '../src/validate'
 import {
-  API, COG_TYPE, MIB, SDM_10, SDM_11, STORAGE, WHSEC, account, bin, body, call, form, listBucket, mint, publish, rig, sdmItem, sha256Of, stored, stripeEvent, utf8,
+  API, COG_TYPE, MIB, SDM_10, SDM_11, STORAGE, WHSEC, account, bin, body, call, form, listBucket, listUploads, mint, publish, rig, sdmItem, sha256Of, stored, stripeEvent, utf8,
 } from './helpers'
 
 afterEach(async () => {
@@ -124,6 +124,8 @@ describe('the life of an account', () => {
     expect(bigObj!.size).toBe(big.length)
     expect(bigObj!.customMetadata?.sha256).toBe(await sha256Of(big))
     expect((await stored(`${dir}/items/too-big.json`)).assets.data['file:checksum']).toBe(`1220${await sha256Of(big)}`)
+    // nothing in flight is left, and no upload in flight was ever in the public bucket
+    expect(await listUploads()).toEqual({})
     expect(Object.keys(await listBucket('_staging/'))).toEqual([])
 
     // delete it: the bytes come back
@@ -295,7 +297,7 @@ describe('PUT refusals', () => {
     const d = await publish(r, who, ext, { data: cog() })
     expect(d.status).toBe(200)
     expect((await stored('atlas/community/alice/models/items/m.json')).assets.model.href).toBe('https://example.org/models/model.rds')
-    expect(await listBucket('_staging/')).toEqual({})
+    expect(await listUploads()).toEqual({})
   })
 
   it('a second asset that fails leaves the first unwritten: a publish is all or nothing', async () => {

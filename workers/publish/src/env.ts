@@ -4,12 +4,22 @@
 export interface Env {
   /** R2: the public bucket's key layout (`atlas/community/...`), README "Key layout" */
   BUCKET: R2Bucket
+  /** R2, private (never given a public url): uploads in flight (`_staging/publish/<upload id>/<n>`) and the per-account leases */
+  UPLOADS: R2Bucket
   /** KV: accounts, tokens (by hash), plans, the review queue, pings and counters */
   PUBLISH: KVNamespace
   /** Analytics Engine `om_publish`: one point per action; never an address, a token or an ip */
   EVENTS?: AnalyticsEngineDataset
 
   // vars ----
+  /** `staging` or `production`; with the three names below, checked before any request is served (src/config.ts) */
+  DEPLOY_ENV?: string
+  /** the bucket_name of the BUCKET binding, repeated (a Worker cannot read it from the binding) */
+  BUCKET_NAME?: string
+  /** the bucket_name of the UPLOADS binding, repeated */
+  UPLOADS_NAME?: string
+  /** the production public bucket's name, in every environment: staging refuses to serve when bound to it */
+  PRODUCTION_BUCKET?: string
   /** `open` (anyone), `invite` (a code from KV, scripts/mint.sh) or `off` (default `invite`) */
   SIGNUP?: string
   /** `off` (default: upgrade_url is CONTACT_URL) or `stripe` */

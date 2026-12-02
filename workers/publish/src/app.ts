@@ -6,6 +6,7 @@ import { checkout, portal, webhook } from './billing.js'
 import { billingOn, defaultDeps, signupMode } from './env.js'
 import type { Deps, Env } from './env.js'
 import { SPEC_SOURCE } from './generated/spec.js'
+import { configProblems } from './config.js'
 import { harvestPending, harvestPing } from './harvest.js'
 import { fail, HttpError, json, meter, withCors } from './http.js'
 import { parseItemPath, parseReviewPath } from './paths.js'
@@ -30,7 +31,10 @@ async function route(req: Request, env: Env, deps: Deps): Promise<Response> {
   const method = req.method
   try {
     if (path === '/v1/health') return method === 'GET' || method === 'HEAD' ? health(env) : allow('GET')
-    if (!env.BUCKET || !env.PUBLISH) return fail(503, 'not_configured', 'the Worker has no bucket or KV binding: deploy it with --env')
+    if (!env.BUCKET || !env.UPLOADS || !env.PUBLISH) return fail(503, 'not_configured', 'the Worker has no bucket or KV binding: deploy it with --env')
+    // staging never touches production's bucket: a deployment that cannot show it is refused before it reads or writes
+    const problems = configProblems(env)
+    if (problems.length) return fail(503, 'misconfigured', `this deployment refuses to serve: ${problems.join('; ')} (wrangler.toml, README "Environments")`, { problems })
     if (path === '/v1/plans') return method === 'GET' ? plans(env) : allow('GET')
     if (path === '/v1/me') return method === 'GET' ? await me(req, env, deps) : allow('GET')
     if (path === '/v1/signup') return method === 'POST' ? await signup(req, env, deps) : allow('POST')
@@ -95,7 +99,8 @@ function health(env: Env): Response {
     signup: signupMode(env), billing: billingOn(env) ? 'stripe' : 'off',
     provider: env.PROVIDER === 'resend' ? 'resend' : 'log',
     turnstile: env.TURNSTILE_SECRET ? 'on' : 'skipped',
-    keyed: !!env.PUBLISH_KEY, bound: !!env.BUCKET && !!env.PUBLISH, plans_ok: plansOk(env),
+    keyed: !!env.PUBLISH_KEY, bound: !!env.BUCKET && !!env.UPLOADS && !!env.PUBLISH, plans_ok: plansOk(env),
+    deploy_env: env.DEPLOY_ENV ?? null, config_ok: !configProblems(env).length, config_problems: configProblems(env),
     spec: SPEC_SOURCE, schemas: schemaKeys(), identifiers: Object.keys(IDENTIFIERS),
   })
 }
