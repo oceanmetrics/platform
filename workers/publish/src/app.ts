@@ -56,15 +56,33 @@ async function route(req: Request, env: Env, deps: Deps): Promise<Response> {
       return review.action === 'submit' ? await submitReview(req, env, deps, review) : await decideReview(req, env, deps, review, review.action)
     }
     if (/^\/v1\/(collections|review)\//.test(path))
-      return fail(400, 'bad_path', 'user and collection: a-z 0-9 _ . - (start and end with a letter or digit, no `--`); item: A-Z a-z 0-9 _ . -')
+      return fail(400, 'bad_path', 'user and collection: a-z 0-9 _ . - (start and end with a letter or digit, no `--`); item: A-Z a-z 0-9 _ . -; none may be `v<digits>` alone')
     return fail(404, 'not_found', 'no such route; see GET /v1/health and the README')
   } catch (e) {
-    if (e instanceof HttpError) return fail(e.status, e.code, e.message, e.extra, e.headers)
+    if (e instanceof HttpError) {
+      // one point per action, refusals included; never the message (it may quote what was sent)
+      meter(env, { action: actionOf(method, path), outcome: e.code, status: e.status, ...e.point })
+      return fail(e.status, e.code, e.message, e.extra, e.headers)
+    }
     // the name only: a message could carry what a log must not hold
     console.error('om-publish error', (e as Error)?.name ?? 'unknown')
     meter(env, { action: 'error', outcome: (e as Error)?.name ?? 'unknown', status: 500 })
     return fail(500, 'error', 'something went wrong; try again later')
   }
+}
+
+/** the action name of a route, as the handlers meter it */
+function actionOf(method: string, path: string): string {
+  const fixed: Record<string, string> = {
+    '/v1/me': 'me', '/v1/signup': 'signup', '/v1/confirm': 'confirm', '/v1/token/rotate': 'rotate', '/v1/plans': 'plans',
+    '/v1/billing/checkout': 'billing_checkout', '/v1/billing/portal': 'billing_portal', '/v1/billing/webhook': 'billing_webhook',
+    '/v1/harvest/pending': 'harvest_pending', '/v1/review': 'review_list', '/v1/admin/over-quota': 'admin',
+  }
+  if (fixed[path]) return fixed[path]
+  if (path.startsWith('/v1/harvest/')) return 'harvest'
+  if (path.startsWith('/v1/collections/')) return method === 'DELETE' ? 'delete' : 'publish'
+  if (path.startsWith('/v1/review/')) return path.endsWith('/approve') ? 'review_approve' : path.endsWith('/reject') ? 'review_reject' : 'review_submit'
+  return 'other'
 }
 
 function safeDecode(s: string): string {

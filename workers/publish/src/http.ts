@@ -27,8 +27,14 @@ export const fail = (status: number, error: string, message?: string, extra: Rec
   json({ error, message: message ?? error, ...extra }, status, headers)
 
 export class HttpError extends Error {
+  /** what the router adds to the one Analytics Engine point of a refused request (who, which item, how many bytes) */
+  point: Partial<Point> = {}
   constructor(public status: number, public code: string, message?: string, public extra: Record<string, unknown> = {}, public headers: Record<string, string> = {}) {
     super(message ?? code)
+  }
+  with(point: Partial<Point>): this {
+    this.point = { ...this.point, ...point }
+    return this
   }
 }
 
@@ -36,7 +42,8 @@ const MAX_BODY = 16_384
 
 /** a small JSON (or form) body as an object, at most 16 kB; an empty body is `{}` */
 export async function readBody(req: Request): Promise<Record<string, unknown>> {
-  const text = await req.text()
+  // (bytes, then decoded: workerd warns when .text() is called on a form body)
+  const text = new TextDecoder().decode(await req.arrayBuffer())
   if (text.length > MAX_BODY) throw new HttpError(413, 'too_large', 'the body is over 16 kB')
   const type = req.headers.get('content-type') ?? ''
   if (type.includes('application/x-www-form-urlencoded')) return Object.fromEntries(new URLSearchParams(text))

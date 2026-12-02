@@ -74,7 +74,8 @@ dataset = "om_publish_staging"
 #
 # [[env.production.r2_buckets]]
 # binding     = "BUCKET"
-# bucket_name = "oceanmetrics-io-public"   # the public bucket behind storage.oceanmetrics.io (the Worker writes atlas/community*/ and _staging/publish/ only)
+# bucket_name = "oceanmetrics-io-public-enam"   # CONFIRM: the R2 public bucket behind storage.oceanmetrics.io (scripts/om-publish/README.md). the Worker
+#                                              # writes and deletes under atlas/community/, atlas/community_reviewed/ and _staging/publish/ only (README "Production storage")
 #
 # [[env.production.kv_namespaces]]
 # binding = "PUBLISH"

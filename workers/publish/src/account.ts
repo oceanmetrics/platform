@@ -66,7 +66,7 @@ export async function signup(req: Request, env: Env, deps: Deps): Promise<Respon
   const k = await keys(env.PUBLISH_KEY)
   const ip = clientIp(req)
   const wait = await overLimit(env, deps, 'signup', (await hmacHex(k.ip, ip)).slice(0, 16))
-  if (wait) { meter(env, { action: 'signup', outcome: 'rate_limited', status: 429 }); throw rateLimited(wait) }
+  if (wait) throw rateLimited(wait)
 
   const body = await readBody(req)
   if (!validEmail(body.email)) throw new HttpError(400, 'bad_email', 'email: one address')
@@ -78,10 +78,7 @@ export async function signup(req: Request, env: Env, deps: Deps): Promise<Respon
 
   const ts = await turnstile(env, deps, body.turnstile_token, ip)
   const headers: Record<string, string> = ts === 'skipped' ? { 'x-om-turnstile': 'skipped' } : {}
-  if (ts === 'failed') {
-    meter(env, { action: 'signup', outcome: 'turnstile_failed', status: 403 })
-    throw new HttpError(403, 'turnstile_failed', 'the anti-robot check did not pass; reload the page and try again')
-  }
+  if (ts === 'failed') throw new HttpError(403, 'turnstile_failed', 'the anti-robot check did not pass; reload the page and try again')
   const accepted = () => json({ ok: true, status: 'pending', expires_in: TTL.pending }, 202, headers)
 
   const email = normalise(body.email)
@@ -94,10 +91,8 @@ export async function signup(req: Request, env: Env, deps: Deps): Promise<Respon
     const code = typeof body.invite === 'string' ? body.invite.trim() : ''
     inviteHash = code ? await sha256Hex(code) : undefined
     const invite = inviteHash ? ((await env.PUBLISH.get(`invite:${inviteHash}`, 'json')) as Invite | null) : null
-    if (!invite || !(invite.uses_left > 0)) {
-      meter(env, { action: 'signup', outcome: 'invite_required', status: 403 })
+    if (!invite || !(invite.uses_left > 0))
       throw new HttpError(403, 'invite_required', 'signup is by invitation for now: send a valid `invite` code, or write to info@oceanmetrics.io')
-    }
   }
   if (!known && wish !== null && (await userTaken(env, wish))) throw new HttpError(409, 'user_taken', `the name ${wish} is taken; choose another`)
 
@@ -152,10 +147,8 @@ async function spend(req: Request, env: Env, deps: Deps, code: string): Promise<
   const key = `pending:${await sha256Hex(code)}`
   const pending = (await env.PUBLISH.get(key, 'json')) as Pending | null
   const now = deps.now()
-  if (!pending || pending.exp * 1000 < now.getTime()) {
-    meter(env, { action: 'confirm', outcome: 'expired', status: 404 })
+  if (!pending || pending.exp * 1000 < now.getTime())
     throw new HttpError(404, 'invalid_or_expired', 'this confirmation link is unknown, already used, or older than 48 hours; sign up again')
-  }
   const token = newToken()
   const hash = await sha256Hex(token)
   // the address may have gained an account since the signup (two signups, one confirmed first): then this one recovers it

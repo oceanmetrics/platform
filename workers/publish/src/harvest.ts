@@ -38,10 +38,7 @@ export async function harvestPing(req: Request, env: Env, deps: Deps, node: stri
   const who = env.PUBLISH_KEY ? (await hmacHex((await keys(env.PUBLISH_KEY)).ip, ip)).slice(0, 16) : (await sha256Hex(`om-publish ip ${ip}`)).slice(0, 16)
   const wait = await overLimit(env, deps, 'harvest_ip', who)
   if (wait) throw rateLimited(wait)
-  if (!(await nodeIds(env, deps)).includes(node)) {
-    meter(env, { action: 'harvest', outcome: 'unknown_node', status: 404 })
-    throw new HttpError(404, 'unknown_node', 'no such node in the registry')
-  }
+  if (!(await nodeIds(env, deps)).includes(node)) throw new HttpError(404, 'unknown_node', 'no such node in the registry')
   const prev = (await env.PUBLISH.get(`ping:${node}`, 'json')) as Ping | null
   const at = isoNow(deps)
   await env.PUBLISH.put(`ping:${node}`, JSON.stringify({ node, at, count: (prev?.count ?? 0) + 1 } satisfies Ping))

@@ -128,8 +128,12 @@ export function mergeItem(coll: Json, item: Json, now: string): Json {
   const id = String(item.id)
   const href = `./items/${id}.json`
   const props = (item.properties ?? {}) as Json
-  const links = linksOf(coll).filter((l) => !(l.rel === 'item' && l.href === href))
-  links.push({ rel: 'item', href, type: GEOJSON_T, ...(typeof props.title === 'string' ? { title: props.title } : {}) })
+  // a re-publish keeps its place in the list, so the file does not churn
+  const link: Link = { rel: 'item', href, type: GEOJSON_T, ...(typeof props.title === 'string' ? { title: props.title } : {}) }
+  const links = [...linksOf(coll)]
+  const at = links.findIndex((l) => l.rel === 'item' && l.href === href)
+  if (at < 0) links.push(link)
+  else links.splice(at, 1, link)
   const count = links.filter((l) => l.rel === 'item').length
 
   const extent = (coll.extent ?? {}) as { spatial?: { bbox?: number[][] }; temporal?: { interval?: (string | null)[][] } }

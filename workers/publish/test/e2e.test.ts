@@ -338,6 +338,22 @@ describe('PUT refusals', () => {
     expect((await publish(r, who, sdmItem('a'), { data: cog() }, { noLength: true })).status).toBe(200)
   })
 
+  it('402 from the exact count at the end: a metadata-only re-publish whose Item grew past the quota; the stored Item stays as it was', async () => {
+    const r = rig()
+    const who = await mint(r, 'alice')
+    const first = await body(await publish(r, who, sdmItem('a'), { data: cog() }))
+    // the quota is now what is stored, plus 100 bytes
+    r.env.PLANS = JSON.stringify({ free: { quota_bytes: first.used_bytes + 100 } })
+    const kept = (props: Record<string, unknown>) => sdmItem('a', { assets: { data: { href: first.links.assets.data, type: COG_TYPE, roles: ['data'] } } }, props)
+    const before = await stored('atlas/community/alice/models/items/a.json')
+    const grown = await publish(r, who, kept({ description: 'x'.repeat(600) }), {})
+    expect(grown.status).toBe(402)
+    expect(await body(grown)).toMatchObject({ error: 'quota_exceeded', quota_bytes: first.used_bytes + 100, used_bytes: first.used_bytes })
+    expect(await stored('atlas/community/alice/models/items/a.json')).toEqual(before)
+    // fifty bytes more still fit
+    expect((await publish(r, who, kept({ description: 'x'.repeat(30) }), {})).status).toBe(200)
+  })
+
   it('400 for a body that is not multipart, a form without an item part first, or an unknown part; 400 bad_path for unsafe names', async () => {
     const r = rig()
     const who = await mint(r, 'alice')

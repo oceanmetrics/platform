@@ -41,12 +41,12 @@ export const invalid = (findings: Finding[]) => new HttpError(422, 'invalid_item
 const invalidAt = (pointer: string, message: string, keyword = 'publish') => invalid([{ pointer, message, keyword }])
 
 const tooLarge = (bytes: number, cap: number) => new HttpError(413, 'too_large',
-  `the item is ${bytes} bytes or more; one item may hold ${cap} bytes at most`, { max_item_bytes: cap, bytes })
+  `the item is ${bytes} bytes or more; one item may hold ${cap} bytes at most`, { max_item_bytes: cap, bytes }).with({ bytes })
 
 function quotaExceeded(env: Env, eff: Effective, used: number, bytes: number): HttpError {
   return new HttpError(402, 'quota_exceeded',
     `publishing ${bytes} bytes would pass the ${eff.plan} plan's quota of ${eff.quota_bytes} bytes (${used} in use)`,
-    { quota_bytes: eff.quota_bytes, used_bytes: used, bytes, tier: eff.plan, upgrade_url: upgradeUrl(env) })
+    { quota_bytes: eff.quota_bytes, used_bytes: used, bytes, tier: eff.plan, upgrade_url: upgradeUrl(env) }).with({ bytes })
 }
 
 interface Upload { key: string; kind: Kind; file: string; type: string; staged: Staged }
@@ -75,8 +75,8 @@ export async function putItem(req: Request, env: Env, deps: Deps, ref: ItemRef):
   // a first refusal before a byte of the body is read: the form cannot be smaller than its files
   const declared = Number(req.headers.get('content-length'))
   if (Number.isFinite(declared) && declared > 0) {
-    if (declared - FORM_SLACK - ITEM_MAX_BYTES > eff.item_cap) { meter(env, { ...m, outcome: 'too_large', status: 413, bytes: declared }); throw tooLarge(declared, eff.item_cap) }
-    if (declared - FORM_SLACK - ITEM_MAX_BYTES > room) { meter(env, { ...m, outcome: 'quota_exceeded', status: 402, bytes: declared }); throw quotaExceeded(env, eff, usage.bytes, declared) }
+    if (declared - FORM_SLACK - ITEM_MAX_BYTES > eff.item_cap) throw tooLarge(declared, eff.item_cap)
+    if (declared - FORM_SLACK - ITEM_MAX_BYTES > room) throw quotaExceeded(env, eff, usage.bytes, declared)
   }
 
   const uploadId = randomToken(16)
@@ -179,9 +179,8 @@ export async function putItem(req: Request, env: Env, deps: Deps, ref: ItemRef):
     const stored = normalizeItem(item, { id: ref.item, collection: ref.collection, selfUrl: links.item, files, status: 'draft', user: account.user, now, created })
     const itemBytes = new TextEncoder().encode(JSON.stringify(stored, null, 2)).length
     const bytes = Object.values(files).reduce((n, f) => n + f.size, 0) + itemBytes
-    if (bytes > eff.item_cap) { meter(env, { ...m, outcome: 'too_large', status: 413, bytes }); throw tooLarge(bytes, eff.item_cap) }
-    const q = checkQuota(bytes, usage.bytes, eff.quota_bytes, replacing)
-    if (!q.ok) { meter(env, { ...m, outcome: 'quota_exceeded', status: 402, bytes }); throw quotaExceeded(env, eff, usage.bytes, bytes) }
+    if (bytes > eff.item_cap) throw tooLarge(bytes, eff.item_cap)
+    if (!checkQuota(bytes, usage.bytes, eff.quota_bytes, replacing).ok) throw quotaExceeded(env, eff, usage.bytes, bytes)
 
     // the public keys: files first, then the Item, then the collection (a reader never meets an Item whose file is missing)
     for (const u of uploads) await promote(env, u.staged, keys.assets + u.file, contentType(u.type, u.kind))
@@ -209,8 +208,8 @@ export async function putItem(req: Request, env: Env, deps: Deps, ref: ItemRef):
     meter(env, { ...m, outcome: oldItem ? 'replaced' : 'created', status: 200, bytes })
     return json({ item_id: ref.item, review_status: 'draft', bytes, used_bytes: after.bytes, quota_bytes: eff.quota_bytes, links })
   } catch (e) {
-    if (e instanceof HttpError && e.status === 422) meter(env, { ...m, outcome: 'invalid_item', status: 422 })
-    throw e
+    // the router writes the one point of a refusal; it should say whose and which item
+    throw e instanceof HttpError ? e.with({ user: m.user, collection: m.collection, item: m.item, plan: m.plan, ...e.point }) : e
   } finally {
     if (staging) await discard(env, uploadId).catch(() => { /* the daily sweep takes what is left */ })
   }

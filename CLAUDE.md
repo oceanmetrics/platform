@@ -71,6 +71,13 @@ Rscript packages/status/fixtures/ecoidx/build_iea_sd_fixtures.R ~/Github/noaa-ie
   runs after the packages' vitest. No address in any file but `alerts@mail.oceanmetrics.io` and RFC 2606 examples
   (`scripts/no-addresses.mjs`); the KV `ALERTS` holds the list, addresses AES-GCM encrypted; secrets only via
   `wrangler secret put`. Its README has the routes and the runbook.
+- **`workers/publish/` is the `om-publish` Worker** (a workspace, private; built and tested, not deployed): the hosted
+  door through which R, Python and Wallace users publish species distribution models (STAC Items with the `stac-sdm`
+  extension plus files) under `atlas/community/<user>/`. It validates with the `stac-sdm` schemas vendored in `spec/`
+  (`npm run sync-spec`; precompiled with ajv, as a Worker may not generate code) and a test asserts every verdict of the
+  spec's conformance manifest. Accounts, plans, Stripe behind `BILLING`, the review queue and the harvest ping are in its
+  README, with the runbook. Not `scripts/om-publish.sh` (the maintainers' uploader). No address but
+  `info@oceanmetrics.io` and RFC 2606 examples, and nothing shaped like a real key (`scripts/no-secrets.mjs`).
 - **`workers/usage/` is the weekly usage script** (a workspace, not a Worker): `usage.mjs` posts the Analytics Engine SQL
   (`om_gazetteer` per prefix, `om_alerts` routes and digests) for 7 and 30 days, prints a Markdown table and writes
   `<out>/usage/<date>.json` outside the repo. The token `CF_AE_TOKEN` comes from the environment or `~/.config/oceanmetrics/cf-ae.env`,

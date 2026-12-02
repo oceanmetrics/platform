@@ -144,10 +144,8 @@ export async function webhook(req: Request, env: Env, deps: Deps): Promise<Respo
   if (!env.STRIPE_WEBHOOK_SECRET) throw new HttpError(503, 'not_configured', 'STRIPE_WEBHOOK_SECRET is not set')
   const body = await req.text()
   if (body.length > 1_000_000) throw new HttpError(413, 'too_large', 'the event is over 1 MB')
-  if (!(await verifyStripe(env.STRIPE_WEBHOOK_SECRET, req.headers.get('stripe-signature'), body, deps.now()))) {
-    meter(env, { action: 'billing_webhook', outcome: 'bad_signature', status: 400 })
+  if (!(await verifyStripe(env.STRIPE_WEBHOOK_SECRET, req.headers.get('stripe-signature'), body, deps.now())))
     throw new HttpError(400, 'bad_signature', 'the Stripe-Signature header does not sign this body, or is older than five minutes')
-  }
   let ev: Obj
   try { ev = obj(JSON.parse(body)) } catch { throw new HttpError(400, 'bad_json', 'the event is not JSON') }
   const id = str(ev.id), type = str(ev.type) ?? ''

@@ -21,12 +21,17 @@ export const STAGING_PREFIX = '_staging/publish'
 /** names an account may not take: they would read as part of the layout or of the API */
 export const RESERVED_USERS = new Set(['admin', 'api', 'atlas', 'community', 'community-reviewed', 'reviewed', 'oceanmetrics', 'om', 'staging', 'v1', 'me', 'review', 'harvest', 'billing', 'signup', 'confirm', 'token'])
 
+// a path segment `v<digits>` marks a versioned folder, whose data files the storage Worker keeps in the edge cache
+// for a year (isImmutable in oceanmetrics/places worker/src/paths.ts, mirrored in scripts/om-publish.sh). a user,
+// collection or item named so would make its files impossible to replace or take down for a year: refused
+const VERSION_FOLDER = /^v\d+$/i
+
 export function isSlug(s: string): boolean {
-  return SLUG.test(s) && !s.includes('..') && !s.includes('--')
+  return SLUG.test(s) && !s.includes('..') && !s.includes('--') && !VERSION_FOLDER.test(s)
 }
 
 export function isItemId(s: string): boolean {
-  return ITEM.test(s) && !s.includes('..')
+  return ITEM.test(s) && !s.includes('..') && !VERSION_FOLDER.test(s)
 }
 
 /** a file name inside `items/<item>/`: no path, no leading dot */
