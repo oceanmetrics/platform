@@ -21,7 +21,7 @@ CORS headers for any origin (the API takes a bearer token, never a cookie). An e
 | Route | Auth | Body | Answer |
 |---|---|---|---|
 | `GET /v1/me` | token | | **200** `{user, name, tier, quota_bytes, used_bytes, items, max_item_bytes, unlimited, curator, plan_status, current_period_end, upgrade_url}`. An unlimited plan reports `quota_bytes: 9007199254740991` and `unlimited: true` |
-| `PUT /v1/collections/<user>/<collection>/items/<item>` | token (owner) | `multipart/form-data`: part `item` first (the Item), an optional part `collection` (descriptive fields of the collection), then one part `asset:<asset key>` per file | **200** `{item_id, review_status: "draft", bytes, used_bytes, quota_bytes, links: {item, collection, atlas, assets: {<key>: url}}}`. 401 `missing_token`/`invalid_token`; 403 `not_owner`/`token_disabled`; 402 `quota_exceeded` (+ `quota_bytes`, `used_bytes`, `bytes`, `tier`, `upgrade_url`); 413 `too_large` (+ `max_item_bytes`); 422 `invalid_item` (+ `errors[]`, `details[]`); 400 `bad_request`/`bad_path`; 409 `publish_in_progress` (+ `Retry-After`) while another publish or delete of the account runs; 429 `rate_limited` |
+| `PUT /v1/collections/<user>/<collection>/items/<item>` | token (owner) | `multipart/form-data`: part `item` first (the Item), an optional part `collection` (descriptive fields of the collection), then one part `asset:<asset key>` per file (one part for assets that share an `href`) | **200** `{item_id, review_status: "draft", bytes, used_bytes, quota_bytes, links: {item, collection, atlas, assets: {<key>: url}}}`. 401 `missing_token`/`invalid_token`; 403 `not_owner`/`token_disabled`; 402 `quota_exceeded` (+ `quota_bytes`, `used_bytes`, `bytes`, `tier`, `upgrade_url`); 413 `too_large` (+ `max_item_bytes`); 422 `invalid_item` (+ `errors[]`, `details[]`); 400 `bad_request`/`bad_path`; 409 `publish_in_progress` (+ `Retry-After`) while another publish or delete of the account runs; 429 `rate_limited` |
 | `DELETE /v1/collections/<user>/<collection>/items/<item>` | token (owner) | | **200** `{deleted, released_bytes, used_bytes, quota_bytes}`; 404 `not_found`; 409 `publish_in_progress`. Always allowed, also over quota |
 | `POST /v1/review/<user>/<collection>/<item>` | token (owner) | `{note?}` | **202** `{status: "submitted", item_id, submitted, review_url}`; 404 `not_found` |
 | `GET /v1/review[?status=submitted\|approved\|rejected\|all]` | token (curator) | | **200** `{status, count, entries[]}`; 403 `not_curator` |
@@ -67,6 +67,15 @@ answers 503 `not_configured`; one whose config does not keep staging and product
    quota after every chunk.
 5. Only when every part has passed: copies the files to their public keys, deletes the files the item no longer names,
    writes the Item, merges it into `collection.json`.
+
+**Assets that share an `href` are one file.** A table that holds a mean and its uncertainty is two (or more) assets
+with the same `href`, told apart by `sdm:value_column`. The client sends **one** part for it, named `asset:<key>` for
+the first of those keys in document order (the Worker takes it under any one of them). The file is stored once and
+its bytes are counted once; every asset that shared the `href` gets the stored URL, `file:size` and `file:checksum`,
+and `links.assets` lists every key, the sharing ones with the same URL. A second part for another of those keys is
+read, not kept, and accepted only when it is byte for byte the same file (422 `invalid_item` at `/assets/<key>`
+otherwise). Sharing assets must be of one media type. A delete, a re-publish and an approval treat the file as the
+one object it is.
 
 A publish is all or nothing for validation errors: a refused request leaves the bucket as it was. In the stored Item
 each uploaded asset has its `href` rewritten to the public URL and `file:size` and `file:checksum` (a `sha2-256`

@@ -85,7 +85,8 @@ export async function decideReview(req: Request, env: Env, deps: Deps, ref: Item
       const href = String(a.href ?? '')
       if (!href.startsWith(mine)) continue
       const file = href.slice(mine.length)
-      await copyObject(env, keys.assets + file, rk.assets + file)
+      // assets that share an href are one object: copied once
+      if (!kept.has(rk.assets + file)) await copyObject(env, keys.assets + file, rk.assets + file)
       hrefs[k] = publicUrl(rk.assets + file, host)
       kept.add(rk.assets + file)
     }

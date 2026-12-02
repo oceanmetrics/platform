@@ -172,14 +172,23 @@ export function form(parts: [name: string, value: string | FilePart][], boundary
   return { body: out, type: `multipart/form-data; boundary=${boundary}` }
 }
 
-export interface PublishOpts { collection?: string; extra?: [string, string | FilePart][]; noLength?: boolean; user?: string }
+export interface PublishOpts {
+  collection?: string; extra?: [string, string | FilePart][]; noLength?: boolean; user?: string
+  /** send half of the body, then wait for this before sending the rest: a request that stays in flight for as long as a test needs */
+  hold?: Promise<void>
+}
 
 /** PUT an Item with its files */
 export function publish(r: Rig, who: { user: string; token: string }, item: Record<string, any>, files: Record<string, FilePart>, o: PublishOpts = {}): Promise<Response> {
   const f = form([['item', JSON.stringify(item)], ...(o.extra ?? []), ...Object.entries(files).map(([k, v]) => [`asset:${k}`, v] as [string, FilePart])])
   const headers: Record<string, string> = { 'content-type': f.type }
-  if (!o.noLength) headers['content-length'] = String(f.body.length)
-  return call(r, 'PUT', `/v1/collections/${o.user ?? who.user}/${o.collection ?? 'models'}/items/${item.id}`, { token: who.token, body: f.body, headers })
+  if (!o.noLength && !o.hold) headers['content-length'] = String(f.body.length)
+  const hold = o.hold
+  const half = Math.floor(f.body.length / 2)
+  const sent: BodyInit = !hold ? f.body : new ReadableStream<Uint8Array>({
+    async start(c) { c.enqueue(f.body.slice(0, half)); await hold; c.enqueue(f.body.slice(half)); c.close() },
+  })
+  return call(r, 'PUT', `/v1/collections/${o.user ?? who.user}/${o.collection ?? 'models'}/items/${item.id}`, { token: who.token, body: sent, headers })
 }
 
 /** every key in the KV namespace and its raw value */

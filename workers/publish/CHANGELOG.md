@@ -14,6 +14,9 @@ All notable changes to the `om-sdm-publish` Worker. The format follows [Keep a C
   when its config binds staging to the production bucket. `GET /v1/health` reports `deploy_env`, `config_ok` and
   `config_problems`.
 - `docs/deploy-checklist.md`: every account-side step, in order, for the owner.
+- Assets that share an `href` (a table's mean and its uncertainty, told apart by `sdm:value_column`) are one file:
+  sent as one part, stored and counted once, and every sharing asset gets the stored URL, size and checksum. A second
+  part for another sharing key is accepted only when byte-identical.
 
 ## [0.1.0] - 2026-12-02
 

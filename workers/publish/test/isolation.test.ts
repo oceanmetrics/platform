@@ -119,20 +119,32 @@ describe('staging and production share nothing', () => {
   })
 })
 
+/** a publish kept in flight (half its body sent) until `finish()`; resolves once the request holds the account's lease */
+async function inFlight(r: ReturnType<typeof rig>, who: { user: string; token: string }, item: Record<string, any>, files: Parameters<typeof publish>[3]) {
+  let open!: () => void
+  const hold = new Promise<void>((res) => { open = res })
+  const running = publish(r, who, item, files, { hold })
+  const leases = async () => Object.keys(await listUploads(`${LEASE_PREFIX}/`))
+  for (let i = 0; i < 400 && !(await leases()).length; i++) await new Promise((res) => setTimeout(res, 5))
+  expect(await leases()).toEqual([`${LEASE_PREFIX}/${who.user}`])
+  return { finish: () => { open(); return running } }
+}
+
 describe('one publish at a time per account', () => {
-  it('two publishes at the same moment: one runs, the other is 409 publish_in_progress; the quota cannot be passed by racing', async () => {
+  it('a publish sent while another of the account runs is 409 publish_in_progress; the quota cannot be passed by racing', async () => {
     // room for one of the two items, not both
     const r = rig({ PLANS: JSON.stringify({ free: { quota_bytes: 9000 } }) })
     const who = await mint(r, 'alice')
-    const send = (id: string) => publish(r, who, sdmItem(id), { data: { bytes: tiff(5000), filename: `${id}.tif` } })
-    const both = await Promise.all([send('a'), send('b')])
-    expect(both.map((x) => x.status).sort()).toEqual([200, 409])
-    const refused = both.find((x) => x.status === 409)!
+    const files = (id: string) => ({ data: { bytes: tiff(5000), filename: `${id}.tif` } })
+    const first = await inFlight(r, who, sdmItem('a'), files('a'))
+    // the second counts the bucket before the first has written: without the lease both would fit
+    const refused = await publish(r, who, sdmItem('b'), files('b'))
+    expect(refused.status).toBe(409)
     expect(refused.headers.get('retry-after')).toBe('2')
     expect(await body(refused)).toMatchObject({ error: 'publish_in_progress', retry_after: 2 })
+    expect((await first.finish()).status).toBe(200)
     // the refused one, sent again, meets the true count
-    const loser = both[0].status === 409 ? 'a' : 'b'
-    const again = await send(loser)
+    const again = await publish(r, who, sdmItem('b'), files('b'))
     expect(again.status).toBe(402)
     const me = await body(await call(r, 'GET', '/v1/me', { token: who.token }))
     expect(me.items).toBe(1)
@@ -140,14 +152,15 @@ describe('one publish at a time per account', () => {
     expect(await listUploads()).toEqual({})
   })
 
-  it('five at once into one collection: one is stored, and after the others are sent again one by one the collection links all five', async () => {
+  it('four more while one runs, into one collection: all four are refused, and sent again one by one the collection links all five', async () => {
     const r = rig()
     const who = await mint(r, 'alice')
     const ids = ['a', 'b', 'c', 'd', 'e']
-    const first = await Promise.all(ids.map((id) => publish(r, who, sdmItem(id), { data: cog() })))
-    expect(first.filter((x) => x.status === 200)).toHaveLength(1)
-    expect(first.filter((x) => x.status === 409)).toHaveLength(4)
-    for (const [i, id] of ids.entries()) if (first[i].status === 409) expect((await publish(r, who, sdmItem(id), { data: cog() })).status).toBe(200)
+    const first = await inFlight(r, who, sdmItem('a'), { data: cog() })
+    const others = await Promise.all(ids.slice(1).map((id) => publish(r, who, sdmItem(id), { data: cog() })))
+    expect(others.map((x) => x.status)).toEqual([409, 409, 409, 409])
+    expect((await first.finish()).status).toBe(200)
+    for (const id of ids.slice(1)) expect((await publish(r, who, sdmItem(id), { data: cog() })).status).toBe(200)
     const coll = await stored('atlas/community/alice/models/collection.json')
     expect(coll.links.filter((l: any) => l.rel === 'item').map((l: any) => l.href).sort()).toEqual(ids.map((id) => `./items/${id}.json`))
     expect(coll['om:item_count']).toBe(5)

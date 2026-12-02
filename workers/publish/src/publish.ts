@@ -20,7 +20,7 @@ import { checkQuota, effectivePlan, upgradeUrl } from './plans.js'
 import type { Effective } from './plans.js'
 import { applyCollectionPart, GEOJSON_T, JSON_T, mergeItem, newCollection, normalizeItem, removeItem } from './stac.js'
 import type { Json, StoredFile } from './stac.js'
-import { discard, getJson, listAll, promote, putJson, saveUsage, stage, stagingKey, usageOf } from './storage.js'
+import { digestOnly, discard, getJson, listAll, promote, putJson, saveUsage, stage, stagingKey, usageOf } from './storage.js'
 import type { Staged } from './storage.js'
 import { checkItem, findingLine, validateDiagnostics, validateWith, IDENTIFIERS } from './validate.js'
 import type { Finding } from './validate.js'
@@ -86,6 +86,8 @@ async function putLocked(req: Request, env: Env, deps: Deps, ref: ItemRef, accou
 
   const uploadId = randomToken(16)
   const uploads: Upload[] = []
+  /** keys whose part repeated the file of an asset with the same href */
+  const repeated = new Set<string>()
   let staging = false
   try {
     let item: Json | null = null
@@ -112,9 +114,19 @@ async function putLocked(req: Request, env: Env, deps: Deps, ref: ItemRef, accou
       const at = `/assets/${escape(key)}`
       const asset = (item.assets as Record<string, Json>)[key]
       if (!isAssetKey(key) || !asset) throw invalidAt(at, `a file was sent as asset:${key.slice(0, 80)} but the item has no such asset`)
-      if (uploads.some((u) => u.key === key)) throw invalidAt(at, 'two files were sent for this asset')
+      if (uploads.some((u) => u.key === key) || repeated.has(key)) throw invalidAt(at, 'two files were sent for this asset')
       const kind = kindOf(asset.type)
       if (!kind) throw invalidAt(`${at}/type`, `the media type ${JSON.stringify(asset.type ?? null)} is not hosted; accepted: ${ALLOWED_TYPES.join(', ')}`, 'enum')
+      // assets that share an href are one file (a table's mean and its uncertainty, told apart by sdm:value_column):
+      // it is sent once. a second copy for another of those keys is read, not kept, and must be the same bytes
+      const twin = uploads.find((u) => sameHref(item!, u.key, key))
+      if (twin) {
+        const again = await digestOnly(part.chunks(), twin.staged.size)
+        if (!again || again.size !== twin.staged.size || again.sha256 !== twin.staged.sha256)
+          throw invalidAt(at, `shares its href with asset ${twin.key}, but the file sent for it is not the same bytes; send one file for the assets that share an href`)
+        repeated.add(key)
+        continue
+      }
       const file = fileNameFor(key, kind, part.filename, asset.href)
       if (uploads.some((u) => u.file === file)) throw invalidAt(at, `two assets would be stored as ${file}; give them different file names`)
 
@@ -163,6 +175,20 @@ async function putLocked(req: Request, env: Env, deps: Deps, ref: ItemRef, accou
     const findings: Finding[] = []
     for (const [key, asset] of Object.entries(item.assets as Record<string, Json>)) {
       if (files[key]) continue
+      // the file of an asset with the same href was uploaded: this asset is that one stored object too
+      const twin = uploads.find((u) => sameHref(item!, u.key, key))
+      if (twin) {
+        const at = `/assets/${escape(key)}`
+        if (kindOf(asset.type)?.id !== twin.kind.id)
+          findings.push({ pointer: `${at}/type`, keyword: 'publish', message: `shares its href with asset ${twin.key} (${twin.kind.types[0]}): one file has one media type` })
+        if (typeof asset['file:size'] === 'number' && asset['file:size'] !== twin.staged.size)
+          findings.push({ pointer: `${at}/file:size`, keyword: 'publish', message: `says ${asset['file:size']} bytes, ${twin.staged.size} arrived (the file of asset ${twin.key})` })
+        if (typeof asset['file:checksum'] === 'string' && asset['file:checksum'].toLowerCase().startsWith('1220') && asset['file:checksum'].toLowerCase() !== `1220${twin.staged.sha256}`)
+          findings.push({ pointer: `${at}/file:checksum`, keyword: 'publish', message: `does not match the sha256 of the bytes that arrived (the file of asset ${twin.key})` })
+        files[key] = files[twin.key]
+        names[key] = twin.file
+        continue
+      }
       const href = String(asset.href)
       const mine = publicUrl(keys.assets, host)
       const old = href.startsWith(mine) ? before.find((o) => o.key === keys.assets + href.slice(mine.length)) : undefined
@@ -183,7 +209,8 @@ async function putLocked(req: Request, env: Env, deps: Deps, ref: ItemRef, accou
     const created = oldItem ? (((await getJson(env, keys.item))?.properties as Json | undefined)?.created as string | undefined) : undefined
     const stored = normalizeItem(item, { id: ref.item, collection: ref.collection, selfUrl: links.item, files, status: 'draft', user: account.user, now, created })
     const itemBytes = new TextEncoder().encode(JSON.stringify(stored, null, 2)).length
-    const bytes = Object.values(files).reduce((n, f) => n + f.size, 0) + itemBytes
+    // each stored object once, however many assets name it
+    const bytes = [...new Map(Object.values(files).map((f) => [f.href, f.size])).values()].reduce((n, size) => n + size, 0) + itemBytes
     if (bytes > eff.item_cap) throw tooLarge(bytes, eff.item_cap)
     if (!checkQuota(bytes, usage.bytes, eff.quota_bytes, replacing).ok) throw quotaExceeded(env, eff, usage.bytes, bytes)
 
@@ -218,6 +245,12 @@ async function putLocked(req: Request, env: Env, deps: Deps, ref: ItemRef, accou
   } finally {
     if (staging) await discard(env, uploadId).catch(() => { /* the daily sweep takes what is left */ })
   }
+}
+
+/** two asset keys of the submitted Item name one file: the same href, as written */
+function sameHref(item: Json, a: string, b: string): boolean {
+  const assets = item.assets as Record<string, Json>
+  return a !== b && typeof assets[a]?.href === 'string' && assets[a].href === assets[b]?.href
 }
 
 function hexToBytes(h: string): Uint8Array {

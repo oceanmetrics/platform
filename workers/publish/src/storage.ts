@@ -155,6 +155,21 @@ export async function stage(env: Env, key: string, chunks: AsyncIterable<Uint8Ar
   }
 }
 
+/** the size and sha256 of a stream that is not kept; null as soon as it passes `limit` bytes */
+export async function digestOnly(chunks: AsyncIterable<Uint8Array>, limit: number): Promise<{ size: number; sha256: string } | null> {
+  const digest = new crypto.DigestStream('SHA-256')
+  digest.digest.catch(() => { /* aborted */ })
+  const hasher = digest.getWriter()
+  let size = 0
+  for await (const chunk of chunks) {
+    size += chunk.length
+    if (size > limit) { try { await hasher.abort() } catch { /* already closed */ } return null }
+    if (chunk.length) await hasher.write(chunk.slice())
+  }
+  await hasher.close()
+  return { size, sha256: hex(await digest.digest) }
+}
+
 /** copy a staged file from the private bucket to its public key (R2 checks the bytes against the hash) and delete the staged object */
 export async function promote(env: Env, staged: Staged, finalKey: string, contentType: string): Promise<void> {
   const obj = await env.UPLOADS.get(staged.key)
