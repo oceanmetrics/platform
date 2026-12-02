@@ -1,4 +1,4 @@
-# om-publish: the hosted door of the Ocean Metrics catalog of species distribution models (publish.oceanmetrics.io).
+# om-sdm-publish: the hosted door of the Ocean Metrics catalog of species distribution models (publish.oceanmetrics.io).
 # the routes, the key layout, the plans and the runbook are in README.md.
 # no account id, no address and no key is ever in this file: the secrets (PUBLISH_KEY, RESEND_KEY, TURNSTILE_SECRET,
 # STRIPE_SECRET_KEY, STRIPE_WEBHOOK_SECRET, GITHUB_DISPATCH_TOKEN, HARVEST_KEY) are set with
@@ -6,7 +6,7 @@
 #
 # ALWAYS deploy with an environment: `wrangler deploy --env staging`. the top level has no bindings on purpose, so a
 # bare `wrangler deploy` yields a Worker that answers 503 not_configured and writes nowhere.
-name = "om-publish"
+name = "om-sdm-publish"
 main = "src/index.ts"
 compatibility_date = "2026-10-01"
 
@@ -17,22 +17,22 @@ compatibility_date = "2026-10-01"
 # the names say that staging is bound to the production bucket (src/config.ts), and test/units.test.ts holds the
 # names in [vars] equal to the bindings.
 [env.staging]
-name = "om-publish-staging"
+name = "om-sdm-publish-staging"
 
 [env.staging.triggers]
 crons = ["17 5 * * *"]   # daily: count the accounts' storage, write the over-quota report, sweep the uploads bucket
 
 [env.staging.vars]
 DEPLOY_ENV        = "staging"
-BUCKET_NAME       = "om-publish-staging"            # = the BUCKET binding's bucket_name below
-UPLOADS_NAME      = "om-publish-staging-uploads"    # = the UPLOADS binding's bucket_name below
+BUCKET_NAME       = "om-sdm-publish-staging"            # = the BUCKET binding's bucket_name below
+UPLOADS_NAME      = "om-sdm-publish-staging-uploads"    # = the UPLOADS binding's bucket_name below
 PRODUCTION_BUCKET = "oceanmetrics-io-public-enam"   # CONFIRM (scripts/om-publish/README.md): the bucket staging must never be bound to
 SIGNUP         = "invite"                                  # open | invite | off
 BILLING        = "off"                                     # off | stripe
 PROVIDER       = "log"                                     # log | resend (resend needs the RESEND_KEY secret)
 FROM           = "Ocean Metrics <info@oceanmetrics.io>"
-API_BASE       = "https://om-publish-staging.example.workers.dev"   # REPLACE_WITH_STAGING_WORKERS_DEV_URL after the first deploy
-OM_STORAGE     = "https://om-publish-staging.example.workers.dev"   # REPLACE_WITH_STAGING_BUCKET_PUBLIC_URL (the bucket's r2.dev url): where staged files are read
+API_BASE       = "https://om-sdm-publish-staging.example.workers.dev"   # REPLACE_WITH_STAGING_WORKERS_DEV_URL after the first deploy
+OM_STORAGE     = "https://om-sdm-publish-staging.example.workers.dev"   # REPLACE_WITH_STAGING_BUCKET_PUBLIC_URL (the bucket's r2.dev url): where staged files are read
 ATLAS_BASE     = "https://oceanmetrics.io/atlas/"
 MAX_ITEM_BYTES = "94371840"                                # 90 MiB an item (README "Upload size")
 CONTACT_URL    = "https://oceanmetrics.io/contact/"
@@ -42,11 +42,11 @@ NODES_URL      = "https://storage.oceanmetrics.io/atlas/nodes.json"
 
 [[env.staging.r2_buckets]]
 binding     = "BUCKET"
-bucket_name = "om-publish-staging"            # TO BE CREATED BY THE OWNER; public (an r2.dev url) so staged catalogs can be read
+bucket_name = "om-sdm-publish-staging"            # TO BE CREATED BY THE OWNER; public (an r2.dev url) so staged catalogs can be read
 
 [[env.staging.r2_buckets]]
 binding     = "UPLOADS"
-bucket_name = "om-publish-staging-uploads"    # TO BE CREATED BY THE OWNER; private, never given a public url
+bucket_name = "om-sdm-publish-staging-uploads"    # TO BE CREATED BY THE OWNER; private, never given a public url
 
 [[env.staging.kv_namespaces]]
 binding = "PUBLISH"
@@ -54,11 +54,11 @@ id      = "REPLACE_WITH_STAGING_KV_NAMESPACE_ID"   # TO BE CREATED BY THE OWNER;
 
 [[env.staging.analytics_engine_datasets]]
 binding = "EVENTS"
-dataset = "om_publish_staging"                # made by Cloudflare at the first write; staging's own
+dataset = "om_sdm_publish_staging"                # made by Cloudflare at the first write; staging's own
 
 # ---- production: commented until the owner has read the terms, set the secrets and pointed DNS (README "OWNER DOES") ----
 # [env.production]
-# name   = "om-publish"
+# name   = "om-sdm-publish"
 # routes = [{ pattern = "publish.oceanmetrics.io", custom_domain = true }]
 #
 # [env.production.triggers]
@@ -67,7 +67,7 @@ dataset = "om_publish_staging"                # made by Cloudflare at the first 
 # [env.production.vars]
 # DEPLOY_ENV          = "production"
 # BUCKET_NAME         = "oceanmetrics-io-public-enam"   # = the BUCKET binding's bucket_name below, and = PRODUCTION_BUCKET
-# UPLOADS_NAME        = "om-publish-uploads"            # = the UPLOADS binding's bucket_name below
+# UPLOADS_NAME        = "om-sdm-publish-uploads"            # = the UPLOADS binding's bucket_name below
 # PRODUCTION_BUCKET   = "oceanmetrics-io-public-enam"
 # SIGNUP              = "invite"        # start closed; "open" when the terms are final and Turnstile is on
 # BILLING             = "off"           # "stripe" once the price ids are in PLANS and both Stripe secrets are set
@@ -96,7 +96,7 @@ dataset = "om_publish_staging"                # made by Cloudflare at the first 
 #
 # [[env.production.r2_buckets]]
 # binding     = "UPLOADS"
-# bucket_name = "om-publish-uploads"            # TO BE CREATED BY THE OWNER; private: uploads in flight and the per-account leases
+# bucket_name = "om-sdm-publish-uploads"            # TO BE CREATED BY THE OWNER; private: uploads in flight and the per-account leases
 #
 # [[env.production.kv_namespaces]]
 # binding = "PUBLISH"
@@ -104,4 +104,4 @@ dataset = "om_publish_staging"                # made by Cloudflare at the first 
 #
 # [[env.production.analytics_engine_datasets]]
 # binding = "EVENTS"
-# dataset = "om_publish"
+# dataset = "om_sdm_publish"

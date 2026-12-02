@@ -7,7 +7,7 @@ export const redact = (s: string) => s.replace(/[^\s<>()"',;:]+@[^\s<>()"',;]+/g
 
 export function logProvider(): Send {
   return async (mail: Mail) => {
-    console.log([`[om-publish log provider] to=[address] subject=${JSON.stringify(redact(mail.subject))}`, redact(mail.text)].join('\n'))
+    console.log([`[om-sdm-publish log provider] to=[address] subject=${JSON.stringify(redact(mail.subject))}`, redact(mail.text)].join('\n'))
     return { ok: true, id: `log-${mail.idempotencyKey ?? 'mail'}`, status: 200 }
   }
 }

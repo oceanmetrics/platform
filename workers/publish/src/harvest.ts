@@ -35,7 +35,7 @@ export async function nodeIds(env: Env, deps: Deps): Promise<string[]> {
 export async function harvestPing(req: Request, env: Env, deps: Deps, node: string): Promise<Response> {
   if (!NODE.test(node)) throw new HttpError(404, 'unknown_node', 'no such node in the registry')
   const ip = clientIp(req)
-  const who = env.PUBLISH_KEY ? (await hmacHex((await keys(env.PUBLISH_KEY)).ip, ip)).slice(0, 16) : (await sha256Hex(`om-publish ip ${ip}`)).slice(0, 16)
+  const who = env.PUBLISH_KEY ? (await hmacHex((await keys(env.PUBLISH_KEY)).ip, ip)).slice(0, 16) : (await sha256Hex(`om-sdm-publish ip ${ip}`)).slice(0, 16)
   const wait = await overLimit(env, deps, 'harvest_ip', who)
   if (wait) throw rateLimited(wait)
   if (!(await nodeIds(env, deps)).includes(node)) throw new HttpError(404, 'unknown_node', 'no such node in the registry')
@@ -55,7 +55,7 @@ async function dispatch(env: Env, deps: Deps, node: string): Promise<boolean> {
       method: 'POST',
       headers: {
         authorization: `Bearer ${env.GITHUB_DISPATCH_TOKEN}`, accept: 'application/vnd.github+json',
-        'x-github-api-version': '2022-11-28', 'user-agent': 'om-publish', 'content-type': 'application/json',
+        'x-github-api-version': '2022-11-28', 'user-agent': 'om-sdm-publish', 'content-type': 'application/json',
       },
       body: JSON.stringify({ event_type: 'harvest', client_payload: { node } }),
     })

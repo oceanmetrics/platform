@@ -55,7 +55,7 @@ async function derive(secret: string): Promise<Keys> {
   const raw = fromB64(secret.trim())
   if (raw.length < 32) throw new Error('PUBLISH_KEY must be at least 32 bytes (openssl rand -base64 32)')
   const base = await crypto.subtle.importKey('raw', raw, 'HKDF', false, ['deriveKey'])
-  const params = (info: string) => ({ name: 'HKDF', hash: 'SHA-256', salt: te.encode('om-publish'), info: te.encode(info) })
+  const params = (info: string) => ({ name: 'HKDF', hash: 'SHA-256', salt: te.encode('om-sdm-publish'), info: te.encode(info) })
   const hmac = (info: string) => crypto.subtle.deriveKey(params(info), base, { name: 'HMAC', hash: 'SHA-256', length: 256 }, false, ['sign', 'verify'])
   const [aes, addr, ip] = await Promise.all([
     crypto.subtle.deriveKey(params('aes-gcm v1'), base, { name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt']),

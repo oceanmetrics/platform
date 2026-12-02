@@ -1,4 +1,4 @@
-// om-publish: the routes (README "API"). the module entry (index.ts) exports only the handlers: workerd reads every
+// om-sdm-publish: the routes (README "API"). the module entry (index.ts) exports only the handlers: workerd reads every
 // named export of the main module as an entrypoint ----
 import { confirm, me, rotate, signup } from './account.js'
 import { authenticate, mustCurate } from './auth.js'
@@ -69,7 +69,7 @@ async function route(req: Request, env: Env, deps: Deps): Promise<Response> {
       return fail(e.status, e.code, e.message, e.extra, e.headers)
     }
     // the name only: a message could carry what a log must not hold
-    console.error('om-publish error', (e as Error)?.name ?? 'unknown')
+    console.error('om-sdm-publish error', (e as Error)?.name ?? 'unknown')
     meter(env, { action: 'error', outcome: (e as Error)?.name ?? 'unknown', status: 500 })
     return fail(500, 'error', 'something went wrong; try again later')
   }
@@ -95,7 +95,7 @@ function safeDecode(s: string): string {
 
 function health(env: Env): Response {
   return json({
-    ok: true, service: 'om-publish', version: VERSION,
+    ok: true, service: 'om-sdm-publish', version: VERSION,
     signup: signupMode(env), billing: billingOn(env) ? 'stripe' : 'off',
     provider: env.PROVIDER === 'resend' ? 'resend' : 'log',
     turnstile: env.TURNSTILE_SECRET ? 'on' : 'skipped',

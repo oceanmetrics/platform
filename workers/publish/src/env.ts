@@ -8,7 +8,7 @@ export interface Env {
   UPLOADS: R2Bucket
   /** KV: accounts, tokens (by hash), plans, the review queue, pings and counters */
   PUBLISH: KVNamespace
-  /** Analytics Engine `om_publish`: one point per action; never an address, a token or an ip */
+  /** Analytics Engine `om_sdm_publish`: one point per action; never an address, a token or an ip */
   EVENTS?: AnalyticsEngineDataset
 
   // vars ----

@@ -71,7 +71,7 @@ Rscript packages/status/fixtures/ecoidx/build_iea_sd_fixtures.R ~/Github/noaa-ie
   runs after the packages' vitest. No address in any file but `alerts@mail.oceanmetrics.io` and RFC 2606 examples
   (`scripts/no-addresses.mjs`); the KV `ALERTS` holds the list, addresses AES-GCM encrypted; secrets only via
   `wrangler secret put`. Its README has the routes and the runbook.
-- **`workers/publish/` is the `om-publish` Worker** (a workspace, private; built and tested, not deployed): the hosted
+- **`workers/publish/` is the `om-sdm-publish` Worker** (a workspace, private; built and tested, not deployed): the hosted
   door through which R, Python and Wallace users publish species distribution models (STAC Items with the `stac-sdm`
   extension plus files) under `atlas/community/<user>/`. It validates with the `stac-sdm` schemas vendored in `spec/`
   (`npm run sync-spec`; precompiled with ajv, as a Worker may not generate code) and a test asserts every verdict of the

@@ -288,8 +288,8 @@ describe('wrangler.toml', () => {
   const live = wrangler.split('\n').filter((l) => !l.trim().startsWith('#')).join('\n')
   it('the default target is staging: its own name and bucket, signup by invitation, billing off, placeholders for the ids', () => {
     expect(live).toContain('[env.staging]')
-    expect(live).toMatch(/name\s*=\s*"om-publish-staging"/)
-    expect(live).toMatch(/bucket_name\s*=\s*"om-publish-staging"/)
+    expect(live).toMatch(/name\s*=\s*"om-sdm-publish-staging"/)
+    expect(live).toMatch(/bucket_name\s*=\s*"om-sdm-publish-staging"/)
     expect(live).toMatch(/SIGNUP\s*=\s*"invite"/)
     expect(live).toMatch(/BILLING\s*=\s*"off"/)
     // the KV id is the placeholder until the namespace exists; then its id (not a secret) replaces it

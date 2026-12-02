@@ -21,7 +21,7 @@ export interface Auth { account: Account; hash: string }
 /** who is counted for a failed token: an hmac of the ip when the key is set, never the ip itself */
 async function ipKey(req: Request, env: Env): Promise<string> {
   const ip = clientIp(req)
-  if (!env.PUBLISH_KEY) return (await sha256Hex(`om-publish ip ${ip}`)).slice(0, 16)
+  if (!env.PUBLISH_KEY) return (await sha256Hex(`om-sdm-publish ip ${ip}`)).slice(0, 16)
   return (await hmacHex((await keys(env.PUBLISH_KEY)).ip, ip)).slice(0, 16)
 }
 

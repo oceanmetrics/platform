@@ -16,7 +16,7 @@ rule or a reader is written once.
 One Worker lives here too, beside the packages it imports (decision D6 of the week 5 plan): **[`workers/alerts/`](workers/alerts/)**,
 `om-alerts`, the email alerts of the indicators (confirmed opt-in, hourly digests of the change files). It is an npm
 workspace but not a package (`private`, never published); its README has the routes, the KV layout and the runbook.
-**[`workers/publish/`](workers/publish/)** is `om-publish`, the hosted publish API of the catalog of species distribution models
+**[`workers/publish/`](workers/publish/)** is `om-sdm-publish`, the hosted publish API of the catalog of species distribution models
 (`publish.oceanmetrics.io`: token accounts, multi-asset uploads validated against `stac-sdm`, plans and quota, the review queue;
 built and tested, not deployed; its README has the routes, the key layout and the runbook).
 Beside it, **[`workers/usage/`](workers/usage/)** is not a Worker but a Node script: the weekly usage numbers per catalog from the

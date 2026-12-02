@@ -50,7 +50,7 @@ export function rig(over: Partial<Env> = {}): Rig {
   const clock = { now: new Date('2026-12-02T09:00:00Z') }
   const e = {
     BUCKET: env.BUCKET, UPLOADS: env.UPLOADS, PUBLISH: env.PUBLISH,
-    DEPLOY_ENV: 'staging', BUCKET_NAME: 'om-publish-staging', UPLOADS_NAME: 'om-publish-staging-uploads', PRODUCTION_BUCKET: 'om-public-example',
+    DEPLOY_ENV: 'staging', BUCKET_NAME: 'om-sdm-publish-staging', UPLOADS_NAME: 'om-sdm-publish-staging-uploads', PRODUCTION_BUCKET: 'om-public-example',
     EVENTS: { writeDataPoint: (p: Point) => { points.push(p) } },
     SIGNUP: 'open', BILLING: 'off', PROVIDER: 'resend', RESEND_KEY: 'test-resend-key', PUBLISH_KEY: KEY,
     API_BASE: API, OM_STORAGE: STORAGE, ATLAS_BASE: 'https://oceanmetrics.io/atlas/', NODES_URL,

@@ -1,4 +1,4 @@
-# om-publish Worker
+# om-sdm-publish Worker
 
 The hosted door of the Ocean Metrics catalog of species distribution models: R, Python and Wallace users push a STAC
 Item (with the [`stac-sdm`](https://github.com/oceanmetrics/stac-sdm) extension) and its cloud-optimized files, the
@@ -8,8 +8,9 @@ paid plans beyond.
 **Status (2026-12-02): built and tested locally; nothing is deployed.** No Cloudflare, Stripe, Resend, Turnstile or
 GitHub account has been called. The steps that need one are in the [runbook](#runbook).
 
-Not to be confused with [`scripts/om-publish.sh`](../../scripts/om-publish/), the maintainers' own uploader of the
-public bucket. This Worker is the door for everyone else.
+**`om-sdm-publish` is not [`scripts/om-publish.sh`](../../scripts/om-publish/)**: that script is the maintainers' own
+uploader of the public bucket (a shell script, run by hand with the maintainers' keys, any prefix), while this Worker
+is the public API through which anyone with a token publishes species distribution models under `atlas/community/`.
 
 ## Routes
 
@@ -271,7 +272,7 @@ most one per node in five minutes.
 
 ## Logs and metrics
 
-One Analytics Engine point per action (dataset `om_publish`): index and blob 1 the action, then outcome, user,
+One Analytics Engine point per action (dataset `om_sdm_publish`): index and blob 1 the action, then outcome, user,
 collection, item, plan; doubles the HTTP status and the bytes. **No address, token, code or IP is logged or metered**
 (the tests assert it): an unexpected error logs its name only, and rate-limit keys hold an HMAC of the IP.
 
@@ -304,16 +305,16 @@ owner's word.
    secret):
 
    ```bash
-   npx wrangler kv namespace create om-publish-staging
+   npx wrangler kv namespace create om-sdm-publish-staging
    ```
 
 2. Create the two staging buckets; give the public one (only) an `r2.dev` URL and set `OM_STORAGE` in
    `wrangler.toml` to that URL:
 
    ```bash
-   npx wrangler r2 bucket create om-publish-staging
-   npx wrangler r2 bucket create om-publish-staging-uploads
-   npx wrangler r2 bucket dev-url enable om-publish-staging
+   npx wrangler r2 bucket create om-sdm-publish-staging
+   npx wrangler r2 bucket create om-sdm-publish-staging-uploads
+   npx wrangler r2 bucket dev-url enable om-sdm-publish-staging
    ```
 
 3. Set the address key, without printing it, and keep a copy where the other secrets are kept:
@@ -350,7 +351,7 @@ owner's word.
   `GITHUB_DISPATCH_TOKEN` (a fine-grained token that can only dispatch to `HARVEST_REPO`).
 - **Resend**: a verified sending domain for the `FROM` address.
 - **Turnstile**: a widget for the signup page; its site key goes in that page, its secret above.
-- **Production buckets and KV**: the private uploads bucket `om-publish-uploads` and the KV namespace, then
+- **Production buckets and KV**: the private uploads bucket `om-sdm-publish-uploads` and the KV namespace, then
   uncomment and fill the `[env.production]` block of `wrangler.toml`.
 - **DNS**: the custom domain `publish.oceanmetrics.io` (that block's `routes`).
 - **Production storage** (a decision, see below).

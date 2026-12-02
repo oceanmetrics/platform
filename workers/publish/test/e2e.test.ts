@@ -534,7 +534,7 @@ describe('the API surface', () => {
   it('GET /v1/health says how the Worker is set up and which spec it validates with; GET /v1/plans lists the plans', async () => {
     const r = rig()
     const h = await body(await call(r, 'GET', '/v1/health'))
-    expect(h).toMatchObject({ ok: true, service: 'om-publish', signup: 'open', billing: 'off', provider: 'resend', turnstile: 'skipped', keyed: true, bound: true, plans_ok: true })
+    expect(h).toMatchObject({ ok: true, service: 'om-sdm-publish', signup: 'open', billing: 'off', provider: 'resend', turnstile: 'skipped', keyed: true, bound: true, plans_ok: true })
     expect(h.identifiers).toContain(SDM_10)
     expect(h.schemas).toContain('sdm-1.0.0')
     const p = await body(await call(r, 'GET', '/v1/plans'))

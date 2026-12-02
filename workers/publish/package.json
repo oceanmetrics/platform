@@ -2,7 +2,7 @@
   "name": "@oceanmetrics/publish-worker",
   "version": "0.1.0",
   "private": true,
-  "description": "om-publish: the Cloudflare Worker behind publish.oceanmetrics.io, the hosted door through which R, Python and Wallace users publish species distribution models (STAC Items with the stac-sdm extension plus cloud-optimized files)",
+  "description": "om-sdm-publish: the Cloudflare Worker behind publish.oceanmetrics.io, the hosted door through which R, Python and Wallace users publish species distribution models (STAC Items with the stac-sdm extension plus cloud-optimized files)",
   "license": "MIT",
   "type": "module",
   "scripts": {

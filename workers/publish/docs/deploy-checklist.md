@@ -1,4 +1,4 @@
-# Deploy checklist: om-publish
+# Deploy checklist: om-sdm-publish
 
 For the owner. Every step below changes something on an account (Cloudflare, Resend, Stripe, GitHub), so **every
 step is owner-only**: the owner does it, or says the word for it to be run from the machine that holds the wrangler
@@ -16,15 +16,15 @@ npx wrangler whoami
 | # | Owner-only step | Command or place |
 |---|---|---|
 | 1 | The account is on **Workers Paid** (a real file needs more than the Free plan's CPU time) | Cloudflare dashboard, Workers plans |
-| 2 | Create the staging **public bucket** and its `r2.dev` URL; put the URL in `OM_STORAGE` of `[env.staging.vars]` | `npx wrangler r2 bucket create om-publish-staging` then `npx wrangler r2 bucket dev-url enable om-publish-staging` |
-| 3 | Create the staging **uploads bucket**; it stays private, no public URL ever | `npx wrangler r2 bucket create om-publish-staging-uploads` |
-| 4 | Create the staging **KV namespace**; put the id it prints in place of `REPLACE_WITH_STAGING_KV_NAMESPACE_ID` | `npx wrangler kv namespace create om-publish-staging` |
+| 2 | Create the staging **public bucket** and its `r2.dev` URL; put the URL in `OM_STORAGE` of `[env.staging.vars]` | `npx wrangler r2 bucket create om-sdm-publish-staging` then `npx wrangler r2 bucket dev-url enable om-sdm-publish-staging` |
+| 3 | Create the staging **uploads bucket**; it stays private, no public URL ever | `npx wrangler r2 bucket create om-sdm-publish-staging-uploads` |
+| 4 | Create the staging **KV namespace**; put the id it prints in place of `REPLACE_WITH_STAGING_KV_NAMESPACE_ID` | `npx wrangler kv namespace create om-sdm-publish-staging` |
 | 5 | Set the address key (never printed); keep a copy with the other secrets. Losing it loses the stored addresses | `openssl rand -base64 32 \| npx wrangler secret put PUBLISH_KEY --env staging` |
 | 6 | Deploy; put the `workers.dev` URL it prints in `API_BASE`; deploy again | `npm run deploy:staging` |
 | 7 | Check: `config_ok` is `true`, `deploy_env` is `staging`, `bound` and `keyed` are `true` | `curl https://<workers.dev url>/v1/health` |
 | 8 | Mint an invite code (shown once) and publish one model from R or Python against the staging URL | `scripts/mint.sh invite --env staging --note "first pilot"` |
 
-The Analytics Engine dataset `om_publish_staging` needs no step: Cloudflare makes it at the first write.
+The Analytics Engine dataset `om_sdm_publish_staging` needs no step: Cloudflare makes it at the first write.
 
 ## Production
 
@@ -32,8 +32,8 @@ The Analytics Engine dataset `om_publish_staging` needs no step: Cloudflare make
 |---|---|---|
 | 9 | Read `docs/terms.md` and `docs/privacy.md`, settle every `[OWNER]` line, publish them at the terms and privacy URLs | the site |
 | 10 | Decide where community files live (README "Production storage") and confirm the public bucket's name in `PRODUCTION_BUCKET`, in **both** environments of `wrangler.toml` | `wrangler.toml` |
-| 11 | Create the production **uploads bucket** (private) | `npx wrangler r2 bucket create om-publish-uploads` |
-| 12 | Create the production **KV namespace**; put its id in place of `REPLACE_WITH_PRODUCTION_KV_NAMESPACE_ID` | `npx wrangler kv namespace create om-publish` |
+| 11 | Create the production **uploads bucket** (private) | `npx wrangler r2 bucket create om-sdm-publish-uploads` |
+| 12 | Create the production **KV namespace**; put its id in place of `REPLACE_WITH_PRODUCTION_KV_NAMESPACE_ID` | `npx wrangler kv namespace create om-sdm-publish` |
 | 13 | **Resend**: add and verify the sending domain of the `FROM` address (the DNS records Resend shows), make an API key that can only send | Resend dashboard, then `npx wrangler secret put RESEND_KEY --env production` |
 | 14 | **Turnstile**: make a widget for the site's hostname; the site key goes into the signup page, the secret here | Cloudflare dashboard, Turnstile, then `npx wrangler secret put TURNSTILE_SECRET --env production` |
 | 15 | **Stripe products**: the account, the Managed Payments application, one product with a yearly price for each paid plan; put the two price ids in `PLANS`; configure the Customer Portal | Stripe dashboard |
