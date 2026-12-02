@@ -1,5 +1,7 @@
 {
   "flower_missing_composite.json": "/atlas:flower",
   "cell_species_template_without_tile.json": "/atlas:cell_species/href_template",
-  "uncertainty_pair_dimension_without_dimension.json": "/atlas:uncertainty"
+  "uncertainty_pair_dimension_without_dimension.json": "/atlas:uncertainty",
+  "profile_without_dimension.json": "must have required property 'dimension'",
+  "profile_unknown_layout.json": "/atlas:profile/0/layout"
 }

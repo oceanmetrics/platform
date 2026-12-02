@@ -1,5 +1,24 @@
 # Changelog
 
+## 0.6.1 (unreleased)
+
+- **`atlas-collection` profile 1.1: `atlas:profile`** (new, optional; `$id` `.../atlas-collection/v1.1.0/schema.json`).
+  The profile views of a clicked cell or point in the atlas: one entry or a list of
+  `{dimension, layout?, composite?, title?, source?}`, where `layout` is `flower`, `line` or `bars` (absent = bars) and
+  `source` is `{asset, dimension_column?, value_column?}`, one long table that answers the whole profile in one read.
+  Why: the flower was the only such view and was tied to one field; a seasonal cycle (line) and a scenario comparison
+  (bars) are the same view with another layout. `atlas:flower {dimension, composite}` is unchanged and stays valid: the
+  atlas reads it as the alias of `layout: flower`. Profile 1.1 only adds an optional field, so a 1.0 document stays valid.
+- The profile's description now says what these fields are: presentation hints. They say how the atlas draws, never
+  what the data mean (that is in `sdm:` and the structural STAC extensions), and a viewer that does not know a hint
+  shows the collection without it.
+- Descriptions only: `atlas:uncertainty` says the atlas never read it and that stac-sdm 1.1 carries the pairing as
+  semantics (an asset with role `uncertainty`, `sdm:uncertainty_type`, `sdm:of`); `atlas:key_column` (`atlas-item`) is
+  marked deprecated in favour of `sdm:spatial_key.column`. Neither rule changes.
+- Types `AtlasProfile`, `AtlasProfileLayout`; `AtlasCollectionFields['atlas:profile']`.
+- Fixtures: `atlas-collection/valid/sdm_demo_profiles.json`, `invalid/profile_without_dimension.json`,
+  `invalid/profile_unknown_layout.json`.
+
 ## 0.6.0 (unreleased)
 
 - **`DEFAULT_STORAGE_HOST` is now `STORAGE_HOST` (`https://storage.oceanmetrics.io`)**, the one-line flip of build week

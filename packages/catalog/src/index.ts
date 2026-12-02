@@ -126,6 +126,15 @@ export interface H3Fields {
 // ---- atlas-collection ----
 
 export interface AtlasFlower { dimension: string; composite: string }
+export type AtlasProfileLayout = 'flower' | 'line' | 'bars'
+/** one profile view of a clicked place: the value across `dimension`, drawn as `layout` (absent = bars). */
+export interface AtlasProfile {
+  dimension: string
+  layout?: AtlasProfileLayout
+  composite?: string
+  title?: string
+  source?: { asset: string; dimension_column?: string; value_column?: string }
+}
 export interface AtlasCellSpeciesLink { label: string; column?: string; href_template?: string; same_app?: boolean }
 export interface AtlasCellSpecies {
   asset?: string
@@ -167,6 +176,7 @@ export interface AtlasCollectionFields {
   'atlas:access'?: 'restricted'
   'atlas:note'?: string
   'atlas:flower'?: AtlasFlower
+  'atlas:profile'?: AtlasProfile | AtlasProfile[]
   'atlas:cell_species'?: AtlasCellSpecies
   'atlas:taxa_registry'?: AtlasTaxaRegistry
   'atlas:item_template'?: Record<string, unknown>

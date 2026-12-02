@@ -52,12 +52,17 @@ profiles define themselves (`atlas:flower`, `h3:layout`, `sdm:evaluation` ...) a
 - **`atlas-collection`**: the atlas hooks of a Collection, all optional, each in the shape `atlas/src/lib/catalog/*.ts`
   parses. Written by the atlas pipeline and `workflows/R/eov_share.R`. Rules: `atlas:funders` strings,
   `atlas:access` `restricted` only, `atlas:note` a string; `atlas:flower` is exactly `{dimension, composite}`;
+  `atlas:profile` (1.1) is one entry or a list of `{dimension, layout?, composite?, title?, source?}` with `layout`
+  one of `flower`, `line`, `bars` and `source` `{asset, dimension_column?, value_column?}` (`atlas:flower` is its
+  flower-only alias);
   `atlas:cell_species` needs `lookup_asset`, `layout: tiles`, `tile_deg` > 0, `href_template` with `{tile}`, the `grid`
   (`ncol`, `nrow`, `res` > 0, `x0`, `y0`) and `key_column`, `species_column`, `value_column`, and each of its `links`
   has a `label` and a `column` or an `href_template`; `atlas:taxa_registry` needs `asset`; `atlas:item_template` is
   free; `atlas:uncertainty` pairs a mean surface with its uncertainty (`pair` dimension or band, `kind` cv, se, sd, ci90
   or ci95, `mean`, `uncertainty`) and names its `dimension` when `pair` is dimension; a `cube:dimensions` entry may
   carry `atlas:labels` (value -> label) and `atlas:taxon_dim` (boolean).
+  These fields are presentation hints: a viewer that does not know one shows the collection without it. Profile 1.1
+  only adds `atlas:profile`, so a 1.0 document stays valid; its `$id` is `.../atlas-collection/v1.1.0/schema.json`.
 - **`atlas-item`**: the atlas hooks of an Item, same writers and reader. Rules: type Feature; `properties.atlas:dims`
   is required, one string per cube dimension (at least one); `atlas:value_range` is [n, n], `atlas:absent` a boolean;
   on assets `atlas:bidx` (integer >= 1), `atlas:rescale` ([n, n] or `auto`), `atlas:colormap`, `atlas:value_column`,

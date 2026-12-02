@@ -1,0 +1,119 @@
+{
+  "type": "Collection",
+  "stac_version": "1.1.0",
+  "stac_extensions": [
+    "https://stac-extensions.github.io/datacube/v2.2.0/schema.json",
+    "https://stac-extensions.github.io/raster/v1.1.0/schema.json",
+    "https://stac-extensions.github.io/projection/v2.0.0/schema.json",
+    "https://stac-extensions.github.io/table/v1.2.0/schema.json",
+    "https://oceanmetrics.io/stac-sdm/v1.1.0/schema.json",
+    "https://oceanmetrics.io/schemas/atlas-collection/v1.1.0/schema.json"
+  ],
+  "id": "sdm_demo",
+  "title": "SDM views demo (synthetic)",
+  "license": "CC0-1.0",
+  "description": "synthetic fixture, trimmed from the atlas sdm_demo test collection: a monthly probability of occurrence under three scenarios, with the three profile views the atlas draws for a clicked point (a line over the months read from one long table, bars over the scenarios, a flower over the months).",
+  "links": [],
+  "cube:dimensions": {
+    "x": {
+      "type": "spatial",
+      "axis": "x",
+      "extent": [
+        -71.0,
+        -65.0
+      ]
+    },
+    "y": {
+      "type": "spatial",
+      "axis": "y",
+      "extent": [
+        40.0,
+        44.0
+      ]
+    },
+    "scenario": {
+      "type": "other",
+      "title": "Scenario",
+      "description": "Climate scenario of the prediction",
+      "values": [
+        "present",
+        "ssp245",
+        "ssp585"
+      ],
+      "atlas:labels": {
+        "present": "Present (2000-2020)",
+        "ssp245": "SSP2-4.5 (2050)",
+        "ssp585": "SSP5-8.5 (2050)"
+      }
+    },
+    "month": {
+      "type": "other",
+      "title": "Month",
+      "description": "Month of the year (a climatological month)",
+      "values": [
+        "1",
+        "2",
+        "3",
+        "4",
+        "5",
+        "6",
+        "7",
+        "8",
+        "9",
+        "10",
+        "11",
+        "12"
+      ],
+      "atlas:labels": {
+        "1": "Jan",
+        "2": "Feb",
+        "3": "Mar",
+        "4": "Apr",
+        "5": "May",
+        "6": "Jun",
+        "7": "Jul",
+        "8": "Aug",
+        "9": "Sep",
+        "10": "Oct",
+        "11": "Nov",
+        "12": "Dec"
+      }
+    }
+  },
+  "atlas:profile": [
+    {
+      "dimension": "month",
+      "layout": "line",
+      "title": "Seasonal cycle",
+      "source": {
+        "asset": "seasonal"
+      }
+    },
+    {
+      "dimension": "scenario",
+      "layout": "bars",
+      "title": "Scenarios"
+    },
+    {
+      "dimension": "month",
+      "layout": "flower",
+      "title": "Seasonal rose"
+    }
+  ],
+  "assets": {
+    "seasonal": {
+      "href": "./seasonal.parquet",
+      "type": "application/vnd.apache.parquet",
+      "roles": [
+        "data"
+      ],
+      "title": "Probability of occurrence per grid cell, scenario and month (long table)",
+      "sdm:spatial_key": {
+        "column": "cell",
+        "scheme": "grid",
+        "href": "./cogs/suitability_present.tif"
+      },
+      "atlas:value_column": "value"
+    }
+  }
+}

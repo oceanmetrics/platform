@@ -26,7 +26,7 @@ const fails = (profile: string, doc: unknown, sub: string) => {
 }
 
 // the profile versions past 1.0.0 (a minor version only adds optional fields, so a 1.0 document stays valid)
-const PROFILE_VERSION: Record<string, string> = { h3: '1.1.0' }
+const PROFILE_VERSION: Record<string, string> = { h3: '1.1.0', 'atlas-collection': '1.1.0' }
 
 // ---- every schema, every fixture (a profile added on another branch is covered once merged) ----
 
@@ -323,6 +323,26 @@ describe('atlas-collection rules', () => {
   it('gives atlas:flower exactly dimension and composite', () => {
     fails(P, edit(eov, d => delete d['atlas:flower'].dimension), "/atlas:flower: must have required property 'dimension'")
     fails(P, edit(eov, d => { d['atlas:flower'].label = 'x' }), 'must NOT have additional properties: "label"')
+  })
+  it('takes atlas:profile as one entry or a list, each with a dimension and a known layout', () => {
+    const demo = fixture(P, 'sdm_demo_profiles')
+    passes(P, edit(demo, d => { d['atlas:profile'] = { dimension: 'month' } }))
+    passes(P, edit(demo, d => { d['atlas:profile'] = { dimension: 'month', layout: 'flower', composite: 'annual', title: 'Year' } }))
+    fails(P, edit(demo, d => delete d['atlas:profile'][0].dimension), "must have required property 'dimension'")
+    fails(P, edit(demo, d => { d['atlas:profile'][1].layout = 'ridgeline' }), '/atlas:profile/1/layout')
+    fails(P, edit(demo, d => { d['atlas:profile'][1].colour = 'red' }), 'must NOT have additional properties: "colour"')
+    fails(P, edit(demo, d => { d['atlas:profile'] = [] }), '/atlas:profile')
+    fails(P, edit(demo, d => { d['atlas:profile'] = 'month' }), '/atlas:profile')
+  })
+  it('requires the asset of a profile source and types its two columns', () => {
+    const demo = fixture(P, 'sdm_demo_profiles')
+    passes(P, edit(demo, d => { d['atlas:profile'][0].source = { asset: 'seasonal', dimension_column: 'mon', value_column: 'p' } }))
+    fails(P, edit(demo, d => delete d['atlas:profile'][0].source.asset), "must have required property 'asset'")
+    fails(P, edit(demo, d => { d['atlas:profile'][0].source.value_column = 3 }), '/atlas:profile/0/source/value_column')
+  })
+  it('keeps a 1.0 collection valid: atlas:flower alone, or with atlas:profile beside it', () => {
+    passes(P, eov)
+    passes(P, edit(eov, d => { d['atlas:profile'] = { dimension: 'eov', layout: 'flower', composite: 'all' } }))
   })
   it('requires the cell_species lookup, layout tiles, tile_deg > 0, a {tile} template, the grid and the three columns', () => {
     for (const k of ['lookup_asset', 'layout', 'tile_deg', 'href_template', 'grid', 'key_column', 'species_column', 'value_column'])

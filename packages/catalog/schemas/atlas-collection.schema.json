@@ -1,8 +1,8 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://oceanmetrics.io/schemas/atlas-collection/v1.0.0/schema.json",
+  "$id": "https://oceanmetrics.io/schemas/atlas-collection/v1.1.0/schema.json",
   "title": "atlas-collection: the atlas hooks of a STAC Collection",
-  "description": "The atlas: fields a STAC Collection carries for the atlas app: credits (funders, access, note), the flower plot, the species of a clicked raster cell, a taxa registry with its item template, the pairing of a mean surface with its uncertainty, and value labels on the cube dimensions. Every field is optional; when present it has the shape atlas/src/lib/catalog/*.ts parses. Written by the atlas pipeline and workflows/R/eov_share.R. STAC core is out of scope: only type, stac_version, id and the profile's own fields are constrained, and other keys pass through.",
+  "description": "The atlas: fields a STAC Collection carries for the atlas app: credits (funders, access, note), the profile views of a clicked place (atlas:profile, with atlas:flower as its flower-only alias), the species of a clicked raster cell, a taxa registry with its item template, the pairing of a mean surface with its uncertainty, and value labels on the cube dimensions. Every field is optional; when present it has the shape atlas/src/lib/catalog/*.ts parses. These are presentation hints: they say how the atlas draws, never what the data mean (that is in sdm: and the structural STAC extensions), and a viewer that does not know a hint shows the collection without it. Profile 1.1 adds atlas:profile; a 1.0 document stays valid. Written by the atlas pipeline and workflows/R/eov_share.R. STAC core is out of scope: only type, stac_version, id and the profile's own fields are constrained, and other keys pass through.",
   "type": "object",
   "required": ["type", "stac_version", "id"],
   "properties": {
@@ -13,7 +13,7 @@
     "atlas:access": { "description": "restricted: the collection is shown only to signed-in users with access; absent = public", "enum": ["restricted"] },
     "atlas:note": { "description": "the one sentence the collection wants seen beside its credits (e.g. a licence condition)", "type": "string" },
     "atlas:flower": {
-      "description": "a flower plot on a raster click: the petals are the sibling items across dimension, the centre the composite value of it",
+      "description": "a flower plot on a raster click: the petals are the sibling items across dimension, the centre the composite value of it. The same view as an atlas:profile entry with layout flower, and still read as its alias; a collection that writes both is read by atlas:profile",
       "type": "object",
       "required": ["dimension", "composite"],
       "additionalProperties": false,
@@ -21,6 +21,13 @@
         "dimension": { "description": "the cube:dimensions key the petals run across (e.g. eov)", "type": "string", "minLength": 1 },
         "composite": { "description": "the value of dimension that is the centre (e.g. all)", "type": "string", "minLength": 1 }
       }
+    },
+    "atlas:profile": {
+      "description": "the profile views of a clicked cell or point (profile 1.1): the value across one cube dimension, for the current values of every other dimension. One entry, or a list drawn in order. The values come from cube:dimensions and the sibling items (a band of a COG, a column of a values table), or from the one long table source names",
+      "anyOf": [
+        { "$ref": "#/$defs/profile" },
+        { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/profile" } }
+      ]
     },
     "atlas:cell_species": {
       "description": "the species of a clicked raster cell: a tiled cell -> species Parquet (one file per tile_deg square) and a species lookup asset",
@@ -104,7 +111,7 @@
       "type": "object"
     },
     "atlas:uncertainty": {
-      "description": "pairs a mean surface with its uncertainty: as sibling items along a cube dimension (e.g. variable: density / cv), or as two bands of the same COG",
+      "description": "pairs a mean surface with its uncertainty: as sibling items along a cube dimension (e.g. variable: density / cv), or as two bands of the same COG. The atlas never read this field: since stac-sdm 1.1 the pairing is semantics, written as an asset with role uncertainty, sdm:uncertainty_type and sdm:of on the same Item, which the atlas reads",
       "type": "object",
       "required": ["pair", "kind", "mean", "uncertainty"],
       "additionalProperties": false,
@@ -131,6 +138,29 @@
     }
   },
   "$defs": {
+    "profile": {
+      "description": "one profile view: the dimension it runs across and how it is drawn",
+      "type": "object",
+      "required": ["dimension"],
+      "additionalProperties": false,
+      "properties": {
+        "dimension": { "description": "the cube:dimensions key the profile runs across (e.g. month, scenario, eov)", "type": "string", "minLength": 1 },
+        "layout": { "description": "how it is drawn: flower (petals around a centre), line (a line over the values in their cube order, e.g. a seasonal cycle) or bars (one bar per value); absent = bars. A viewer that does not know a layout draws bars", "enum": ["flower", "line", "bars"] },
+        "composite": { "description": "the value of dimension that is the whole (a flower's centre, a line's or bars' reference line); it is never a petal, point or bar. Absent = none (a flower then shows the mean of its petals)", "type": "string", "minLength": 1 },
+        "title": { "description": "the heading of the view; absent = the dimension's own label", "type": "string", "minLength": 1 },
+        "source": {
+          "description": "one long table that answers the whole profile in a single read: a row per key and dimension value. Absent, or unreadable = the sibling items answer. The key column is the asset's sdm:spatial_key.column; a table keyed by the cells of a reference raster (sdm:spatial_key.scheme grid) numbers them row-major from the north-west corner, 1-based",
+          "type": "object",
+          "required": ["asset"],
+          "additionalProperties": false,
+          "properties": {
+            "asset": { "description": "the key of the collection's Parquet asset holding the table", "type": "string", "minLength": 1 },
+            "dimension_column": { "description": "the column holding the dimension value; absent = the dimension's own key", "type": "string", "minLength": 1 },
+            "value_column": { "description": "the column holding the value; absent = the asset's atlas:value_column, else value", "type": "string", "minLength": 1 }
+          }
+        }
+      }
+    },
     "pair": {
       "type": "array",
       "prefixItems": [{ "type": "number" }, { "type": "number" }],

@@ -39,7 +39,7 @@
           },
           "atlas:colormap": { "description": "a named colormap (viridis, spectral_r ...); absent = the default ramp", "type": "string", "minLength": 1 },
           "atlas:value_column": { "description": "the column of a wide values table holding this item's values", "type": "string", "minLength": 1 },
-          "atlas:key_column": { "description": "the join key column of a values table (FID, h3); absent = FID", "type": "string", "minLength": 1 },
+          "atlas:key_column": { "description": "the join key column of a values table (FID, h3); absent = FID. Deprecated: write sdm:spatial_key.column (stac-sdm 1.1) on the asset instead; the atlas prefers it and reads this field until atlas 0.10", "type": "string", "minLength": 1 },
           "atlas:id_field": { "description": "the feature id property of a PMTiles grid; absent = FID", "type": "string", "minLength": 1 },
           "sdm:h3_resolution": { "description": "the H3 resolution of an H3-keyed asset", "type": "integer", "minimum": 0, "maximum": 15 }
         }
