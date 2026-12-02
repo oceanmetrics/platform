@@ -1,10 +1,10 @@
 {
   "repo": "oceanmetrics/stac-sdm",
   "branch": "feat/v1.1.0",
-  "commit": "efa388a8d28ae6cde5f899f0dcb97e99da0eb814",
+  "commit": "1eebdba3a724ef1b0187c08931a73911cbb6308d",
   "dirty": false,
   "files": {
-    "conformance/manifest.json": "1c15ed9ac7c070e70852d71ffa8611ea81af05dd22bf1d076735ce6301b01651",
+    "conformance/manifest.json": "86c211eb60ba44a384e50ed569bb92c230f94339dfe052a7959514724ceb2da5",
     "conformance/valid/collection-fields.json": "84705b5d0f31d1b5c6a38448c5b816feb471b04550b3f74781b3f73fd1e6010a",
     "conformance/valid/collection-item-assets.json": "f9b1b4d6282f9eba0713ce6cbd2cbee2b9fec44f6034c787bd46767f5ac65ef9",
     "conformance/valid/collection-summaries.json": "4349fb96f705f7be9dfe8b2584a91a2165bd10f22ee2db8215da251ec35f60c8",
@@ -43,7 +43,7 @@
     "conformance/invalid/item-evaluation-empty.json": "ceef9d3cdbb4276d8923719e08423a9ec4f71ccdd52b5d74811bb16de20f8acf",
     "conformance/invalid/item-evaluation-metric-missing-value.json": "2408d1a4721234f1220936bdd94af9d4d7a42cba07f2237b1f029407b951c54d",
     "conformance/invalid/item-method-empty.json": "2e594bcdaeecc8309f1fd4e18c07d86287c6b7a928e9d24ccc53df64cc7ba4f8",
-    "conformance/invalid/item-missing-identifier.json": "1080023d5503c086e5aa6a67a3c7e11286da11c0b79c472ea0c0e8e0ace8dd2d",
+    "conformance/invalid/item-missing-identifier.json": "b0b1dadf2abb4751f640419e299c97930aa7238cbb8c34da138bec90f3602e1b",
     "conformance/invalid/item-missing-method.json": "48bc1d54e68c1090f8ddd77036e47dbf34e6c201b0dc992b05929710f83381d6",
     "conformance/invalid/item-missing-response-type.json": "53fc4515ca187baa9f2ff25c21e6fcbba16c15f7ce63c38886a8e51486e1e779",
     "conformance/invalid/item-missing-source-authority.json": "345d19c31d2f28d049303a04d70e0e12d7d42c9f3f30f1f5a25d8c8f2893b75c",
