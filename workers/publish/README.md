@@ -119,7 +119,10 @@ Beyond the extension the Worker checks the STAC structure its own catalog relies
 bbox, datetime, links, assets). It does **not** run the full STAC core schema: that is the client's to do.
 
 A 422 lists every problem: `errors[]` holds one line each, `"<JSON Pointer>: <message>"`, and `details[]` the same as
-`{pointer, message, keyword}`.
+`{pointer, message, keyword}`. Its `message` is a headline only (`the Item is not valid: 2 problems, listed in
+errors`): the R and Python clients print it above the list, so it repeats none of it. A value outside a closed
+vocabulary is answered with the values the schema allows (`must be one of: se, sd, cv, ...`), as the clients' own
+validation does.
 
 ### Review state
 
@@ -180,7 +183,13 @@ by hand, then an active subscription (`active`, `trialing`, `past_due`), then `f
 What counts: the Items and their files under `atlas/community/<user>/*/items/` (the `collection.json` the Worker keeps
 is free). `bytes` in a PUT answer is the item's stored size, **Item JSON included**. A re-publish of the same item
 releases the bytes it replaces first, so it is idempotent. `max_item_bytes` in `GET /v1/me` is the smaller of the
-per-item ceiling and the quota.
+per-item ceiling and the quota: an item larger than the room left is refused with 402 `quota_exceeded`, and 413
+`too_large` is kept for an item over the per-item ceiling itself.
+
+The stored Item is **larger than the Item a client sends**: every stored asset gets its absolute URL, `file:size` and
+`file:checksum`, and the Item gets its links and review fields. In the local end-to-end run that was 0.7 to 1.3 kB an
+item. A client that adds up its files and the Item it sends therefore estimates low by that much; the number that
+counts is `bytes` in the answer.
 
 **When a plan ends** (subscription deleted, or `unpaid`) the account is back on `free`: an upload is refused with 402
 while it stores more than the free quota. Deletes still work. **Nothing is deleted automatically.** The daily run
@@ -299,6 +308,15 @@ The tests run every handler in workerd over a local R2 bucket and KV namespace; 
 node registry are one fake `fetch`. `test/fixtures/` holds a real 1 kB COG and a real Parquet file, made by
 `scripts/make-fixtures.sh` (GDAL, DuckDB). `scripts/no-secrets.mjs` fails the run on any address other than
 `info@oceanmetrics.io` and the RFC 2606 examples, and on anything shaped like a real key.
+
+### The whole thing on this machine, with the real clients
+
+[`docs/local-e2e.md`](docs/local-e2e.md) starts the Worker under `wrangler dev --local` (no login, no account), mints
+an account into the local KV (`scripts/mint.sh token <user> --local --persist-to <dir>`) and publishes from
+`stacsdm4r` and `stacsdm4py` (`scripts/local-e2e/`). For that run only, `--var LOCAL_STORAGE:1` makes the Worker
+answer `GET /_storage/<key>` from its public bucket, so the links it returns can be fetched back. The route exists
+only with that variable **and** on a request to `127.0.0.1` or `localhost`; `LOCAL_STORAGE` is never set in
+`wrangler.toml`, and a deployed Worker is never addressed as `127.0.0.1`.
 
 ## Runbook
 

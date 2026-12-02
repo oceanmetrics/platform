@@ -35,6 +35,7 @@ async function route(req: Request, env: Env, deps: Deps): Promise<Response> {
     // staging never touches production's bucket: a deployment that cannot show it is refused before it reads or writes
     const problems = configProblems(env)
     if (problems.length) return fail(503, 'misconfigured', `this deployment refuses to serve: ${problems.join('; ')} (wrangler.toml, README "Environments")`, { problems })
+    if (env.LOCAL_STORAGE === '1' && url.pathname.startsWith('/_storage/') && LOCAL_HOSTS.includes(url.hostname)) return method === 'GET' || method === 'HEAD' ? await localStorage(env, url, method) : allow('GET')
     if (path === '/v1/plans') return method === 'GET' ? plans(env) : allow('GET')
     if (path === '/v1/me') return method === 'GET' ? await me(req, env, deps) : allow('GET')
     if (path === '/v1/signup') return method === 'POST' ? await signup(req, env, deps) : allow('POST')
@@ -73,6 +74,19 @@ async function route(req: Request, env: Env, deps: Deps): Promise<Response> {
     meter(env, { action: 'error', outcome: (e as Error)?.name ?? 'unknown', status: 500 })
     return fail(500, 'error', 'something went wrong; try again later')
   }
+}
+
+const LOCAL_HOSTS = ['127.0.0.1', 'localhost']
+
+/** GET /_storage/<key>, under `wrangler dev` only (LOCAL_STORAGE=1 and a request to 127.0.0.1): the public bucket, read back as a storage host would serve it */
+async function localStorage(env: Env, url: URL, method: string): Promise<Response> {
+  const key = safeDecode(url.pathname.slice('/_storage/'.length))
+  const obj = method === 'HEAD' ? await env.BUCKET.head(key) : await env.BUCKET.get(key)
+  if (!obj) return fail(404, 'not_found', 'no such object in the local bucket')
+  const headers = new Headers({ 'content-length': String(obj.size), etag: obj.httpEtag })
+  if (obj.httpMetadata?.contentType) headers.set('content-type', obj.httpMetadata.contentType)
+  if (obj.httpMetadata?.cacheControl) headers.set('cache-control', obj.httpMetadata.cacheControl)
+  return new Response('body' in obj ? (obj as R2ObjectBody).body : null, { headers })
 }
 
 /** the action name of a route, as the handlers meter it */

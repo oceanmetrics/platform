@@ -23,7 +23,16 @@ export function errorPointer(e: AjvError): string {
 export const located = (findings: Finding[], pointer: string) =>
   findings.some((f) => f.pointer === pointer || (f.keyword === 'not' && f.pointer === parentPointer(pointer)))
 
-const finding = (e: AjvError): Finding => ({ pointer: errorPointer(e), message: e.message ?? e.keyword, keyword: e.keyword })
+/** what is wrong, in words a client can show as they are: an enum or const error names the values the schema allows
+ * (ajv's own text stops at "one of the allowed values") */
+export function errorMessage(e: AjvError): string {
+  const params = e.params
+  if (e.keyword === 'enum' && Array.isArray(params.allowedValues)) return `must be one of: ${params.allowedValues.map((v) => typeof v === 'string' ? v : JSON.stringify(v)).join(', ')}`
+  if (e.keyword === 'const' && 'allowedValue' in params) return `must be ${JSON.stringify(params.allowedValue)}`
+  return e.message ?? e.keyword
+}
+
+const finding = (e: AjvError): Finding => ({ pointer: errorPointer(e), message: errorMessage(e), keyword: e.keyword })
 
 function dedupe(findings: Finding[]): Finding[] {
   const seen = new Set<string>()

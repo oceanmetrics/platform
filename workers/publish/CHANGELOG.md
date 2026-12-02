@@ -18,6 +18,22 @@ All notable changes to the `om-sdm-publish` Worker. The format follows [Keep a C
   sent as one part, stored and counted once, and every sharing asset gets the stored URL, size and checksum. A second
   part for another sharing key is accepted only when byte-identical.
 
+- `docs/local-e2e.md` and `scripts/local-e2e/`: the Worker under `wrangler dev --local` with `stacsdm4r` and
+  `stacsdm4py` publishing to it. `scripts/mint.sh --persist-to <dir>` mints into that run's KV, and with the dev-only
+  var `LOCAL_STORAGE=1` the Worker serves its public bucket at `/_storage/` to requests on `127.0.0.1` or `localhost`.
+
+### Changed
+
+- 422 `invalid_item`: `message` is a headline (`the Item is not valid: 2 problems, listed in errors`) and no longer
+  repeats the first problem, which both clients printed twice; `errors[]` and `details[]` are unchanged in shape.
+- A value outside a closed vocabulary is answered with the allowed values (`must be one of: ...`), and a wrong
+  constant with the constant, in place of ajv's `must be equal to one of the allowed values`.
+
+### Fixed
+
+- `scripts/mint.sh token <user>` refused every user with "the account exists": `wrangler kv key get` prints
+  `Value not found` and exits 0 for a missing key. The check now looks for the account record itself.
+
 ## [0.1.0] - 2026-12-02
 
 First version: built and tested locally, not deployed.

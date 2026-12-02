@@ -5,22 +5,25 @@
 #   scripts/mint.sh token <user> [--name "Display Name"] [--plan internal]    an account with a token, no address
 #                               [--quota <bytes>] [--curator]
 #   common: [--env staging|production] (default staging)  [--local] (wrangler dev's KV, not the account's)
+#           [--persist-to <dir>] (with --local: the folder `wrangler dev --persist-to` uses)
 #           [--dry-run] (print the wrangler commands; touch nothing)
 #
 # the code or the token is printed ONCE, here; KV holds only its sha256 (invite:<sha256>, token:<sha256>), and
-# neither is ever passed to wrangler. needs `wrangler login` (or CLOUDFLARE_API_TOKEN) for anything but --dry-run.
+# neither is ever passed to wrangler. needs `wrangler login` (or CLOUDFLARE_API_TOKEN) for anything but --dry-run
+# and --local (which reads and writes files on this machine only).
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-usage() { sed -n '2,11p' "$0" | sed 's/^# \{0,1\}//'; exit "${1:-1}"; }
+usage() { sed -n '2,12p' "$0" | sed 's/^# \{0,1\}//'; exit "${1:-1}"; }
 
 cmd="${1:-}"; [ $# -gt 0 ] && shift || true
-ENV_NAME=staging; WHERE=--remote; DRY=0
+ENV_NAME=staging; WHERE=--remote; DRY=0; PERSIST=""
 USES=1; PLAN=""; NOTE=""; NAME=""; QUOTA=""; CURATOR=0; USER_SLUG=""
 while [ $# -gt 0 ]; do
   case "$1" in
     --env)     ENV_NAME="$2"; shift 2 ;;
     --local)   WHERE=--local; shift ;;
+    --persist-to) PERSIST="$2"; shift 2 ;;
     --dry-run) DRY=1; shift ;;
     --uses)    USES="$2"; shift 2 ;;
     --plan)    PLAN="$2"; shift 2 ;;
@@ -46,8 +49,13 @@ random() { openssl rand -base64 32 | tr '+/' '-_' | tr -d '=\n'; }          # 32
 sha256() { printf %s "$1" | shasum -a 256 | cut -d' ' -f1; }
 kv() {  # kv put <key> <value> | kv get <key>
   local verb="$1"; shift
-  if [ "$DRY" = 1 ]; then echo "  [dry-run] npx wrangler kv key $verb --binding PUBLISH --env $ENV_NAME $WHERE $*" >&2; return 0; fi
-  npx wrangler kv key "$verb" --binding PUBLISH --env "$ENV_NAME" "$WHERE" "$@"
+  local where=("$WHERE")
+  if [ -n "$PERSIST" ]; then
+    [ "$WHERE" = --local ] || { echo "mint: --persist-to goes with --local" >&2; exit 1; }
+    where+=(--persist-to "$PERSIST")
+  fi
+  if [ "$DRY" = 1 ]; then echo "  [dry-run] npx wrangler kv key $verb --binding PUBLISH --env $ENV_NAME ${where[*]} $*" >&2; return 0; fi
+  npx wrangler kv key "$verb" --binding PUBLISH --env "$ENV_NAME" "${where[@]}" "$@"
 }
 now() { date -u +%Y-%m-%dT%H:%M:%SZ; }
 
@@ -63,7 +71,8 @@ case "$cmd" in
   token)
     [[ "$USER_SLUG" =~ ^[a-z0-9]([a-z0-9_.-]{0,62}[a-z0-9])?$ && "$USER_SLUG" != *--* && "$USER_SLUG" != *..* ]] \
       || { echo "mint: the user is a slug: a-z 0-9 _ . - (start and end with a letter or digit, no -- and no ..)" >&2; exit 1; }
-    if [ "$DRY" = 0 ] && kv get "user:$USER_SLUG" >/dev/null 2>&1; then
+    # (wrangler answers "Value not found" with exit 0 for a missing key: an account is there only if its record is)
+    if [ "$DRY" = 0 ] && kv get "user:$USER_SLUG" 2>/dev/null | grep -q '"token_hash"'; then
       echo "mint: the account $USER_SLUG exists; its owner rotates the token with POST /v1/token/rotate (or recovers it by signing up again with the same address)" >&2
       exit 1
     fi

@@ -34,9 +34,10 @@ const FORM_SLACK = 64 * 1024
 
 const escape = (key: string) => key.replace(/~/g, '~0').replace(/\//g, '~1')
 
-/** 422 `invalid_item`: `errors[]` is one line per problem, the JSON Pointer first; `details[]` holds the same as objects */
+/** 422 `invalid_item`: `message` is a headline (the clients print it above the list, so it repeats none of it);
+ * `errors[]` is one line per problem, the JSON Pointer first; `details[]` holds the same as objects */
 export const invalid = (findings: Finding[]) => new HttpError(422, 'invalid_item',
-  findings.length === 1 ? findingLine(findings[0]) : `${findings.length} problems; the first: ${findingLine(findings[0])}`,
+  `the Item is not valid: ${findings.length} problem${findings.length === 1 ? '' : 's'}, listed in errors`,
   { errors: findings.map(findingLine), details: findings })
 
 const invalidAt = (pointer: string, message: string, keyword = 'publish') => invalid([{ pointer, message, keyword }])

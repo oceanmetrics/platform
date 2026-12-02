@@ -20,6 +20,8 @@ export interface Env {
   UPLOADS_NAME?: string
   /** the production public bucket's name, in every environment: staging refuses to serve when bound to it */
   PRODUCTION_BUCKET?: string
+  /** `1` only under `wrangler dev` (docs/local-e2e.md): GET /_storage/<key> reads the public bucket back on 127.0.0.1, where no storage host exists. never set in wrangler.toml */
+  LOCAL_STORAGE?: string
   /** `open` (anyone), `invite` (a code from KV, scripts/mint.sh) or `off` (default `invite`) */
   SIGNUP?: string
   /** `off` (default: upgrade_url is CONTACT_URL) or `stripe` */

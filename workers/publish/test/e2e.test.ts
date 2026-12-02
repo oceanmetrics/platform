@@ -2,6 +2,7 @@
 // to a reviewed public Item, then each refusal on its own
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { env, reset } from 'cloudflare:test'
+import { handle } from '../src/app'
 import { PART_BYTES } from '../src/storage'
 import { validateWith } from '../src/validate'
 import {
@@ -232,6 +233,11 @@ describe('PUT refusals', () => {
     // errors[] is one line per problem, the pointer first
     expect(out.errors).toHaveLength(out.details.length)
     expect(out.errors).toContain("/properties/sdm:method: must have required property 'sdm:method'")
+    // a closed vocabulary names its values, as the clients' own validation does; `message` is a headline that
+    // repeats none of the list (both clients print it above the list: local end-to-end run, docs/local-e2e.md)
+    expect(out.errors).toContain('/properties/sdm:response_type: must be one of: occurrence, range, suitability, probability, density, biomass, mixed, richness, uncertainty')
+    expect(out.message).toBe(`the Item is not valid: ${out.details.length} problems, listed in errors`)
+    for (const line of out.errors) expect(out.message).not.toContain(line)
     // only the Item's branch of the schema is reported: no Collection noise
     expect(pointers).not.toContain('/type')
     expect(await listBucket()).toEqual({})
@@ -243,7 +249,9 @@ describe('PUT refusals', () => {
     const f = form([['item', JSON.stringify(sdmItem('other-id'))], ['asset:data', cog()]])
     const res = await call(r, 'PUT', '/v1/collections/alice/models/items/this-id', { token: who.token, body: f.body, headers: { 'content-type': f.type } })
     expect(res.status).toBe(422)
-    expect((await body(res)).details).toEqual([{ pointer: '/id', message: 'must equal the item of the path (this-id)', keyword: 'publish' }])
+    const one = await body(res)
+    expect(one.details).toEqual([{ pointer: '/id', message: 'must equal the item of the path (this-id)', keyword: 'publish' }])
+    expect(one.message).toBe('the Item is not valid: 1 problem, listed in errors')
     const noExt = await publish(r, who, sdmItem('a', { stac_extensions: [] }), { data: cog() })
     expect((await body(noExt)).details[0].pointer).toBe('/stac_extensions')
     const g = form([['item', '{not json'], ['asset:data', cog()]])
@@ -559,5 +567,46 @@ describe('the API surface', () => {
     const m = await body(await call(r, 'GET', '/v1/me', { token: who.token }))
     expect(m).toMatchObject({ tier: 'internal', unlimited: true, quota_bytes: Number.MAX_SAFE_INTEGER, max_item_bytes: 90 * MIB })
     expect(m.quota_bytes - m.used_bytes).toBeGreaterThan(0)
+  })
+})
+
+describe('the local storage route (wrangler dev only)', () => {
+  const at = (r: ReturnType<typeof rig>, url: string, method = 'GET') => handle(new Request(url, { method }), r.env, r.deps)
+
+  it('serves the bucket under /_storage/ on 127.0.0.1 or localhost when LOCAL_STORAGE is 1, with the stored type', async () => {
+    const r = rig({ LOCAL_STORAGE: '1', OM_STORAGE: 'http://127.0.0.1:8799/_storage' })
+    const who = await mint(r, 'alice')
+    const out = await body(await publish(r, who, sdmItem('cod'), { data: cog() }))
+    expect(out.links.assets.data).toBe('http://127.0.0.1:8799/_storage/atlas/community/alice/models/items/cod/surface.tif')
+    const file = await at(r, out.links.assets.data)
+    expect(file.status).toBe(200)
+    expect(file.headers.get('content-type')).toBe(COG_TYPE)
+    expect(new Uint8Array(await file.arrayBuffer())).toEqual(bin('tiny-cog.tif'))
+    const item = await at(r, out.links.item)
+    expect(item.headers.get('content-type')).toBe('application/geo+json')
+    expect((await item.json() as any).id).toBe('cod')
+    const head = await at(r, out.links.assets.data.replace('127.0.0.1', 'localhost'), 'HEAD')
+    expect([head.status, head.headers.get('content-length'), await head.text()]).toEqual([200, String(bin('tiny-cog.tif').length), ''])
+    expect((await at(r, 'http://127.0.0.1:8799/_storage/atlas/community/alice/models/items/none.tif')).status).toBe(404)
+    const put = await at(r, out.links.assets.data, 'PUT')
+    expect([put.status, put.headers.get('allow')]).toEqual([405, 'GET, OPTIONS'])
+    // the private bucket (uploads in flight, leases) is not behind it
+    await env.UPLOADS.put('_leases/publish/alice', 'x')
+    expect((await at(r, 'http://127.0.0.1:8799/_storage/_leases/publish/alice')).status).toBe(404)
+  })
+
+  it('is not there without the variable, nor on any other host with it', async () => {
+    const off = rig()
+    const who = await mint(off, 'alice')
+    await publish(off, who, sdmItem('cod'), { data: cog() })
+    const path = '/_storage/atlas/community/alice/models/items/cod/surface.tif'
+    const closed = await at(off, `http://127.0.0.1:8799${path}`)
+    expect([closed.status, (await body(closed)).error]).toEqual([404, 'not_found'])
+    const on = rig({ LOCAL_STORAGE: '1' })
+    for (const host of ['https://publish.example.org', 'https://publish.oceanmetrics.io', 'http://127.0.0.1.example.org']) {
+      const res = await at(on, `${host}${path}`)
+      expect([host, res.status, (await body(res)).error]).toEqual([host, 404, 'not_found'])
+    }
+    expect((await at(rig({ LOCAL_STORAGE: 'true' }), `http://127.0.0.1:8799${path}`)).status).toBe(404)
   })
 })
