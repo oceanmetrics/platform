@@ -85,7 +85,7 @@ describe('build_gebco.sh: the upload step goes through om-publish.sh', () => {
     const log = join(out, 'calls.log')
     writeFileSync(log, '')
     const r = spawnSync('bash', [new URL('./basemap/build_gebco.sh', import.meta.url).pathname, join(out, 'src'), out, 'upload'], {
-      encoding: 'utf8', env: { ...process.env, PATH: `${FAKE}:${process.env.PATH}`, OM_RCLONE: join(FAKE, 'rclone-r2.sh'), OM_FAKE_LOG: log, OM_STORE: '', ...env },
+      encoding: 'utf8', env: { ...process.env, PATH: `${FAKE}:${process.env.PATH}`, OM_RCLONE: join(FAKE, 'rclone-r2.sh'), OM_FAKE_LOG: log, OM_STORE: 'both', OM_S3_RETIRED: '', ...env },   // pinned: the host may say OM_STORE=r2, OM_S3_RETIRED=1
     })
     const calls = readFileSync(log, 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l) as { tool: string; args: string[]; files?: string[] })
     return { ...r, calls, uploads: calls.filter((c) => c.files) }
