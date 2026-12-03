@@ -21,7 +21,7 @@ The verbs are `get`, `ls` and `rewrite`; anything else is a publish. There is **
 |---|---|
 | `--dry-run` | the default: `rclone copy --dry-run` and `aws s3 sync --dryrun` (read-only listings) |
 | `--really` | upload |
-| `--only-r2`, `--only-s3` | one store; default `$OM_STORE` (`both`, `r2`, `s3`), else `both` |
+| `--only-r2`, `--only-s3` | one store; default `$OM_STORE` (`both`, `r2`, `s3`), else `r2` (it was `both` until the cutover) |
 | `--keep-history` | before overwriting on R2, a server-side copy of each object that will change to `<top>/_history/<YYYY-MM-DD>/<rest of key>` (R2 has no versioning; the first copy of a day is kept, `--ignore-existing`) |
 | `--as <name>` | a single file's published name |
 | `--include <glob>`, `--exclude <glob>` | choose files; bash globs over the path relative to `<local>`, `*` crosses `/`; `.DS_Store` is always left out |
@@ -98,12 +98,12 @@ The Worker has the same listing for a client without credentials (`?format=json&
   immutable guard, the root page, `get`, `ls`, `rewrite`). `scripts/om-publish.test.ts` runs each of them on a host
   whose `aws` fails on every call and asserts exit 0, no `aws` call and no `s3:` argument. Reading the script on
   2026-12-03 found no path where R2 alone reached for AWS; the test keeps it so.
-- **`OM_S3_RETIRED=1`** is the switch for the day the bucket is gone: with it the stores `s3` and `both` (an unset
-  `OM_STORE` too, while the default is `both`) are refused with exit 2 and a message naming the way out, before any
-  call, in every mode. Set it where the publishers get their environment, together with `OM_STORE=r2`; a caller that
+- **`OM_S3_RETIRED=1`** is the switch for the day the bucket is gone: with it the stores `s3` and `both` are refused
+  with exit 2 and a message naming the way out, before any call, in every mode (an unset `OM_STORE` is `r2` and
+  runs). Set it where the publishers get their environment, together with `OM_STORE=r2`; a caller that
   still asks for S3 then fails loudly instead of half-publishing. Only the value `1` retires.
-- **The default store** is `both` on this branch. The branch `r2-default` holds the one-line flip to `r2`
-  (`STORE="${OM_STORE:-r2}"`), to land at the moment the mirror stops; the order is in the runbook.
+- **The default store is `r2`** (`STORE="${OM_STORE:-r2}"`; it was `both` until the mirror stopped): a caller that
+  sets nothing publishes to R2 alone. `OM_STORE=both` or `--only-s3` still reach S3 until `OM_S3_RETIRED=1`.
 
 **Before the cutover, R2 is still the hourly mirror of S3.** `~/.config/oceanmetrics/r2sync.sh` (launchd
 `io.oceanmetrics.r2sync`, in no repo) runs `rclone copy --checksum` per prefix with `--filter '- _history/**'`. It ran

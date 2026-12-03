@@ -19,7 +19,7 @@
 # upload options:
 #   --dry-run            the default: both tools run in their dry-run modes (read-only listings), nothing is written
 #   --really             upload
-#   --only-r2            R2 only (after the freeze); --only-s3 for S3 only. default: $OM_STORE (both|r2|s3), else both
+#   --only-r2            R2 only; --only-s3 for S3 only. default: $OM_STORE (both|r2|s3), else r2 (both until the cutover)
 #   --keep-history       before overwriting on R2, server-side copy each object that will change to
 #                        <top>/_history/<YYYY-MM-DD>/<rest of key> (R2 has no versioning; the first copy of a day is kept)
 #   --as <name>          a single file is published under this name (default: its own)
@@ -154,7 +154,7 @@ add_types() {
 
 # ---- options ----
 REALLY=0
-STORE="${OM_STORE:-both}"
+STORE="${OM_STORE:-r2}"   # R2 is the only store since the mirror stopped (docs/storage-r2-only.md, step d)
 HISTORY=0
 AS=""
 INCLUDES=()

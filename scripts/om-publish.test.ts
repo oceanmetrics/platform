@@ -50,11 +50,13 @@ function catalog() {
 }
 
 describe('om-publish.sh: upload', () => {
-  // THE DEFAULT STORE. the branch r2-default flips this one test with the one line of the script (STORE="${OM_STORE:-both}")
-  it('the default store, with OM_STORE unset or empty, is both: R2 and S3', () => {
+  // THE DEFAULT STORE: r2 since the cutover (the one line of the script, STORE="${OM_STORE:-r2}"); it was both
+  it('the default store, with OM_STORE unset or empty, is r2: nothing goes to S3, no aws call', () => {
     for (const env of [{ OM_STORE: '' }, { OM_STORE: undefined as unknown as string }]) {
-      const u = uploads(run([catalog(), 'indicators'], env).calls)
-      expect(u.map(store)).toEqual(['r2', 'r2', 'r2', 'r2', 'r2', 's3', 's3', 's3', 's3', 's3'])
+      const r = run([catalog(), 'indicators'], env)
+      expect(uploads(r.calls).map(store)).toEqual(['r2', 'r2', 'r2', 'r2', 'r2'])
+      expect(r.calls.some(c => c.tool === 'aws')).toBe(false)
+      expect(r.out).toContain('on r2 (dry run')
     }
   })
   it('is a dry run by default, R2 first, then S3, every call in its dry-run mode', () => {
@@ -552,11 +554,11 @@ describe('om-publish.sh: OM_STORE=r2 never touches AWS (no `aws`, no s3: remote)
 // ---- the end of the S3 bucket ----
 describe('om-publish.sh: OM_S3_RETIRED=1 refuses the stores s3 and both', () => {
   const RETIRED = { OM_S3_RETIRED: '1' }
-  it('s3, both and the unset default stop with exit 2 and a message naming the way out, before any call, in every mode', () => {
+  it('s3 and both stop with exit 2 and a message naming the way out, before any call, in every mode', () => {
     const remote = stores()
     const commands = [[catalog(), 'indicators'], [catalog(), 'indicators', '--really'], [join(catalog(), 'README.md'), 'indicators'],
       ['get', 'obis-h3/latest.json'], ['ls', 'obis-h3'], ['ls', '--recursive', 'obis-h3'], ['rewrite', '--from', 's3', '--to', 'storage', 'obis-h3']]
-    for (const env of [{ OM_STORE: 's3' }, { OM_STORE: 'both' }, { OM_STORE: '' }]) {
+    for (const env of [{ OM_STORE: 's3' }, { OM_STORE: 'both' }]) {
       for (const args of commands) {
         const r = run(args, { OM_FAKE_REMOTE: remote, ...RETIRED, ...env })
         const what = `${JSON.stringify(env)} ${args.slice(-2).join(' ')}`
@@ -575,7 +577,8 @@ describe('om-publish.sh: OM_S3_RETIRED=1 refuses the stores s3 and both', () => 
   it('OM_STORE=r2 and --only-r2 run as ever, and nothing reaches S3', () => {
     const remote = stores()
     for (const [args, env] of [[[catalog(), 'indicators', '--really'], { OM_STORE: 'r2' }], [[catalog(), 'indicators', '--really', '--only-r2'], { OM_STORE: 'both' }],
-      [['get', 'obis-h3/latest.json'], { OM_STORE: 'r2' }], [['ls', 'obis-h3', '--only-r2'], { OM_STORE: '' }]] as [string[], Record<string, string>][]) {
+      [['get', 'obis-h3/latest.json'], { OM_STORE: 'r2' }], [['ls', 'obis-h3', '--only-r2'], { OM_STORE: '' }],
+      [[catalog(), 'indicators', '--really'], { OM_STORE: '' }]] as [string[], Record<string, string>][]) {   // the unset default is r2
       const r = run(args, { OM_FAKE_REMOTE: remote, ...RETIRED, ...env })
       expect(r.code, args.join(' ')).toBe(0)
       expect(r.calls.length).toBeGreaterThan(0)
