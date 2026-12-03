@@ -2,9 +2,10 @@
 // SIGNUP switch; the rate limits. and what is kept: no address, no token and no code in KV, in the logs or the metrics
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { reset } from 'cloudflare:test'
+import { COMMUNITY_BUCKET } from '../src/config'
 import { decrypt, hmacHex, keys, sha256Hex } from '../src/crypto'
 import type { Account } from '../src/env'
-import { API, KEY, MIB, account, body, call, codeIn, dumpKV, mint, rig } from './helpers'
+import { API, KEY, MIB, account, bin, body, call, codeIn, dumpKV, listBucket, mint, publish, rig, sdmItem } from './helpers'
 
 afterEach(async () => {
   vi.restoreAllMocks()
@@ -264,6 +265,147 @@ describe('POST /v1/token/rotate', () => {
     let token = out.token
     for (let i = 0; i < 4; i++) token = (await body(await call(r, 'POST', '/v1/token/rotate', { token }))).token
     expect((await call(r, 'POST', '/v1/token/rotate', { token })).status).toBe(429)
+  })
+})
+
+// decision D12: tokens are self-service by confirmed email. the three rules of the flow, each on its own ----
+describe('sign-up -> confirm -> token (D12)', () => {
+  const cog = () => ({ bytes: bin('tiny-cog.tif'), filename: 'surface.tif', type: 'image/tiff' })
+  const tokens = async () => Object.keys(await dumpKV()).filter((k) => k.startsWith('token:'))
+
+  it('an unconfirmed address gets no token: the 202 holds none, no route issues one without the code, nothing can be published, and after 48 hours nothing is left', async () => {
+    const r = rig()
+    const res = await signup(r, ok)
+    expect(res.status).toBe(202)
+    const answer = await res.text()
+    expect(answer).not.toContain('omp_')
+    expect(Object.keys(JSON.parse(answer)).sort()).toEqual(['expires_in', 'ok', 'status'])
+    expect([...res.headers.keys()].some((h) => h.includes('token'))).toBe(false)
+    // the mail holds the link, never a token
+    expect(`${r.net.mails[0].text}\n${r.net.mails[0].html}`).not.toContain('omp_')
+    // no token exists for the address, and no account under the name it will get
+    expect(await tokens()).toEqual([])
+    expect(Object.keys(await dumpKV()).some((k) => k.startsWith('user:') || k.startsWith('email:'))).toBe(false)
+    // the routes that issue a token want the code or a token: without either, nothing
+    expect((await call(r, 'GET', '/v1/confirm')).status).toBe(400)
+    expect((await call(r, 'GET', `/v1/confirm?c=${'x'.repeat(43)}`)).status).toBe(404)
+    expect((await call(r, 'POST', '/v1/token/rotate')).status).toBe(401)
+    expect((await call(r, 'GET', '/v1/me')).status).toBe(401)
+    // the name the account will have cannot be published to: there is no token for it yet
+    const refused = await publish(r, { user: 'example-marine-institute', token: 'omp_' + 'x'.repeat(43) }, sdmItem('a'), { data: cog() })
+    expect(refused.status).toBe(401)
+    expect(await listBucket()).toEqual({})
+    // signing up again changes nothing of that: still no account, still no token
+    expect((await signup(r, ok, '198.51.100.31')).status).toBe(202)
+    expect(await tokens()).toEqual([])
+    // and a link that is never opened issues nothing, ever: after 48 hours it is refused
+    r.clock.now = new Date(r.clock.now.getTime() + 48 * 3600 * 1000 + 1000)
+    for (const m of r.net.mails) expect((await call(r, 'GET', `/v1/confirm?c=${codeIn(m.text)}`)).status).toBe(404)
+    expect(await tokens()).toEqual([])
+    expect(Object.keys(await dumpKV()).some((k) => k.startsWith('user:'))).toBe(false)
+  })
+
+  it('a confirmation link works once: the second use, as JSON or by the button, is 404 and issues nothing; the first token keeps working', async () => {
+    const r = rig()
+    await signup(r, ok)
+    const code = codeIn(r.net.mails[0].text)
+    const first = await body(await call(r, 'GET', `/v1/confirm?c=${code}`))
+    expect(first.token).toMatch(/^omp_[A-Za-z0-9_-]{43}$/)
+    expect(await tokens()).toHaveLength(1)
+    for (const again of [
+      await call(r, 'GET', `/v1/confirm?c=${code}`),
+      await call(r, 'POST', '/v1/confirm', { json: { c: code } }),
+      await call(r, 'POST', '/v1/confirm', { body: `c=${code}`, headers: { accept: 'text/html', 'content-type': 'application/x-www-form-urlencoded' } }),
+    ]) {
+      expect(again.status).toBe(404)
+      expect(await again.text()).not.toContain('omp_')
+    }
+    // one account, one token, and it is the first one
+    expect(await tokens()).toEqual([`token:${await sha256Hex(first.token)}`])
+    expect((await call(r, 'GET', '/v1/me', { token: first.token })).status).toBe(200)
+  })
+
+  it('two links sent to one address each work once, and the later one ends the token of the earlier: an address never holds two tokens', async () => {
+    const r = rig()
+    await signup(r, ok)
+    await signup(r, ok, '198.51.100.32')
+    const [a, b] = r.net.mails.map((m) => codeIn(m.text))
+    expect(a).not.toBe(b)
+    const one = await body(await call(r, 'GET', `/v1/confirm?c=${a}`))
+    const two = await body(await call(r, 'GET', `/v1/confirm?c=${b}`))
+    expect(two).toMatchObject({ user: one.user, recovered: true })
+    expect((await call(r, 'GET', '/v1/me', { token: one.token })).status).toBe(401)
+    expect((await call(r, 'GET', '/v1/me', { token: two.token })).status).toBe(200)
+    expect(await tokens()).toHaveLength(1)
+    expect((await call(r, 'GET', `/v1/confirm?c=${a}`)).status).toBe(404)
+    expect((await call(r, 'GET', `/v1/confirm?c=${b}`)).status).toBe(404)
+  })
+
+  it('rotate invalidates the old token on every route: me, a publish, a delete, a review request and a second rotate; what it published stays the account\'s', async () => {
+    const r = rig()
+    const who = await account(r, EMAIL, 'Example Marine Institute')
+    expect((await publish(r, who, sdmItem('a'), { data: cog() })).status).toBe(200)
+    const fresh = { user: who.user, token: (await body(await call(r, 'POST', '/v1/token/rotate', { token: who.token }))).token as string }
+    const path = `/v1/collections/${who.user}/models/items/a`
+    for (const res of [
+      await call(r, 'GET', '/v1/me', { token: who.token }),
+      await publish(r, who, sdmItem('b'), { data: cog() }),
+      await call(r, 'DELETE', path, { token: who.token }),
+      await call(r, 'POST', `/v1/review/${who.user}/models/a`, { token: who.token }),
+      await call(r, 'POST', '/v1/token/rotate', { token: who.token }),
+    ]) {
+      expect(res.status).toBe(401)
+      expect((await body(res)).error).toBe('invalid_token')
+    }
+    // nothing the old token tried went through, and the new one owns what was published
+    expect(await tokens()).toEqual([`token:${await sha256Hex(fresh.token)}`])
+    expect(Object.keys(await listBucket()).filter((k) => k.endsWith('/items/b.json'))).toEqual([])
+    expect((await body(await call(r, 'GET', '/v1/me', { token: fresh.token }))).items).toBe(1)
+    expect((await call(r, 'DELETE', path, { token: fresh.token })).status).toBe(200)
+  })
+})
+
+describe('signup in production (D12: open, with Turnstile and Resend)', () => {
+  const prod = { DEPLOY_ENV: 'production', BUCKET_NAME: COMMUNITY_BUCKET, UPLOADS_NAME: 'om-sdm-publish-uploads', OM_STORAGE: 'https://community.example.org', SIGNUP: 'open', TURNSTILE_SECRET: 'ts-secret' }
+
+  it('with Resend and Turnstile set, an address that passes the check signs up and confirms; one that does not is refused', async () => {
+    const r = rig(prod)
+    expect((await signup(r, ok)).status).toBe(403)
+    expect((await signup(r, { ...ok, turnstile_token: 'pass' })).status).toBe(202)
+    const out = await body(await call(r, 'GET', `/v1/confirm?c=${codeIn(r.net.mails[0].text)}`))
+    expect(out.token).toMatch(/^omp_/)
+    expect((await body(await call(r, 'GET', '/v1/health')))).toMatchObject({ deploy_env: 'production', signup: 'open', signup_ok: true, config_ok: true, turnstile: 'on', provider: 'resend' })
+  })
+
+  it('503 not_configured, and no mail, when production lacks the Turnstile secret, the Resend key, or would log its mail; a token that exists still works', async () => {
+    const lines: string[] = []
+    vi.spyOn(console, 'log').mockImplementation((...a: unknown[]) => { lines.push(a.join(' ')) })
+    const cases: [Record<string, unknown>, string][] = [
+      [{ TURNSTILE_SECRET: undefined }, 'TURNSTILE_SECRET is not set: open signup in production needs the anti-robot check'],
+      [{ RESEND_KEY: undefined }, 'RESEND_KEY is not set'],
+      [{ PROVIDER: 'log' }, 'production sends the confirmation mail through Resend: PROVIDER must be "resend"'],
+    ]
+    for (const [over, reason] of cases) {
+      const r = rig({ ...prod, ...over })
+      const res = await signup(r, { ...ok, turnstile_token: 'pass' })
+      expect(res.status, reason).toBe(503)
+      expect(await body(res)).toMatchObject({ error: 'not_configured', message: reason, problems: [reason] })
+      expect(r.net.mails).toEqual([])
+      expect(Object.keys(await dumpKV()).filter((k) => k.startsWith('pending:'))).toEqual([])
+      expect(await body(await call(r, 'GET', '/v1/health'))).toMatchObject({ signup_ok: false, signup_problems: [reason], config_ok: true })
+      const who = await mint(r, 'alice')
+      expect((await call(r, 'GET', '/v1/me', { token: who.token })).status).toBe(200)
+      await reset()
+    }
+    // the confirmation link was never printed to a log
+    expect(lines.join('\n')).not.toContain('/v1/confirm?c=')
+  })
+
+  it('staging keeps its mail in the log and needs no Turnstile: the same request on staging is accepted', async () => {
+    vi.spyOn(console, 'log').mockImplementation(() => {})
+    const r = rig({ SIGNUP: 'open', PROVIDER: 'log', RESEND_KEY: undefined })
+    expect((await signup(r, ok)).status).toBe(202)
+    expect(r.net.mails).toEqual([])
   })
 })
 

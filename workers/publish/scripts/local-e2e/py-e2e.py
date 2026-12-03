@@ -6,7 +6,7 @@ from pathlib import Path
 import pandas as pd
 import stacsdm4py as sdm
 
-API = "http://127.0.0.1:8799/v1"
+API = os.environ.get("E2E_API", "http://127.0.0.1:8799/v1")  # staging: its workers.dev url + /v1
 work = Path(os.environ["E2E"]) / "py"
 shutil.rmtree(work, ignore_errors=True)
 items_dir = work / "catalog" / "e2e-tables" / "items"

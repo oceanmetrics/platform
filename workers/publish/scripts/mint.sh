@@ -3,7 +3,7 @@
 #
 #   scripts/mint.sh invite [--uses 1] [--plan small] [--note "pilot"]         a code that opens signup while SIGNUP=invite
 #   scripts/mint.sh token <user> [--name "Display Name"] [--plan internal]    an account with a token, no address
-#                               [--quota <bytes>] [--curator]
+#                               [--quota <bytes>] [--curator]                 (--plan institution needs --quota)
 #   common: [--env staging|production] (default staging)  [--local] (wrangler dev's KV, not the account's)
 #           [--persist-to <dir>] (with --local: the folder `wrangler dev --persist-to` uses)
 #           [--dry-run] (print the wrangler commands; touch nothing)
@@ -39,8 +39,13 @@ done
 
 case "$ENV_NAME" in staging|production) ;; *) echo "mint: --env is staging or production" >&2; exit 1 ;; esac
 [[ "$USES" =~ ^[1-9][0-9]{0,3}$ ]] || { echo "mint: --uses is a number from 1 to 9999" >&2; exit 1; }
-[[ -z "$PLAN" || "$PLAN" =~ ^[a-z0-9_-]{1,32}$ ]] || { echo "mint: --plan is a plan name (free, small, large, internal, or one of PLANS)" >&2; exit 1; }
+[[ -z "$PLAN" || "$PLAN" =~ ^[a-z0-9_-]{1,32}$ ]] || { echo "mint: --plan is a plan name (free, starter, small, large, xlarge, institution, internal, or one of PLANS)" >&2; exit 1; }
 [[ -z "$QUOTA" || "$QUOTA" =~ ^[0-9]{1,15}$ ]] || { echo "mint: --quota is a number of bytes" >&2; exit 1; }
+# an institution's room is set per account, by hand: without --quota the account would hold the free plan's
+if [ "$PLAN" = institution ] && { [ "$cmd" != token ] || [ -z "$QUOTA" ]; }; then
+  echo "mint: an institution is set up with \`token <user> --plan institution --quota <bytes>\`: the room agreed with it (e.g. 536870912000 for 500 GiB)" >&2
+  exit 1
+fi
 # free text goes into JSON: no quote, backslash or control character, and no address (KV holds no readable address)
 plain() { [[ "$1" =~ ^[^\"\\@[:cntrl:]]{0,100}$ ]] || { echo "mint: $2 may not hold a quote, a backslash, an @ or a control character (100 characters at most)" >&2; exit 1; }; }
 plain "$NOTE" --note; plain "$NAME" --name

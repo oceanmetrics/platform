@@ -10,12 +10,14 @@ name = "om-sdm-publish"
 main = "src/index.ts"
 compatibility_date = "2026-10-01"
 
-# ---- staging: the default target. signup by invitation, billing off, no mail leaves ----
+# ---- staging: the default target, on its workers.dev address. signup by invitation, billing off, no mail leaves ----
 # staging has a public bucket, a private uploads bucket, a KV namespace and an Analytics dataset OF ITS OWN, none shared
-# with production. none of them exists yet: each is TO BE CREATED BY THE OWNER (docs/deploy-checklist.md, steps 2-4);
-# the names and the id below are placeholders until then. the Worker refuses every request (503 `misconfigured`) when
-# the names say that staging is bound to the production bucket (src/config.ts), and test/units.test.ts holds the
-# names in [vars] equal to the bindings.
+# with production. none of them exists yet: each is TO BE CREATED BY THE OWNER (docs/deploy-checklist.md, "Staging";
+# scripts/staging-up.sh prints and runs the commands). THREE values are filled in by hand, each marked FILL IN: the KV
+# namespace id and OM_STORAGE before the first deploy, API_BASE after it.
+# the Worker refuses every request (503 `misconfigured`) when a staging bucket's name has no `staging` in it or is a
+# production bucket's, or when OM_STORAGE is an address of the Atlas public bucket (src/config.ts); and
+# test/isolation.test.ts holds the names in [vars] equal to the bindings.
 [env.staging]
 name = "om-sdm-publish-staging"
 
@@ -23,22 +25,22 @@ name = "om-sdm-publish-staging"
 crons = ["17 5 * * *"]   # daily: count the accounts' storage, write the over-quota report, sweep the uploads bucket
 
 [env.staging.vars]
-DEPLOY_ENV        = "staging"
-BUCKET_NAME       = "om-sdm-publish-staging"            # = the BUCKET binding's bucket_name below
-UPLOADS_NAME      = "om-sdm-publish-staging-uploads"    # = the UPLOADS binding's bucket_name below
-PRODUCTION_BUCKET = "oceanmetrics-io-public-enam"   # CONFIRM (scripts/om-publish/README.md): the bucket staging must never be bound to
-SIGNUP         = "invite"                                  # open | invite | off
-BILLING        = "off"                                     # off | stripe
-PROVIDER       = "log"                                     # log | resend (resend needs the RESEND_KEY secret)
+DEPLOY_ENV     = "staging"
+BUCKET_NAME    = "om-sdm-publish-staging"            # = the BUCKET binding's bucket_name below
+UPLOADS_NAME   = "om-sdm-publish-staging-uploads"    # = the UPLOADS binding's bucket_name below
+SIGNUP         = "invite"                            # open | invite | off
+BILLING        = "off"                               # off | stripe
+PROVIDER       = "log"                               # log | resend. log: the confirmation mail is a line of `wrangler tail`
 FROM           = "Ocean Metrics <info@oceanmetrics.io>"
-API_BASE       = "https://om-sdm-publish-staging.example.workers.dev"   # REPLACE_WITH_STAGING_WORKERS_DEV_URL after the first deploy
-OM_STORAGE     = "https://om-sdm-publish-staging.example.workers.dev"   # REPLACE_WITH_STAGING_BUCKET_PUBLIC_URL (the bucket's r2.dev url): where staged files are read
+API_BASE       = "https://om-sdm-publish-staging.example.workers.dev"   # FILL IN after the first deploy: REPLACE_WITH_STAGING_WORKERS_DEV_URL (the url the deploy prints)
+OM_STORAGE     = "https://staging-bucket.example.org"                   # FILL IN before the first deploy: REPLACE_WITH_STAGING_BUCKET_PUBLIC_URL (the public bucket's r2.dev url)
 ATLAS_BASE     = "https://oceanmetrics.io/atlas/"
-MAX_ITEM_BYTES = "94371840"                                # 90 MiB an item (README "Upload size")
+MAX_ITEM_BYTES = "94371840"                          # 90 MiB an item, on every plan (README "Upload size")
 CONTACT_URL    = "https://oceanmetrics.io/contact/"
 NODES_URL      = "https://storage.oceanmetrics.io/atlas/nodes.json"
-# PLANS (optional JSON) overrides the defaults: free 10 MiB, small 1 GiB, large 10 GiB, internal unlimited, e.g.
-# PLANS = '{"small":{"quota_bytes":1073741824,"price":"price_REPLACE"},"large":{"quota_bytes":10737418240,"price":"price_REPLACE"}}'
+# PLANS (optional JSON) is merged over the defaults (src/plans.ts): free 10 MiB, starter 100 MiB, small 1 GiB,
+# large 10 GiB, xlarge 100 GiB, institution (set per account), internal (unlimited). staging sells nothing; to try a
+# smaller quota: PLANS = '{"free":{"quota_bytes":1048576}}'
 
 [[env.staging.r2_buckets]]
 binding     = "BUCKET"
@@ -50,13 +52,17 @@ bucket_name = "om-sdm-publish-staging-uploads"    # TO BE CREATED BY THE OWNER; 
 
 [[env.staging.kv_namespaces]]
 binding = "PUBLISH"
-id      = "REPLACE_WITH_STAGING_KV_NAMESPACE_ID"   # TO BE CREATED BY THE OWNER; the id replaces this placeholder
+id      = "REPLACE_WITH_STAGING_KV_NAMESPACE_ID"   # FILL IN before the first deploy; TO BE CREATED BY THE OWNER (the id is not a secret)
 
 [[env.staging.analytics_engine_datasets]]
 binding = "EVENTS"
 dataset = "om_sdm_publish_staging"                # made by Cloudflare at the first write; staging's own
 
 # ---- production: commented until the owner has read the terms, set the secrets and pointed DNS (README "OWNER DOES") ----
+# community content has a bucket of its own behind an address of its own (decision D18): NOT the Atlas public bucket.
+# the bucket's name is written here twice (the var and the binding; a Worker cannot read a binding's name) and once in
+# src/config.ts (COMMUNITY_BUCKET); test/isolation.test.ts fails when the three differ. its public address is written
+# once, in OM_STORAGE.
 # [env.production]
 # name   = "om-sdm-publish"
 # routes = [{ pattern = "publish.oceanmetrics.io", custom_domain = true }]
@@ -66,15 +72,14 @@ dataset = "om_sdm_publish_staging"                # made by Cloudflare at the fi
 #
 # [env.production.vars]
 # DEPLOY_ENV          = "production"
-# BUCKET_NAME         = "oceanmetrics-io-public-enam"   # = the BUCKET binding's bucket_name below, and = PRODUCTION_BUCKET
+# BUCKET_NAME         = "om-sdm-community"                  # = the BUCKET binding's bucket_name below
 # UPLOADS_NAME        = "om-sdm-publish-uploads"            # = the UPLOADS binding's bucket_name below
-# PRODUCTION_BUCKET   = "oceanmetrics-io-public-enam"
-# SIGNUP              = "invite"        # start closed; "open" when the terms are final and Turnstile is on
-# BILLING             = "off"           # "stripe" once the price ids are in PLANS and both Stripe secrets are set
+# SIGNUP              = "open"          # self-service by confirmed email (decision D12). signup answers 503 until RESEND_KEY and TURNSTILE_SECRET are set
+# BILLING             = "off"           # "stripe" once the four price ids are in PLANS, both Stripe secrets are set and the upgrade page exists
 # PROVIDER            = "resend"
 # FROM                = "Ocean Metrics <info@oceanmetrics.io>"
 # API_BASE            = "https://publish.oceanmetrics.io"
-# OM_STORAGE          = "storage"       # https://storage.oceanmetrics.io, by @oceanmetrics/catalog/storage
+# OM_STORAGE          = "https://sdm.oceanmetrics.io"       # CONFIRM: owner picks the name. the public address of the community bucket (its custom domain)
 # ATLAS_BASE          = "https://oceanmetrics.io/atlas/"
 # MAX_ITEM_BYTES      = "94371840"
 # CONTACT_URL         = "https://oceanmetrics.io/contact/"
@@ -83,16 +88,17 @@ dataset = "om_sdm_publish_staging"                # made by Cloudflare at the fi
 # UPGRADE_URL         = "https://oceanmetrics.io/publish/upgrade/"
 # BILLING_SUCCESS_URL = "https://oceanmetrics.io/publish/upgrade/?done=1"
 # BILLING_CANCEL_URL  = "https://oceanmetrics.io/publish/upgrade/"
-# STRIPE_MANAGED_PAYMENTS = "true"      # Stripe as merchant of record; needs STRIPE_API_VERSION 2025-03-31.basil or later
+# STRIPE_MANAGED_PAYMENTS = "true"      # Stripe as merchant of record, if Stripe grants it (else "false"); needs STRIPE_API_VERSION 2025-03-31.basil or later
 # STRIPE_API_VERSION  = "REPLACE_WITH_THE_ACCOUNT_API_VERSION"
 # NODES_URL           = "https://storage.oceanmetrics.io/atlas/nodes.json"
 # HARVEST_REPO        = "oceanmetrics/REPLACE_WITH_HARVESTER_REPO"
-# PLANS               = '{"small":{"quota_bytes":1073741824,"price":"price_REPLACE_SMALL_YEARLY"},"large":{"quota_bytes":10737418240,"price":"price_REPLACE_LARGE_YEARLY"}}'
+# # the Stripe price id of each plan's prepaid year: starter $5, small $30, large $100, xlarge $500 (src/plans.ts holds the
+# # room and the list price; a price that still says REPLACE is not sold). institution is by invoice and has no price
+# PLANS               = '{"starter":{"price":"price_REPLACE_STARTER_YEARLY"},"small":{"price":"price_REPLACE_SMALL_YEARLY"},"large":{"price":"price_REPLACE_LARGE_YEARLY"},"xlarge":{"price":"price_REPLACE_XLARGE_YEARLY"}}'
 #
 # [[env.production.r2_buckets]]
 # binding     = "BUCKET"
-# bucket_name = "oceanmetrics-io-public-enam"   # CONFIRM: the R2 public bucket behind storage.oceanmetrics.io (scripts/om-publish/README.md). the Worker
-#                                              # writes and deletes under atlas/community/ and atlas/community_reviewed/ only (README "Production storage")
+# bucket_name = "om-sdm-community"                  # CONFIRM: owner picks the name. TO BE CREATED BY THE OWNER; community content only, public behind OM_STORAGE
 #
 # [[env.production.r2_buckets]]
 # binding     = "UPLOADS"

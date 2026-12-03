@@ -1,6 +1,6 @@
 # local end-to-end run of stacsdm4r against the om-sdm-publish Worker on 127.0.0.1 (docs/local-e2e.md)
 suppressMessages(library(stacsdm4r))
-api  <- "http://127.0.0.1:8799/v1"
+api  <- Sys.getenv("E2E_API", "http://127.0.0.1:8799/v1")   # staging: its workers.dev url + /v1 (docs/deploy-checklist.md)
 work <- file.path(Sys.getenv("E2E"), "r")
 unlink(work, recursive = TRUE)
 say  <- function(...) cat(sprintf(...), "\n")

@@ -73,7 +73,8 @@ Rscript packages/status/fixtures/ecoidx/build_iea_sd_fixtures.R ~/Github/noaa-ie
   `wrangler secret put`. Its README has the routes and the runbook.
 - **`workers/publish/` is the `om-sdm-publish` Worker** (a workspace, private; built and tested, not deployed): the hosted
   door through which R, Python and Wallace users publish species distribution models (STAC Items with the `stac-sdm`
-  extension plus files) under `atlas/community/<user>/`. It validates with the `stac-sdm` schemas vendored in `spec/`
+  extension plus files) into a bucket of its own, the community bucket (`community/<user>/`; never the Atlas public
+  bucket, which a guard in `src/config.ts` refuses). It validates with the `stac-sdm` schemas vendored in `spec/`
   (`npm run sync-spec`; precompiled with ajv, as a Worker may not generate code) and a test asserts every verdict of the
   spec's conformance manifest. Accounts, plans, Stripe behind `BILLING`, the review queue and the harvest ping are in its
   README, with the runbook. Not `scripts/om-publish.sh` (the maintainers' uploader). No address but

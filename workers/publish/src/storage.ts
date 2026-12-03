@@ -50,7 +50,7 @@ export async function listAll(env: Env, prefix: string, bucket: R2Bucket = env.B
 
 /**
  * what an account stores, counted from the bucket: the Items and their files (every object under
- * `atlas/community/<user>/<collection>/items/`; the collection.json the Worker keeps is not charged). the listing is
+ * `community/<user>/<collection>/items/`; the collection.json the Worker keeps is not charged). the listing is
  * the truth (a KV counter would lose updates when a client publishes in a loop); `usage:<user>` only keeps the last count.
  */
 export async function usageOf(env: Env, user: string, now: string): Promise<Usage> {

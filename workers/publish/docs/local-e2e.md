@@ -4,6 +4,10 @@ The Worker under `wrangler dev --local`, and `stacsdm4r` and `stacsdm4py` publis
 `127.0.0.1`: no Cloudflare account, no `wrangler login`, no deploy, nothing written to a network. R2 and KV are
 wrangler's local simulators, kept in a scratch folder.
 
+The same scripts run against the staging deployment: set `E2E_API` (the Worker's address and `/v1`) and
+`E2E_STORAGE` (the public bucket's address), as [`deploy-checklist.md`](deploy-checklist.md) shows. Unset, they
+address `127.0.0.1` as below.
+
 Run on 2026-12-02 with wrangler 4.152, `stacsdm4r` 0.1.0 (`1f7b531`) and `stacsdm4py` 0.1.0 (`93e2fec`). `wrangler dev`
 asked for no login for any binding.
 
@@ -25,7 +29,7 @@ umask 077
 mkdir -p "$E2E/state"
 
 # a secret for this run only (the Worker keys its hashes with it); .dev.vars is git-ignored
-printf 'PUBLISH_KEY="%s"\n' "$(openssl rand -base64 32)" > "$E2E/dev.vars"
+printf 'PUBLISH_KEY="%s"\n' "$(openssl rand -hex 32)" > "$E2E/dev.vars"
 git check-ignore .dev.vars && cp "$E2E/dev.vars" .dev.vars
 npm run generate --silent
 
@@ -75,7 +79,7 @@ Rscript "$HERE/r-negative.R"
 # this one replaces the token: it writes the new one to $E2E/token
 (cd /path/to/stacsdm4py && uv run --no-sync python "$HERE/py-extra.py")
 export STACSDM_TOKEN="$(cat "$E2E/token")"
-Rscript -e 'library(stacsdm4r); api <- "http://127.0.0.1:8799/v1"; print(sdm_plans(api = api)$plans)
+Rscript -e 'library(stacsdm4r); api <- Sys.getenv("E2E_API", "http://127.0.0.1:8799/v1"); print(sdm_plans(api = api)$plans)
   str(sdm_submit_review("e2e-lab", "e2e-tables", "e2e-cod-cells", note = "again", api = api)[c("status", "item_id")])
   o <- sdm_unpublish("e2e-lab", "e2e-tables", "e2e-cod-cells", api = api); cat("released", o$released_bytes, "\n")'
 ```
@@ -102,6 +106,10 @@ exists nowhere else.
 | unpublish | both | 200; `released_bytes` is the difference of `used_bytes` before and after; the file is gone (404); again: 404 `not_found` |
 | re-publish | Python | the same `bytes` and `used_bytes` twice |
 | plans, review request, token rotation | both, both, Python | `GET /v1/plans` 200; 202 `submitted`; the old token answers 401 at once |
+
+The run was made on 2026-12-02, before the key layout and the plans changed (0.2.0): the scripts now read the stored
+file at `community/<user>/...` and `GET /v1/plans` lists six plans. They have not been run again since, locally or
+against staging.
 
 Not run: 409 `publish_in_progress` from a client (it needs two requests at once; both sides have unit tests for
 it), signup and confirmation by mail, billing, and the harvest ping.

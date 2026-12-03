@@ -5,29 +5,56 @@ import type { Account, Env, PlanRecord, PlanStatus } from './env.js'
 export interface Plan {
   /** bytes an account may store; null = unlimited */
   quota_bytes: number | null
-  /** a per-item ceiling below the deployment's MAX_ITEM_BYTES */
+  /** a per-item ceiling below the deployment's MAX_ITEM_BYTES (a plan may lower it, never raise it) */
   max_item_bytes?: number
-  /** the Stripe price id of the yearly subscription (BILLING=stripe) */
+  /** the Stripe price id of the prepaid yearly plan (BILLING=stripe); the owner fills it in through the PLANS var */
   price?: string
+  /** the name shown to people (GET /v1/plans) */
+  label?: string
+  /** the list price, whole US dollars a year. what is charged is the Stripe price: the two are kept equal by hand */
+  usd_per_year?: number
+  /** true: the quota is set per account by hand (the account's own `quota_bytes`); until it is, the free plan's */
+  per_account?: boolean
 }
 
 const MIB = 1024 * 1024
 const GIB = 1024 * MIB
 
+// decision D11 (2026-12-03): prepaid yearly plans, rounded dollars. one item is 90 MiB at most on every plan
+// (MAX_ITEM_BYTES, README "Upload size"), so a larger plan holds more items, not a larger one
 export const DEFAULT_PLANS: Record<string, Plan> = {
-  free: { quota_bytes: 10 * MIB },
-  small: { quota_bytes: 1 * GIB },
-  large: { quota_bytes: 10 * GIB },
-  internal: { quota_bytes: null },
+  free: { quota_bytes: 10 * MIB, label: 'Free', usd_per_year: 0 },
+  starter: { quota_bytes: 100 * MIB, label: 'Starter', usd_per_year: 5 },
+  small: { quota_bytes: 1 * GIB, label: 'Small', usd_per_year: 30 },
+  large: { quota_bytes: 10 * GIB, label: 'Large', usd_per_year: 100 },
+  xlarge: { quota_bytes: 100 * GIB, label: 'Extra large', usd_per_year: 500 },
+  institution: { quota_bytes: 10 * MIB, per_account: true, label: 'Institution' },
+  internal: { quota_bytes: null, label: 'Internal' },
 }
+
+/** by invoice: listed with `contact: true`, never sold through checkout */
+export const CONTACT_PLAN = 'institution'
+/** granted by hand only: not listed, not for sale */
+export const HIDDEN_PLAN = 'internal'
+/** the plans checkout never sells, whatever the PLANS var says: free costs nothing, institution is by invoice, internal is not for sale */
+export const NO_CHECKOUT: readonly string[] = ['free', CONTACT_PLAN, HIDDEN_PLAN]
+
+/** whether a plan can be bought through checkout: it has a Stripe price id, not a placeholder the owner has yet to
+ *  fill in (`price_REPLACE_...` in wrangler.toml), and is not one of NO_CHECKOUT */
+export const sellable = (name: string, plan: Plan | undefined): plan is Plan & { price: string } =>
+  !!plan && typeof plan.price === 'string' && plan.price !== '' && !plan.price.includes('REPLACE') && !NO_CHECKOUT.includes(name)
 
 /** how an unlimited quota is reported: a number, so a client's `quota_bytes - used_bytes` never meets a null */
 export const UNLIMITED = Number.MAX_SAFE_INTEGER
 
-function validPlan(p: unknown): p is Plan {
-  if (!p || typeof p !== 'object') return false
+const validQuota = (q: unknown) => q === null || (typeof q === 'number' && Number.isFinite(q) && q >= 0)
+
+/** an entry of the PLANS var: an object; `quota_bytes` is needed for a new plan and optional for one of the defaults
+ *  (`{"small": {"price": "price_..."}}` sets a price and keeps the room) */
+function validEntry(name: string, p: unknown): p is Partial<Plan> {
+  if (!p || typeof p !== 'object' || Array.isArray(p)) return false
   const q = (p as Plan).quota_bytes
-  return q === null || (typeof q === 'number' && Number.isFinite(q) && q >= 0)
+  return q === undefined ? Object.hasOwn(DEFAULT_PLANS, name) : validQuota(q)
 }
 
 /** the plans of a deployment: the PLANS var (JSON) merged over the defaults; a malformed var or entry is ignored */
@@ -37,7 +64,7 @@ export function plansOf(env: Pick<Env, 'PLANS'>): Record<string, Plan> {
   try {
     const v = JSON.parse(env.PLANS) as Record<string, unknown>
     if (v && typeof v === 'object' && !Array.isArray(v))
-      for (const [name, p] of Object.entries(v)) if (validPlan(p)) out[name] = { ...out[name], ...p }
+      for (const [name, p] of Object.entries(v)) if (validEntry(name, p)) out[name] = { ...out[name], ...p } as Plan
   } catch { /* the defaults stand; GET /v1/health says plans_ok: false */ }
   return out
 }
@@ -47,7 +74,7 @@ export function plansOk(env: Pick<Env, 'PLANS'>): boolean {
   if (!env.PLANS) return true
   try {
     const v = JSON.parse(env.PLANS)
-    return !!v && typeof v === 'object' && !Array.isArray(v) && Object.values(v).every(validPlan)
+    return !!v && typeof v === 'object' && !Array.isArray(v) && Object.entries(v).every(([name, p]) => validEntry(name, p))
   } catch { return false }
 }
 
@@ -82,7 +109,8 @@ export function effectivePlan(account: Pick<Account, 'plan' | 'quota_bytes'>, re
   }
   if (account.plan && plans[account.plan] && account.plan !== 'free') {
     plan = account.plan
-    quota = plans[account.plan].quota_bytes
+    // a plan whose quota is set per account (institution) holds the free plan's room until the account has its own
+    quota = plans[account.plan].per_account ? free.quota_bytes : plans[account.plan].quota_bytes
     source = 'granted'
   }
   if (typeof account.quota_bytes === 'number' && account.quota_bytes >= 0) {
@@ -110,12 +138,54 @@ export function checkQuota(bytes: number, used: number, quota: number, replacing
   return { ok: remaining >= 0, used: kept, remaining }
 }
 
-/** where a 402 sends the user: the upgrade page with Stripe on, the contact page without */
-export const upgradeUrl = (env: Env) => billingOn(env) ? (env.UPGRADE_URL || DEFAULTS.UPGRADE_URL) : (env.CONTACT_URL || DEFAULTS.CONTACT_URL)
+export const contactUrl = (env: Pick<Env, 'CONTACT_URL'>) => env.CONTACT_URL || DEFAULTS.CONTACT_URL
 
-/** the plan a Stripe price id belongs to */
+/** where a 402 sends the user: the upgrade page with Stripe on, the contact page without */
+export const upgradeUrl = (env: Env) => billingOn(env) ? (env.UPGRADE_URL || DEFAULTS.UPGRADE_URL) : contactUrl(env)
+
+/** the plan a Stripe price id belongs to; never one of NO_CHECKOUT, so no Stripe event puts an account on `internal` */
 export function planOfPrice(env: Pick<Env, 'PLANS'>, price: string | null | undefined): string | null {
   if (!price) return null
-  for (const [name, p] of Object.entries(plansOf(env))) if (p.price === price) return name
+  for (const [name, p] of Object.entries(plansOf(env))) if (sellable(name, p) && p.price === price) return name
   return null
+}
+
+/** a plan as GET /v1/plans lists it */
+export interface ListedPlan {
+  plan: string
+  /** the name shown to people */
+  label: string
+  /** bytes; UNLIMITED for an unlimited plan; null when the quota is set per account */
+  quota_bytes: number | null
+  unlimited: boolean
+  /** the most one item may hold on this plan: the deployment's ceiling, or the plan's room when that is smaller */
+  max_item_bytes: number
+  /** the list price in whole US dollars a year (0 for the free plan); absent for a plan by invoice */
+  usd_per_year?: number
+  /** the same as text: `free`, `$30 a year` */
+  price_display?: string
+  /** true when POST /v1/billing/checkout sells it now: billing is on and the plan has a Stripe price id */
+  for_sale: boolean
+  /** by invoice: no checkout; write to `contact_url` */
+  contact?: true
+  contact_url?: string
+}
+
+/** what GET /v1/plans lists, in the order of the plans: every plan but the hidden one */
+export function listPlans(env: Env): ListedPlan[] {
+  const cap = maxItemBytes(env)
+  return Object.entries(plansOf(env)).filter(([name]) => name !== HIDDEN_PLAN).map(([name, p]) => {
+    const byHand = p.per_account === true
+    const usd = name !== CONTACT_PLAN && typeof p.usd_per_year === 'number' && p.usd_per_year >= 0 ? p.usd_per_year : undefined
+    return {
+      plan: name,
+      label: p.label ?? name,
+      quota_bytes: byHand ? null : p.quota_bytes ?? UNLIMITED,
+      unlimited: !byHand && p.quota_bytes === null,
+      max_item_bytes: Math.min(cap, p.max_item_bytes ?? Infinity, byHand ? Infinity : p.quota_bytes ?? Infinity),
+      ...(usd !== undefined ? { usd_per_year: usd, price_display: usd === 0 ? 'free' : `$${usd} a year` } : {}),
+      for_sale: billingOn(env) && sellable(name, p),
+      ...(name === CONTACT_PLAN ? { contact: true as const, contact_url: contactUrl(env) } : {}),
+    }
+  })
 }

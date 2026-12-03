@@ -1,6 +1,6 @@
 # Terms of use: Ocean Metrics publish
 
-> **DRAFT for the owner's review, 2026-12-02.** Written by an assistant from how the service works. It is not legal
+> **DRAFT for the owner's review, 2026-12-03.** Written by an assistant from how the service works. It is not legal
 > advice and it is not in force. Every line marked **[OWNER]** is a decision or a fact only the owner can settle.
 > Nothing here may be shown to users as final until the owner has read and changed it.
 
@@ -51,14 +51,30 @@ You upload a model as a STAC Item with its files (maps, tables, figures, reports
 
 ## Plans and payment
 
-- The free plan stores up to 10 MB. Paid plans store more and are billed yearly. **[OWNER: prices, tax, refunds]**
-- Payments are handled by Stripe. **[OWNER: confirm whether Stripe is the merchant of record (Managed Payments)]**
+Plans are prepaid by the year, in US dollars:
+
+| Plan | Storage | A year |
+|---|---|---|
+| Free | 10 MiB | $0 |
+| Starter | 100 MiB | $5 |
+| Small | 1 GiB | $30 |
+| Large | 10 GiB | $100 |
+| Extra large | 100 GiB | $500 |
+| Institution | agreed with each institution | by invoice: write to `info@oceanmetrics.io` |
+
+- On every plan, one item (a model with all its files) can be at most 90 MiB. A larger plan holds more items, not a
+  larger one.
+- You pay for a year in advance through Stripe Checkout. The plan renews each year until you cancel it.
+  **[OWNER: confirm the yearly renewal; tax, refunds, and notice before a price changes]**
+- Payments are handled by Stripe. **[OWNER: once Stripe has answered the Managed Payments application, say here
+  whether Stripe is the merchant of record and collects the tax, or Ocean Metrics is]**
 - You can cancel at any time from the billing page; the plan runs to the end of the paid year.
+- An institution plan is agreed and invoiced directly, not bought through checkout. **[OWNER: invoice terms]**
 
 ## When a plan ends
 
 - Your account returns to the free plan. **Nothing is deleted automatically.**
-- While you store more than the free plan allows, new uploads are refused. Deleting still works, and what is stored
+- While you store more than the free plan allows (10 MiB), new uploads are refused. Deleting still works, and what is stored
   stays readable.
 - If an account stays over its quota for more than 90 days we will write to its address before doing anything else.
   **[OWNER: what happens then, and with how much notice]**

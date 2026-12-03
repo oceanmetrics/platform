@@ -6,7 +6,7 @@ import type { Deps, Env, ReviewEntry } from './env.js'
 import { HttpError, isoNow, json, meter, readBody } from './http.js'
 import { atlasLink, publicUrl, reviewedId, reviewedKeys, rootCatalogKey, userKeys } from './paths.js'
 import type { ItemRef } from './paths.js'
-import { ensureCatalogChild, GEOJSON_T, JSON_T, mergeItem, promoteItem, removeItem, REVIEW_STATUS, reviewedCollection } from './stac.js'
+import { communityCatalog, ensureCatalogChild, GEOJSON_T, JSON_T, mergeItem, promoteItem, removeItem, REVIEW_STATUS, reviewedCollection } from './stac.js'
 import type { Json } from './stac.js'
 import { copyObject, getJson, listAll, putJson } from './storage.js'
 
@@ -97,10 +97,11 @@ export async function decideReview(req: Request, env: Env, deps: Deps, ref: Item
     await putJson(env, rk.item, promoted, GEOJSON_T)
     const coll = (await getJson(env, rk.collection)) ?? reviewedCollection({ id: collectionId, selfUrl: links.collection, atlasUrl: links.atlas, stacVersion: String(item.stac_version ?? '1.1.0') })
     await putJson(env, rk.collection, mergeItem(coll, promoted, now), JSON_T)
-    // the root catalog lists the reviewed collection once it exists (idempotent; a catalog that is not there is not made)
+    // the bucket's own catalog lists the reviewed collection (idempotent), and is made by the first approval. it is
+    // the document the Atlas root catalog links as a child; this Worker never writes to the Atlas bucket
     const catKey = rootCatalogKey(rp)
-    const cat = await getJson(env, catKey)
-    if (cat) await putJson(env, catKey, ensureCatalogChild(cat, `./${collectionId}/collection.json`, 'Community models (reviewed)'), JSON_T)
+    const cat = (await getJson(env, catKey)) ?? communityCatalog({ selfUrl: publicUrl(catKey, host), stacVersion: String(item.stac_version ?? '1.1.0') })
+    await putJson(env, catKey, ensureCatalogChild(cat, `./${collectionId}/collection.json`, 'Community models (reviewed)'), JSON_T)
     await setStatus(env, keys.item, item, 'approved', now)
   } else {
     // a rejection of an approved item is a takedown of its reviewed copy

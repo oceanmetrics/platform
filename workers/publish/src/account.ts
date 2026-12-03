@@ -3,6 +3,7 @@
 // token or of a confirmation code is ever stored ----
 import { authenticate, newToken } from './auth.js'
 import { encrypt, hmacHex, keys, normalise, randomToken, sha256Hex } from './crypto.js'
+import { signupProblems } from './config.js'
 import { apiBase, signupMode, TTL } from './env.js'
 import type { Account, Deps, Env, Invite, Pending, PlanRecord, TokenRecord } from './env.js'
 import { clientIp, HttpError, isoNow, json, meter, overLimit, rateLimited, readBody } from './http.js'
@@ -62,7 +63,9 @@ async function freeSlug(env: Env, wish: string): Promise<string> {
 export async function signup(req: Request, env: Env, deps: Deps): Promise<Response> {
   const mode = signupMode(env)
   if (mode === 'off') throw new HttpError(403, 'signup_closed', 'signup is closed; write to info@oceanmetrics.io')
-  if (!env.PUBLISH_KEY) throw new HttpError(503, 'not_configured', 'PUBLISH_KEY is not set')
+  // production sends real mail to whoever asks: not without Resend, nor open without Turnstile (src/config.ts)
+  const problems = signupProblems(env)
+  if (problems.length || !env.PUBLISH_KEY) throw new HttpError(503, 'not_configured', problems[0] ?? 'PUBLISH_KEY is not set', { problems })
   const k = await keys(env.PUBLISH_KEY)
   const ip = clientIp(req)
   const wait = await overLimit(env, deps, 'signup', (await hmacHex(k.ip, ip)).slice(0, 16))

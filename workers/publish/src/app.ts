@@ -1,21 +1,22 @@
 // om-sdm-publish: the routes (README "API"). the module entry (index.ts) exports only the handlers: workerd reads every
 // named export of the main module as an entrypoint ----
+import { parseStorageHost } from '@oceanmetrics/catalog/storage'
 import { confirm, me, rotate, signup } from './account.js'
 import { authenticate, mustCurate } from './auth.js'
 import { checkout, portal, webhook } from './billing.js'
-import { billingOn, defaultDeps, signupMode } from './env.js'
+import { apiBase, billingOn, defaultDeps, maxItemBytes, signupMode } from './env.js'
 import type { Deps, Env } from './env.js'
 import { SPEC_SOURCE } from './generated/spec.js'
-import { configProblems } from './config.js'
+import { configProblems, signupProblems } from './config.js'
 import { harvestPending, harvestPing } from './harvest.js'
 import { fail, HttpError, json, meter, withCors } from './http.js'
 import { parseItemPath, parseReviewPath } from './paths.js'
-import { plansOf, plansOk, UNLIMITED, upgradeUrl } from './plans.js'
+import { contactUrl, listPlans, plansOk, upgradeUrl } from './plans.js'
 import { deleteItem, putItem } from './publish.js'
 import { decideReview, listReview, submitReview } from './review.js'
 import { IDENTIFIERS, schemaKeys } from './validate.js'
 
-export const VERSION = '0.1.0'
+export const VERSION = '0.2.0'
 
 /** the fetch handler, with the network and the clock passed in; CORS on every response */
 export async function handle(req: Request, env: Env, deps: Deps = defaultDeps()): Promise<Response> {
@@ -115,18 +116,19 @@ function health(env: Env): Response {
     turnstile: env.TURNSTILE_SECRET ? 'on' : 'skipped',
     keyed: !!env.PUBLISH_KEY, bound: !!env.BUCKET && !!env.UPLOADS && !!env.PUBLISH, plans_ok: plansOk(env),
     deploy_env: env.DEPLOY_ENV ?? null, config_ok: !configProblems(env).length, config_problems: configProblems(env),
+    // whether POST /v1/signup may run here, and where the Worker says it and its public bucket are read
+    signup_ok: !signupProblems(env).length, signup_problems: signupProblems(env),
+    api_base: apiBase(env), storage: parseStorageHost(env.OM_STORAGE),
     spec: SPEC_SOURCE, schemas: schemaKeys(), identifiers: Object.keys(IDENTIFIERS),
   })
 }
 
-/** GET /v1/plans: the plans and their room, for the upgrade page */
+/** GET /v1/plans: the plans, their room and their list price, for the upgrade page and the clients */
 function plans(env: Env): Response {
-  const sold = billingOn(env)
   return json({
-    billing: sold ? 'stripe' : 'off', upgrade_url: upgradeUrl(env),
-    plans: Object.entries(plansOf(env)).filter(([name]) => name !== 'internal').map(([name, p]) => ({
-      plan: name, quota_bytes: p.quota_bytes ?? UNLIMITED, unlimited: p.quota_bytes === null, for_sale: sold && !!p.price,
-    })),
+    billing: billingOn(env) ? 'stripe' : 'off', upgrade_url: upgradeUrl(env), contact_url: contactUrl(env),
+    currency: 'usd', period: 'year', max_item_bytes: maxItemBytes(env),
+    plans: listPlans(env),
   })
 }
 

@@ -6,7 +6,7 @@ from pathlib import Path
 import stacsdm4py as sdm
 pub = sys.modules["stacsdm4py.publish"]
 
-API = "http://127.0.0.1:8799/v1"
+API = os.environ.get("E2E_API", "http://127.0.0.1:8799/v1")
 E2E = Path(os.environ["E2E"])
 good = E2E / "py" / "catalog"
 

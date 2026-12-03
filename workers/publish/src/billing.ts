@@ -8,7 +8,7 @@ import { decrypt, hmacSha256Hex, keys, sameText } from './crypto.js'
 import { billingOn, DEFAULTS, TTL } from './env.js'
 import type { Account, Deps, Env, PlanRecord, PlanStatus, TokenRecord } from './env.js'
 import { HttpError, isoNow, json, meter, overLimit, rateLimited, readBody } from './http.js'
-import { planOfPrice, plansOf, upgradeUrl } from './plans.js'
+import { CONTACT_PLAN, contactUrl, HIDDEN_PLAN, NO_CHECKOUT, planOfPrice, plansOf, sellable, upgradeUrl } from './plans.js'
 
 export const STRIPE_API = 'https://api.stripe.com/v1'
 export const TOLERANCE = 300
@@ -48,10 +48,13 @@ export async function checkout(req: Request, env: Env, deps: Deps): Promise<Resp
   const plans = plansOf(env)
   const name = typeof body.plan === 'string' ? body.plan : ''
   const plan = Object.hasOwn(plans, name) ? plans[name] : undefined
-  if (!plan?.price) {
-    const sold = Object.entries(plans).filter(([, p]) => p.price).map(([n]) => n)
-    throw new HttpError(400, 'bad_plan', `plan: one of ${sold.join(', ') || '(none is for sale yet)'}`, { plans: sold })
-  }
+  const sold = Object.entries(plans).filter(([n, p]) => sellable(n, p)).map(([n]) => n)
+  // the three plans checkout never sells, each with its own reason (whatever PLANS says of them)
+  if (name === CONTACT_PLAN)
+    throw new HttpError(400, 'not_for_sale', `the ${name} plan is by invoice, with its room set for each account: write to ${contactUrl(env)}`, { plan: name, contact: true, contact_url: contactUrl(env), plans: sold })
+  if (name === HIDDEN_PLAN) throw new HttpError(400, 'not_for_sale', `the ${name} plan is not for sale`, { plan: name, plans: sold })
+  if (name === 'free') throw new HttpError(400, 'not_for_sale', 'the free plan costs nothing and needs no checkout: every account has it', { plan: name, plans: sold })
+  if (!sellable(name, plan)) throw new HttpError(400, 'bad_plan', `plan: one of ${sold.join(', ') || '(none is for sale yet)'}`, { plans: sold })
   const record = await planRecord(env, account.user)
   const form = new URLSearchParams()
   form.set('mode', 'subscription')
@@ -180,6 +183,8 @@ async function apply(env: Env, deps: Deps, type: string, o: Obj, created: number
     if (record.customer) await env.PUBLISH.put(`cust:${record.customer}`, JSON.stringify({ user } satisfies TokenRecord))
     return { action: 'updated', user, plan: record.plan, status: record.status }
   }
+  // a plan an event may name: one of the deployment's, and never one checkout does not sell (no event grants `internal`)
+  const bought = (plan: string) => Object.hasOwn(plans, plan) && !NO_CHECKOUT.includes(plan)
   const existing = async (user: string) => (await env.PUBLISH.get(`plan:${user}`, 'json')) as StoredPlan | null
   const known = async (user: string | null) => (user && (await env.PUBLISH.get(`user:${user}`)) !== null ? user : null)
 
@@ -189,7 +194,7 @@ async function apply(env: Env, deps: Deps, type: string, o: Obj, created: number
     const user = await known(str(o.client_reference_id) ?? str(meta.user))
     const plan = str(meta.plan)
     if (!user) return { action: 'unknown_user' }
-    if (!plan || !Object.hasOwn(plans, plan)) return { action: 'ignored', user }
+    if (!plan || !bought(plan)) return { action: 'ignored', user }
     const paid = o.payment_status === 'paid' || o.payment_status === 'no_payment_required'
     return save(user, await existing(user), { plan, status: paid ? 'active' : 'incomplete', customer: str(o.customer), subscription: str(o.subscription) })
   }
@@ -204,7 +209,7 @@ async function apply(env: Env, deps: Deps, type: string, o: Obj, created: number
     const end = num(o.current_period_end) ?? num(item.current_period_end) ?? prev?.current_period_end ?? null
     if (type === 'customer.subscription.deleted')
       return save(user, prev, { plan: 'free', quota_bytes: free, status: 'canceled', current_period_end: end, customer, subscription: str(o.id) })
-    const plan = planOfPrice(env, str(obj(item.price).id)) ?? (Object.hasOwn(plans, str(meta.plan) ?? '') ? str(meta.plan)! : prev?.plan)
+    const plan = planOfPrice(env, str(obj(item.price).id)) ?? (bought(str(meta.plan) ?? '') ? str(meta.plan)! : prev?.plan)
     const status = STATUSES.includes(o.status as PlanStatus) ? (o.status as PlanStatus) : 'incomplete'
     if (!plan) return { action: 'ignored', user }
     return save(user, prev, { plan, status, current_period_end: end, customer, subscription: str(o.id) })

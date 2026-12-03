@@ -2,7 +2,7 @@
 
 /** the Worker's bindings and vars (wrangler.toml) and its secrets (`wrangler secret put`, never in a file) */
 export interface Env {
-  /** R2: the public bucket's key layout (`atlas/community/...`), README "Key layout" */
+  /** R2: the bucket of community content, public behind an address of its own (`community/...`), README "Key layout" */
   BUCKET: R2Bucket
   /** R2, private (never given a public url): uploads in flight (`_staging/publish/<upload id>/<n>`) and the per-account leases */
   UPLOADS: R2Bucket
@@ -12,14 +12,12 @@ export interface Env {
   EVENTS?: AnalyticsEngineDataset
 
   // vars ----
-  /** `staging` or `production`; with the three names below, checked before any request is served (src/config.ts) */
+  /** `staging` or `production`; with the two names below and OM_STORAGE, checked before any request is served (src/config.ts) */
   DEPLOY_ENV?: string
   /** the bucket_name of the BUCKET binding, repeated (a Worker cannot read it from the binding) */
   BUCKET_NAME?: string
   /** the bucket_name of the UPLOADS binding, repeated */
   UPLOADS_NAME?: string
-  /** the production public bucket's name, in every environment: staging refuses to serve when bound to it */
-  PRODUCTION_BUCKET?: string
   /** `1` only under `wrangler dev` (docs/local-e2e.md): GET /_storage/<key> reads the public bucket back on 127.0.0.1, where no storage host exists. never set in wrangler.toml */
   LOCAL_STORAGE?: string
   /** `open` (anyone), `invite` (a code from KV, scripts/mint.sh) or `off` (default `invite`) */
@@ -35,13 +33,13 @@ export interface Env {
   REPLY_TO?: string
   /** this Worker's public url, no path (https://publish.oceanmetrics.io): the confirm link and the review url */
   API_BASE?: string
-  /** the storage host the published files are read from: a url or a name of @oceanmetrics/catalog/storage (default: its default host) */
+  /** the public address of the BUCKET, an https:// url: where published files are read. required, and never an address of the Atlas public bucket (src/config.ts) */
   OM_STORAGE?: string
   /** the Atlas app, for the deep link `?collection=<collection.json url>` */
   ATLAS_BASE?: string
-  /** key prefix of the user collections (`atlas/community`) */
+  /** key prefix of the user collections (`community`) */
   PUBLISH_PREFIX?: string
-  /** key prefix of the reviewed public collection (`atlas/community_reviewed`) */
+  /** key prefix of the reviewed public collection (`community_reviewed`); the catalog that links it is `catalog.json` beside it */
   REVIEWED_PREFIX?: string
   /** the per-item ceiling in bytes (assets plus the Item), below the plan quota; see README "Upload size" */
   MAX_ITEM_BYTES?: string
@@ -68,7 +66,7 @@ export interface Env {
   /** base64 of at least 32 random bytes: the AES-GCM, HMAC and ip keys are derived from it (HKDF). signup needs it */
   PUBLISH_KEY?: string
   RESEND_KEY?: string
-  /** when unset the Turnstile check is skipped and the response says so (`x-om-turnstile: skipped`) */
+  /** when unset the Turnstile check is skipped and the response says so (`x-om-turnstile: skipped`); production refuses open signup without it */
   TURNSTILE_SECRET?: string
   STRIPE_SECRET_KEY?: string
   STRIPE_WEBHOOK_SECRET?: string
@@ -89,8 +87,8 @@ export const defaultDeps = (): Deps => ({ fetch: (input, init) => fetch(input, i
 export const DEFAULTS = {
   API_BASE: 'https://publish.oceanmetrics.io',
   ATLAS_BASE: 'https://oceanmetrics.io/atlas/',
-  PUBLISH_PREFIX: 'atlas/community',
-  REVIEWED_PREFIX: 'atlas/community_reviewed',
+  PUBLISH_PREFIX: 'community',
+  REVIEWED_PREFIX: 'community_reviewed',
   CONTACT_URL: 'https://oceanmetrics.io/contact/',
   TERMS_URL: 'https://oceanmetrics.io/publish/terms/',
   PRIVACY_URL: 'https://oceanmetrics.io/publish/privacy/',
@@ -107,7 +105,7 @@ const trim = (s: string) => s.replace(/\/+$/, '')
 export const apiBase = (env: Env) => trim(env.API_BASE || DEFAULTS.API_BASE)
 export const publishPrefix = (env: Env) => (env.PUBLISH_PREFIX || DEFAULTS.PUBLISH_PREFIX).replace(/^\/+|\/+$/g, '')
 export const reviewedPrefix = (env: Env) => (env.REVIEWED_PREFIX || DEFAULTS.REVIEWED_PREFIX).replace(/^\/+|\/+$/g, '')
-export const signupMode = (env: Env): 'open' | 'invite' | 'off' =>
+export const signupMode = (env: Pick<Env, 'SIGNUP'>): 'open' | 'invite' | 'off' =>
   env.SIGNUP === 'open' || env.SIGNUP === 'off' ? env.SIGNUP : 'invite'
 export const billingOn = (env: Env) => env.BILLING === 'stripe'
 
@@ -119,7 +117,7 @@ export function maxItemBytes(env: Pick<Env, 'MAX_ITEM_BYTES'>): number {
 
 // the KV layout (binding PUBLISH) ----
 // token:<sha256(token)>        { user }: a bearer token, by its hash only
-// user:<user>                  Account: the entity that owns atlas/community/<user>/
+// user:<user>                  Account: the entity that owns community/<user>/
 // email:<hmac(address)>        { user }: one active account per address (the address itself is AES-GCM in the Account)
 // pending:<sha256(code)>       Pending: a signup waiting for its confirmation, 48 h
 // invite:<sha256(code)>        Invite: a code that opens signup while SIGNUP=invite
@@ -151,9 +149,9 @@ export interface Account {
   /** the address's hmac, the key of `email:<hmac>` */
   hmac?: string
   created: string
-  /** a plan granted by hand (scripts/mint.sh), e.g. `internal`; wins over the Stripe plan */
+  /** a plan granted by hand (scripts/mint.sh), e.g. `internal` or `institution`; wins over the Stripe plan */
   plan?: string
-  /** an explicit quota in bytes; wins over every plan */
+  /** an explicit quota in bytes; wins over every plan, and is how an `institution` account gets its room */
   quota_bytes?: number
   /** curators list and decide the review queue */
   curator?: boolean

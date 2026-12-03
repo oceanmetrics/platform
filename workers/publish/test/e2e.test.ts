@@ -38,7 +38,7 @@ describe('the life of an account', () => {
     expect(p1.status).toBe(200)
     expect(p1.headers.get('access-control-allow-origin')).toBe('*')
     const out1 = await body(p1)
-    const dir = `atlas/community/${who.user}/models`
+    const dir = `community/${who.user}/models`
     expect(out1.item_id).toBe('gadus-morhua-gam')
     expect(out1.links).toEqual({
       item: `${STORAGE}/${dir}/items/gadus-morhua-gam.json`,
@@ -151,28 +151,37 @@ describe('the life of an account', () => {
     const queue = await body(await call(r, 'GET', '/v1/review', { token: curator.token }))
     expect(queue.count).toBe(1)
     expect(queue.entries[0]).toMatchObject({ user: who.user, collection: 'models', item: 'gadus-morhua-gam', status: 'submitted', note: 'first model' })
-    // a root catalog exists, so the reviewed collection is linked from it
-    await env.BUCKET.put('atlas/catalog.json', JSON.stringify({ type: 'Catalog', id: 'atlas', stac_version: '1.1.0', description: 'test', links: [{ rel: 'child', href: './eov/collection.json' }] }))
+    // the bucket is the community's own: nothing but the publisher's keys before the first approval, no catalog yet
+    expect(Object.keys(await listBucket()).every((k) => k.startsWith(`${dir}/`))).toBe(true)
     const a = await call(r, 'POST', `/v1/review/${who.user}/models/gadus-morhua-gam/approve`, { token: curator.token, json: {} })
     expect(a.status).toBe(200)
     const rid = `${who.user}--models--gadus-morhua-gam`
-    expect(await body(a)).toMatchObject({ status: 'approved', reviewed_id: rid, links: { collection: `${STORAGE}/atlas/community_reviewed/collection.json` } })
-    const rItem = await stored(`atlas/community_reviewed/items/${rid}.json`)
+    expect(await body(a)).toMatchObject({ status: 'approved', reviewed_id: rid, links: { collection: `${STORAGE}/community_reviewed/collection.json` } })
+    const rItem = await stored(`community_reviewed/items/${rid}.json`)
     expect(rItem).toMatchObject({ id: rid, collection: 'community_reviewed' })
     expect(rItem.properties['om:review_status']).toBe('approved')
-    expect(rItem.assets.data.href).toBe(`${STORAGE}/atlas/community_reviewed/items/${rid}/surface.tif`)
+    expect(rItem.assets.data.href).toBe(`${STORAGE}/community_reviewed/items/${rid}/surface.tif`)
     expect(rItem.links.find((l: any) => l.rel === 'canonical').href).toBe(out1.links.item)
     expect(validateWith('sdm-1.1.0', rItem).findings).toEqual([])
-    const copy = await env.BUCKET.get(`atlas/community_reviewed/items/${rid}/surface.tif`)
+    const copy = await env.BUCKET.get(`community_reviewed/items/${rid}/surface.tif`)
     expect(new Uint8Array(await copy!.arrayBuffer())).toEqual(tif)
-    const rColl = await stored('atlas/community_reviewed/collection.json')
+    const rColl = await stored('community_reviewed/collection.json')
     expect(rColl).toMatchObject({ type: 'Collection', id: 'community_reviewed', 'om:item_count': 1 })
     expect(rColl.links.filter((l: any) => l.rel === 'item').map((l: any) => l.href)).toEqual([`./items/${rid}.json`])
     expect(validateWith('sdm-1.1.0', rColl).findings).toEqual([])
-    expect((await stored('atlas/catalog.json')).links).toEqual([
-      { rel: 'child', href: './eov/collection.json' },
+    // the first approval makes the bucket's catalog, the document the Atlas root links as a child: its one child is
+    // the reviewed collection, and the collection points back at it
+    const cat = await stored('catalog.json')
+    expect(cat).toMatchObject({ type: 'Catalog', id: 'oceanmetrics-community', stac_version: '1.1.0' })
+    expect(cat.links).toEqual([
+      { rel: 'self', href: `${STORAGE}/catalog.json`, type: 'application/json' },
+      { rel: 'root', href: './catalog.json', type: 'application/json' },
       { rel: 'child', href: './community_reviewed/collection.json', type: 'application/json', title: 'Community models (reviewed)' },
     ])
+    expect(rColl.links.filter((l: any) => l.rel === 'root' || l.rel === 'parent').map((l: any) => l.href)).toEqual(['../catalog.json', '../catalog.json'])
+    expect(rItem.links.find((l: any) => l.rel === 'root').href).toBe('../../catalog.json')
+    // every key of the bucket is under one of its three roots; none starts with `atlas/`
+    expect(Object.keys(await listBucket()).every((k) => k === 'catalog.json' || k.startsWith('community/') || k.startsWith('community_reviewed/'))).toBe(true)
     // the user's own collection was merged, not replaced: still one item, now approved
     expect((await stored(`${dir}/items/gadus-morhua-gam.json`)).properties['om:review_status']).toBe('approved')
     expect((await stored(`${dir}/collection.json`))['om:item_count']).toBe(1)
@@ -271,9 +280,61 @@ describe('PUT refusals', () => {
     const ok11 = await publish(r, who, sdmItem('rich', {}, { 'sdm:response_type': 'richness' }), { data: cog() })
     expect(ok11.status).toBe(200)
     // a collection of 1.0.0 and 1.1.0 items names the newer identifier only, and validates
-    const coll = await stored('atlas/community/alice/models/collection.json')
+    const coll = await stored('community/alice/models/collection.json')
     expect(coll.stac_extensions).toEqual([SDM_11])
     expect(validateWith('sdm-1.1.0', coll).findings).toEqual([])
+  })
+
+  it('the released 1.1.0: an Item with valid sdm:areas and sdm:reviews publishes, and is stored with both as sent', async () => {
+    const r = rig()
+    const who = await mint(r, 'alice')
+    const areas = [
+      { roles: ['background', 'mask'], title: 'Marine realms that hold at least one record', scheme: 'marine_realms', gazetteer: 'https://example.org/places', ids: ['marine_realms:3', 11], citation: 'Costello et al. (2017). https://doi.org/10.1038/s41467-017-01121-2' },
+      { roles: ['mask'], scheme: 'iucn_range', asset: 'range' },
+    ]
+    const reviews = [
+      { reviewer: { name: 'Josiah Carberry', id: 'https://orcid.org/0000-0002-1825-0097', affiliation: 'Example Marine Institute' }, date: '2026-11-20', rating: 4, comment: 'Core range is right.', version: '2' },
+      { reviewer: { id: 'https://example.org/reviewers/r-0042' }, date: '2026-11-21T09:30:00Z' },
+    ]
+    const item = sdmItem('reviewed-cod', {}, { 'sdm:areas': areas, 'sdm:reviews': reviews })
+    expect(validateWith('sdm-1.1.0', item).findings).toEqual([])
+    const res = await publish(r, who, item, { data: cog() })
+    expect(res.status).toBe(200)
+    const doc = await stored('community/alice/models/items/reviewed-cod.json')
+    expect(doc.properties['sdm:areas']).toEqual(areas)
+    expect(doc.properties['sdm:reviews']).toEqual(reviews)
+    expect(doc.stac_extensions).toContain(SDM_11)
+    expect(validateWith('sdm-1.1.0', doc).findings).toEqual([])
+    // the two fields are 1.1.0's: under the 1.0.0 identifier the closed namespace refuses them
+    const old = await publish(r, who, sdmItem('old-cod', { stac_extensions: [SDM_10] }, { 'sdm:areas': areas, 'sdm:reviews': reviews }), { data: cog() })
+    expect(old.status).toBe(422)
+    expect((await body(old)).details.map((d: any) => d.pointer).sort()).toEqual(['/properties/sdm:areas', '/properties/sdm:reviews'])
+  })
+
+  it('422 for a review that holds a contact detail: an email address in reviewer.name is refused with a pointer to that field; nothing is written', async () => {
+    const r = rig()
+    const who = await mint(r, 'alice')
+    const withName = (name: string) => sdmItem('emailed', {}, { 'sdm:reviews': [{ reviewer: { name: 'Josiah Carberry' }, date: '2026-11-20' }, { reviewer: { name }, date: '2026-11-20' }] })
+    const res = await publish(r, who, withName('reviewer@example.org'), { data: cog() })
+    expect(res.status).toBe(422)
+    const out = await body(res)
+    expect(out.error).toBe('invalid_item')
+    expect(out.details.map((d: any) => d.pointer)).toEqual(['/properties/sdm:reviews/1/reviewer/name'])
+    expect(out.errors).toHaveLength(1)
+    expect(out.errors[0]).toMatch(/^\/properties\/sdm:reviews\/1\/reviewer\/name: /)
+    expect(out.message).toBe('the Item is not valid: 1 problem, listed in errors')
+    expect(await listBucket()).toEqual({})
+    expect(await listUploads()).toEqual({})
+    // the same in the other two fields of a reviewer, and for an area that is not an Area Object
+    const inId = await publish(r, who, sdmItem('emailed', {}, { 'sdm:reviews': [{ reviewer: { id: 'mailto:reviewer@example.org' }, date: '2026-11-20' }] }), { data: cog() })
+    expect((await body(inId)).details.map((d: any) => d.pointer)).toContain('/properties/sdm:reviews/0/reviewer/id')
+    const inAff = await publish(r, who, sdmItem('emailed', {}, { 'sdm:reviews': [{ reviewer: { affiliation: 'lab@example.org' }, date: '2026-11-20' }] }), { data: cog() })
+    expect((await body(inAff)).details.map((d: any) => d.pointer)).toContain('/properties/sdm:reviews/0/reviewer/affiliation')
+    const noRoles = await publish(r, who, sdmItem('emailed', {}, { 'sdm:areas': [{ scheme: 'marine_realms' }] }), { data: cog() })
+    expect(noRoles.status).toBe(422)
+    expect((await body(noRoles)).details.map((d: any) => d.pointer)).toEqual(['/properties/sdm:areas/0/roles'])
+    // the same name without the address is fine
+    expect((await publish(r, who, withName('R. Viewer'), { data: cog() })).status).toBe(200)
   })
 
   it('422 when the bytes are not what the asset type says (wrong magic bytes); nothing is written and staging is empty', async () => {
@@ -304,7 +365,7 @@ describe('PUT refusals', () => {
     const ext = sdmItem('m', { assets: { data: { href: './s.tif', type: COG_TYPE }, model: { href: 'https://example.org/models/model.rds', type: 'application/octet-stream', roles: ['model'] } } })
     const d = await publish(r, who, ext, { data: cog() })
     expect(d.status).toBe(200)
-    expect((await stored('atlas/community/alice/models/items/m.json')).assets.model.href).toBe('https://example.org/models/model.rds')
+    expect((await stored('community/alice/models/items/m.json')).assets.model.href).toBe('https://example.org/models/model.rds')
     expect(await listUploads()).toEqual({})
   })
 
@@ -355,11 +416,11 @@ describe('PUT refusals', () => {
     // the quota is now what is stored, plus 100 bytes
     r.env.PLANS = JSON.stringify({ free: { quota_bytes: first.used_bytes + 100 } })
     const kept = (props: Record<string, unknown>) => sdmItem('a', { assets: { data: { href: first.links.assets.data, type: COG_TYPE, roles: ['data'] } } }, props)
-    const before = await stored('atlas/community/alice/models/items/a.json')
+    const before = await stored('community/alice/models/items/a.json')
     const grown = await publish(r, who, kept({ description: 'x'.repeat(600) }), {})
     expect(grown.status).toBe(402)
     expect(await body(grown)).toMatchObject({ error: 'quota_exceeded', quota_bytes: first.used_bytes + 100, used_bytes: first.used_bytes })
-    expect(await stored('atlas/community/alice/models/items/a.json')).toEqual(before)
+    expect(await stored('community/alice/models/items/a.json')).toEqual(before)
     // fifty bytes more still fit
     expect((await publish(r, who, kept({ description: 'x'.repeat(30) }), {})).status).toBe(200)
   })
@@ -409,7 +470,7 @@ describe('assets', () => {
     const res = await publish(r, who, item, files)
     expect(res.status).toBe(200)
     const out = await body(res)
-    const dir = 'atlas/community/alice/models/items/full'
+    const dir = 'community/alice/models/items/full'
     expect(Object.keys(out.links.assets).sort()).toEqual(['cells', 'curve', 'data', 'diagnostics', 'odmap', 'roc'])
     const doc = await stored(`${dir}.json`)
     for (const [k, f] of Object.entries(files)) {
@@ -431,9 +492,9 @@ describe('assets', () => {
     const who = await mint(r, 'alice')
     const two = sdmItem('x', { assets: { data: { href: './s.tif', type: COG_TYPE }, roc: { href: './roc.png', type: 'image/png', roles: ['diagnostic'] } } })
     expect((await publish(r, who, two, { data: cog(), roc: { bytes: PNG, filename: 'roc.png' } })).status).toBe(200)
-    expect(Object.keys(await listBucket('atlas/community/alice/models/items/x/')).sort()).toEqual(['atlas/community/alice/models/items/x/roc.png', 'atlas/community/alice/models/items/x/surface.tif'])
+    expect(Object.keys(await listBucket('community/alice/models/items/x/')).sort()).toEqual(['community/alice/models/items/x/roc.png', 'community/alice/models/items/x/surface.tif'])
     expect((await publish(r, who, sdmItem('x'), { data: { ...cog(), filename: 'renamed.tif' } })).status).toBe(200)
-    expect(Object.keys(await listBucket('atlas/community/alice/models/items/x/'))).toEqual(['atlas/community/alice/models/items/x/renamed.tif'])
+    expect(Object.keys(await listBucket('community/alice/models/items/x/'))).toEqual(['community/alice/models/items/x/renamed.tif'])
   })
 
   it('422 for a diagnostics bundle that fails its schema or the equal-length checks, an SVG with a script, JSON that does not parse, a truncated Parquet', async () => {
@@ -478,7 +539,7 @@ describe('assets', () => {
       extent: { spatial: { bbox: [[0, 0, 1, 1]] }, temporal: { interval: [[null, null]] } }, links: [{ rel: 'item', href: './elsewhere.json' }, { rel: 'license', href: 'https://creativecommons.org/publicdomain/zero/1.0/' }] }
     const res = await publish(r, who, sdmItem('a'), { data: cog() }, { extra: [['collection', JSON.stringify(coll)]] })
     expect(res.status).toBe(200)
-    const doc = await stored('atlas/community/alice/models/collection.json')
+    const doc = await stored('community/alice/models/collection.json')
     expect(doc).toMatchObject({ id: 'models', title: 'Cod models', license: 'CC0-1.0', keywords: ['cod'], 'sdm:method': 'gam', 'om:publisher': 'alice', 'om:item_count': 1 })
     expect(doc.extent.spatial.bbox).toEqual([[-71, 40, -65, 45]])
     expect(doc.links.filter((l: any) => l.rel === 'item').map((l: any) => l.href)).toEqual(['./items/a.json'])
@@ -507,14 +568,24 @@ describe('review', () => {
     expect((await call(r, 'POST', '/v1/review/alice/models/a/approve', { token: who.token })).status).toBe(403)
     expect((await call(r, 'POST', '/v1/review/alice/models/a/approve', { token: curator.token })).status).toBe(200)
     expect((await call(r, 'POST', '/v1/review/alice/models/a/approve', { token: curator.token })).status).toBe(409)
-    expect(Object.keys(await listBucket('atlas/community_reviewed/')).sort()).toEqual(['atlas/community_reviewed/collection.json', 'atlas/community_reviewed/items/alice--models--a.json', 'atlas/community_reviewed/items/alice--models--a/surface.tif'])
+    expect(Object.keys(await listBucket('community_reviewed/')).sort()).toEqual(['community_reviewed/collection.json', 'community_reviewed/items/alice--models--a.json', 'community_reviewed/items/alice--models--a/surface.tif'])
     // the owner deleting the original does not remove the reviewed copy
     expect((await call(r, 'DELETE', '/v1/collections/alice/models/items/a', { token: who.token })).status).toBe(200)
-    expect(Object.keys(await listBucket('atlas/community_reviewed/'))).toHaveLength(3)
+    expect(Object.keys(await listBucket('community_reviewed/'))).toHaveLength(3)
     const rej = await call(r, 'POST', '/v1/review/alice/models/a/reject', { token: curator.token, json: { reason: 'takedown request' } })
     expect(rej.status).toBe(200)
-    expect(Object.keys(await listBucket('atlas/community_reviewed/'))).toEqual(['atlas/community_reviewed/collection.json'])
-    expect((await stored('atlas/community_reviewed/collection.json'))['om:item_count']).toBe(0)
+    expect(Object.keys(await listBucket('community_reviewed/'))).toEqual(['community_reviewed/collection.json'])
+    expect((await stored('community_reviewed/collection.json'))['om:item_count']).toBe(0)
+    // the catalog a second approval finds is kept, with its one child link: a link another hand added stays
+    const catalog = await stored('catalog.json')
+    expect(catalog.links.filter((l: any) => l.rel === 'child')).toHaveLength(1)
+    await env.BUCKET.put('catalog.json', JSON.stringify({ ...catalog, links: [...catalog.links, { rel: 'related', href: 'https://example.org/about' }] }))
+    await publish(r, who, sdmItem('b'), { data: cog() })
+    await call(r, 'POST', '/v1/review/alice/models/b', { token: who.token })
+    expect((await call(r, 'POST', '/v1/review/alice/models/b/approve', { token: curator.token })).status).toBe(200)
+    const after = (await stored('catalog.json')).links
+    expect(after.filter((l: any) => l.rel === 'child')).toEqual([{ rel: 'child', href: './community_reviewed/collection.json', type: 'application/json', title: 'Community models (reviewed)' }])
+    expect(after.some((l: any) => l.rel === 'related')).toBe(true)
     const all = await body(await call(r, 'GET', '/v1/review?status=all', { token: curator.token }))
     expect(all.entries[0]).toMatchObject({ status: 'rejected', decided_by: 'curator', reason: 'takedown request' })
     expect((await call(r, 'POST', '/v1/review/alice/models/missing', { token: who.token })).status).toBe(404)
@@ -545,12 +616,29 @@ describe('the API surface', () => {
     expect(h).toMatchObject({ ok: true, service: 'om-sdm-publish', signup: 'open', billing: 'off', provider: 'resend', turnstile: 'skipped', keyed: true, bound: true, plans_ok: true })
     expect(h.identifiers).toContain(SDM_10)
     expect(h.schemas).toContain('sdm-1.0.0')
+    // where the Worker says it is reached and its public bucket is read, and that signup may run here
+    expect(h).toMatchObject({ version: '0.2.0', api_base: API, storage: STORAGE, signup_ok: true, signup_problems: [], config_ok: true })
+    // the released 1.1.0 is what it validates with
+    expect(h.spec).toMatchObject({ version: '1.1.0', branch: 'main', dirty: false })
+    expect(h.identifiers).toContain(SDM_11)
     const p = await body(await call(r, 'GET', '/v1/plans'))
-    expect(p.plans).toEqual([
-      { plan: 'free', quota_bytes: 10 * MIB, unlimited: false, for_sale: false },
-      { plan: 'small', quota_bytes: 1024 * MIB, unlimited: false, for_sale: false },
-      { plan: 'large', quota_bytes: 10 * 1024 * MIB, unlimited: false, for_sale: false },
+    expect(p).toMatchObject({ billing: 'off', upgrade_url: 'https://oceanmetrics.io/contact/', contact_url: 'https://oceanmetrics.io/contact/', currency: 'usd', period: 'year', max_item_bytes: 90 * MIB })
+    expect(p.plans.map((x: any) => [x.plan, x.label, x.quota_bytes, x.usd_per_year, x.for_sale])).toEqual([
+      ['free', 'Free', 10 * MIB, 0, false],
+      ['starter', 'Starter', 100 * MIB, 5, false],
+      ['small', 'Small', 1024 * MIB, 30, false],
+      ['large', 'Large', 10 * 1024 * MIB, 100, false],
+      ['xlarge', 'Extra large', 100 * 1024 * MIB, 500, false],
+      ['institution', 'Institution', null, undefined, false],
     ])
+    // institution is by invoice: a contact address, no price and no checkout; internal is not listed
+    expect(p.plans.at(-1)).toEqual({ plan: 'institution', label: 'Institution', quota_bytes: null, unlimited: false, max_item_bytes: 90 * MIB, for_sale: false, contact: true, contact_url: 'https://oceanmetrics.io/contact/' })
+    expect(p.plans.filter((x: any) => x.contact)).toHaveLength(1)
+    expect(p.plans.every((x: any) => x.max_item_bytes <= 90 * MIB)).toBe(true)
+    // with billing on, the plans that have a price id are for sale and no other
+    const sold = await body(await call(rig({ BILLING: 'stripe', PLANS: JSON.stringify({ starter: { price: 'price_starter_dummy' }, institution: { price: 'price_institution_dummy' } }) }), 'GET', '/v1/plans'))
+    expect(sold.plans.filter((x: any) => x.for_sale).map((x: any) => x.plan)).toEqual(['starter'])
+    expect(sold.upgrade_url).toBe('https://oceanmetrics.io/publish/upgrade/')
     expect(API).toBe('https://publish.example.org')
   })
 
@@ -577,7 +665,7 @@ describe('the local storage route (wrangler dev only)', () => {
     const r = rig({ LOCAL_STORAGE: '1', OM_STORAGE: 'http://127.0.0.1:8799/_storage' })
     const who = await mint(r, 'alice')
     const out = await body(await publish(r, who, sdmItem('cod'), { data: cog() }))
-    expect(out.links.assets.data).toBe('http://127.0.0.1:8799/_storage/atlas/community/alice/models/items/cod/surface.tif')
+    expect(out.links.assets.data).toBe('http://127.0.0.1:8799/_storage/community/alice/models/items/cod/surface.tif')
     const file = await at(r, out.links.assets.data)
     expect(file.status).toBe(200)
     expect(file.headers.get('content-type')).toBe(COG_TYPE)
@@ -587,7 +675,7 @@ describe('the local storage route (wrangler dev only)', () => {
     expect((await item.json() as any).id).toBe('cod')
     const head = await at(r, out.links.assets.data.replace('127.0.0.1', 'localhost'), 'HEAD')
     expect([head.status, head.headers.get('content-length'), await head.text()]).toEqual([200, String(bin('tiny-cog.tif').length), ''])
-    expect((await at(r, 'http://127.0.0.1:8799/_storage/atlas/community/alice/models/items/none.tif')).status).toBe(404)
+    expect((await at(r, 'http://127.0.0.1:8799/_storage/community/alice/models/items/none.tif')).status).toBe(404)
     const put = await at(r, out.links.assets.data, 'PUT')
     expect([put.status, put.headers.get('allow')]).toEqual([405, 'GET, OPTIONS'])
     // the private bucket (uploads in flight, leases) is not behind it
@@ -599,7 +687,7 @@ describe('the local storage route (wrangler dev only)', () => {
     const off = rig()
     const who = await mint(off, 'alice')
     await publish(off, who, sdmItem('cod'), { data: cog() })
-    const path = '/_storage/atlas/community/alice/models/items/cod/surface.tif'
+    const path = '/_storage/community/alice/models/items/cod/surface.tif'
     const closed = await at(off, `http://127.0.0.1:8799${path}`)
     expect([closed.status, (await body(closed)).error]).toEqual([404, 'not_found'])
     const on = rig({ LOCAL_STORAGE: '1' })

@@ -73,10 +73,11 @@ describe('POST /v1/billing/checkout', () => {
     const r = on()
     const who = await mint(r, 'alice')
     expect((await call(r, 'POST', '/v1/billing/checkout', { json: { plan: 'small' } })).status).toBe(401)
-    for (const plan of ['free', 'internal', 'nope', '__proto__', undefined]) {
+    // starter and xlarge have no price id in this deployment: not for sale here, like a name that is no plan
+    for (const plan of ['starter', 'xlarge', 'nope', '__proto__', undefined]) {
       const res = await call(r, 'POST', '/v1/billing/checkout', { token: who.token, json: { plan } })
       expect(res.status, String(plan)).toBe(400)
-      expect(await body(res)).toMatchObject({ error: 'bad_plan', plans: ['small', 'large'] })
+      expect(await body(res)).toMatchObject({ error: 'bad_plan', message: 'plan: one of small, large', plans: ['small', 'large'] })
     }
     expect(r.net.stripe).toEqual([])
     r.net.stripeAnswers.push({ status: 400, body: { error: { type: 'invalid_request_error', message: 'No such price: price_small_dummy' } } })
@@ -85,6 +86,44 @@ describe('POST /v1/billing/checkout', () => {
     expect(await body(refused)).toMatchObject({ error: 'stripe_error' })
     const noKey = await call(on({ STRIPE_SECRET_KEY: undefined }), 'POST', '/v1/billing/checkout', { token: (await mint(r, 'bob')).token, json: { plan: 'small' } })
     expect(noKey.status).toBe(503)
+  })
+
+  it('each of the four plans for sale checks out with its own price id (D11: starter, small, large, xlarge)', async () => {
+    const prices = { starter: 'price_starter_dummy', small: 'price_small_dummy', large: 'price_large_dummy', xlarge: 'price_xlarge_dummy' }
+    const r = on({ PLANS: JSON.stringify(Object.fromEntries(Object.entries(prices).map(([name, price]) => [name, { price }]))) })
+    const who = await mint(r, 'alice')
+    for (const [plan, price] of Object.entries(prices)) {
+      const res = await call(r, 'POST', '/v1/billing/checkout', { token: who.token, json: { plan } })
+      expect(res.status, plan).toBe(200)
+      expect(r.net.stripe.at(-1)!.form, plan).toMatchObject({ mode: 'subscription', 'line_items[0][price]': price, 'metadata[plan]': plan })
+    }
+    expect(r.net.stripe).toHaveLength(4)
+  })
+
+  it('400 not_for_sale for institution (by invoice: the contact address), internal and free, each with its reason, even when PLANS gives them a price; Stripe is not called', async () => {
+    const withPrices = JSON.stringify({ small: { price: 'price_small_dummy' }, free: { price: 'price_free_dummy' }, institution: { price: 'price_institution_dummy' }, internal: { price: 'price_internal_dummy' } })
+    for (const r of [on(), on({ PLANS: withPrices })]) {
+      const who = await mint(r, 'alice')
+      const ask = async (plan: string): Promise<Record<string, any>> => { const res = await call(r, 'POST', '/v1/billing/checkout', { token: who.token, json: { plan } }); return { status: res.status, ...(await body(res)) } }
+      const inst = await ask('institution')
+      expect(inst).toMatchObject({ status: 400, error: 'not_for_sale', plan: 'institution', contact: true, contact_url: 'https://oceanmetrics.io/contact/' })
+      expect(inst.message).toBe('the institution plan is by invoice, with its room set for each account: write to https://oceanmetrics.io/contact/')
+      expect(await ask('internal')).toMatchObject({ status: 400, error: 'not_for_sale', plan: 'internal', message: 'the internal plan is not for sale' })
+      expect(await ask('free')).toMatchObject({ status: 400, error: 'not_for_sale', plan: 'free', message: 'the free plan costs nothing and needs no checkout: every account has it' })
+      // what is for sale is named, and never one of the three
+      for (const plan of ['institution', 'internal', 'free']) expect((await ask(plan)).plans).not.toContain(plan)
+      expect(r.net.stripe).toEqual([])
+      await reset()
+    }
+  })
+
+  it('a price id that is still the placeholder of wrangler.toml is not for sale: 400 bad_plan, and Stripe is not called', async () => {
+    const r = on({ PLANS: JSON.stringify({ small: { price: 'price_REPLACE_SMALL_YEARLY' }, large: { price: 'price_large_dummy' } }) })
+    const who = await mint(r, 'alice')
+    const res = await call(r, 'POST', '/v1/billing/checkout', { token: who.token, json: { plan: 'small' } })
+    expect(res.status).toBe(400)
+    expect(await body(res)).toMatchObject({ error: 'bad_plan', plans: ['large'] })
+    expect(r.net.stripe).toEqual([])
   })
 })
 
@@ -218,6 +257,26 @@ describe('POST /v1/billing/webhook', () => {
     expect(await body(await stripeEvent(r, 'charge.succeeded', { id: 'ch_1' }))).toMatchObject({ action: 'ignored' })
     expect(Object.keys(await dumpKV()).filter((k) => k.startsWith('plan:'))).toEqual([])
   })
+
+  it('no Stripe event puts an account on internal, institution or free-as-paid: a session that names one is ignored, a subscription on such a price keeps the plan it had', async () => {
+    const r = on({ PLANS: JSON.stringify({ small: { price: 'price_small_dummy' }, internal: { price: 'price_internal_dummy' }, institution: { price: 'price_institution_dummy' } }) })
+    const who = await mint(r, 'alice')
+    for (const plan of ['internal', 'institution', 'free']) expect(await body(await stripeEvent(r, 'checkout.session.completed', session('alice', plan))), plan).toMatchObject({ action: 'ignored' })
+    expect(await planOf('alice')).toBeNull()
+    await stripeEvent(r, 'checkout.session.completed', session('alice'))
+    await stripeEvent(r, 'customer.subscription.updated', subscription('alice', 'active', 'price_internal_dummy', { metadata: { user: 'alice', plan: 'internal' } }))
+    expect(await planOf('alice')).toMatchObject({ plan: 'small', quota_bytes: 1024 * MIB })
+    expect(await body(await call(r, 'GET', '/v1/me', { token: who.token }))).toMatchObject({ tier: 'small', unlimited: false })
+  })
+
+  it('a starter or an xlarge checkout gives the account that plan\'s room: 100 MiB and 100 GiB', async () => {
+    const r = on({ PLANS: JSON.stringify({ starter: { price: 'price_starter_dummy' }, xlarge: { price: 'price_xlarge_dummy' } }) })
+    const who = await mint(r, 'alice')
+    await stripeEvent(r, 'checkout.session.completed', session('alice', 'starter'))
+    expect(await body(await call(r, 'GET', '/v1/me', { token: who.token }))).toMatchObject({ tier: 'starter', quota_bytes: 100 * MIB, max_item_bytes: 90 * MIB })
+    await stripeEvent(r, 'customer.subscription.updated', subscription('alice', 'active', 'price_xlarge_dummy'))
+    expect(await body(await call(r, 'GET', '/v1/me', { token: who.token }))).toMatchObject({ tier: 'xlarge', quota_bytes: 100 * 1024 * MIB, max_item_bytes: 90 * MIB, plan_status: 'active' })
+  })
 })
 
 describe('when a plan ends', () => {
@@ -283,10 +342,10 @@ describe('when a plan ends', () => {
   it('the daily run sweeps staged files older than a day and no other', async () => {
     const r = rig()
     await r.env.UPLOADS.put('_staging/publish/dead-upload/0', 'left by a request that died')
-    await r.env.BUCKET.put('atlas/community/alice/models/items/a/a.tif', 'kept')
+    await r.env.BUCKET.put('community/alice/models/items/a/a.tif', 'kept')
     expect((await runDaily(r.env, r.deps)).staging_swept).toBe(0)
     r.clock.now = new Date(Date.now() + 2 * 86_400_000)
     expect((await runDaily(r.env, r.deps)).staging_swept).toBe(1)
-    expect(Object.keys(await listBucket())).toEqual(['atlas/community/alice/models/items/a/a.tif'])
+    expect(Object.keys(await listBucket())).toEqual(['community/alice/models/items/a/a.tif'])
   })
 })

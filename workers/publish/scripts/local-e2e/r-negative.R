@@ -1,6 +1,8 @@
 # the refusals, from stacsdm4r against the local Worker (docs/local-e2e.md)
 suppressMessages(library(stacsdm4r))
-api  <- "http://127.0.0.1:8799/v1"
+api  <- Sys.getenv("E2E_API", "http://127.0.0.1:8799/v1")
+# where the public bucket is read: the local storage route, or on staging the bucket's r2.dev url
+storage <- sub("/+$", "", Sys.getenv("E2E_STORAGE", "http://127.0.0.1:8799/_storage"))
 work <- file.path(Sys.getenv("E2E"), "r-neg")
 unlink(work, recursive = TRUE)
 say  <- function(...) cat(sprintf(...), "\n")
@@ -59,5 +61,5 @@ me1 <- sdm_me(api = api)
 say("unpublish: deleted=%s released=%s used %s -> %s items %s -> %s", out$deleted, out$released_bytes, me0$used_bytes, me1$used_bytes, me0$items, me1$items)
 say("  released == difference: %s", identical(as.numeric(out$released_bytes), as.numeric(me0$used_bytes) - as.numeric(me1$used_bytes)))
 show("unpublish again", caught(sdm_unpublish(me0$user, "e2e-models", "e2e-gadus-morhua", api = api)))
-h <- curl::curl_fetch_memory(sprintf("http://127.0.0.1:8799/_storage/atlas/community/%s/e2e-models/items/e2e-gadus-morhua/gadus_morhua.tif", me0$user))
+h <- curl::curl_fetch_memory(sprintf("%s/community/%s/e2e-models/items/e2e-gadus-morhua/gadus_morhua.tif", storage, me0$user))
 say("the file after unpublish: http %s", h$status_code)

@@ -17,7 +17,7 @@ const shared = (id: string, href = './cells.parquet', over: Record<string, unkno
     uncertainty: { href, type: PARQUET, roles: ['uncertainty'], 'sdm:spatial_key': key, 'sdm:value_column': 'se', 'sdm:uncertainty_type': 'se', 'sdm:of': 'data', ...over },
   },
 })
-const DIR = 'atlas/community/alice/models/items'
+const DIR = 'community/alice/models/items'
 const charged = async () => Object.entries(await listBucket()).filter(([k]) => k.includes('/items/')).reduce((n, [, size]) => n + size, 0)
 
 describe('assets that share an href', () => {
@@ -151,7 +151,7 @@ describe('assets that share an href', () => {
     const d = await call(r, 'DELETE', '/v1/collections/alice/models/items/cod', { token: who.token })
     expect(d.status).toBe(200)
     expect(await body(d)).toMatchObject({ deleted: 'cod', released_bytes: first.bytes, used_bytes: 0 })
-    expect(Object.keys(await listBucket())).toEqual(['atlas/community/alice/models/collection.json'])
+    expect(Object.keys(await listBucket())).toEqual(['community/alice/models/collection.json'])
     expect((await call(r, 'DELETE', '/v1/collections/alice/models/items/cod', { token: who.token })).status).toBe(404)
   })
 
@@ -163,10 +163,10 @@ describe('assets that share an href', () => {
     expect((await call(r, 'POST', '/v1/review/alice/models/cod', { token: who.token })).status).toBe(202)
     expect((await call(r, 'POST', '/v1/review/alice/models/cod/approve', { token: curator.token })).status).toBe(200)
     const rid = 'alice--models--cod'
-    expect(Object.keys(await listBucket(`atlas/community_reviewed/items/${rid}/`))).toEqual([`atlas/community_reviewed/items/${rid}/cells.parquet`])
-    const doc = await stored(`atlas/community_reviewed/items/${rid}.json`)
-    const url = `${STORAGE}/atlas/community_reviewed/items/${rid}/cells.parquet`
+    expect(Object.keys(await listBucket(`community_reviewed/items/${rid}/`))).toEqual([`community_reviewed/items/${rid}/cells.parquet`])
+    const doc = await stored(`community_reviewed/items/${rid}.json`)
+    const url = `${STORAGE}/community_reviewed/items/${rid}/cells.parquet`
     expect([doc.assets.data.href, doc.assets.uncertainty.href]).toEqual([url, url])
-    expect((await env.BUCKET.head(`atlas/community_reviewed/items/${rid}/cells.parquet`))!.size).toBe(table().bytes.length)
+    expect((await env.BUCKET.head(`community_reviewed/items/${rid}/cells.parquet`))!.size).toBe(table().bytes.length)
   })
 })

@@ -179,7 +179,23 @@ export function removeItem(coll: Json, id: string, now: string): Json {
   return { ...coll, updated: now, links, [ITEM_COUNT]: links.filter((l) => l.rel === 'item').length }
 }
 
-/** the root catalog with a collection linked as a child exactly once (idempotent), placed last */
+/** the catalog of the community bucket, when the first approval creates it: the one document the Atlas root links
+ *  (a `child` link to its public address). its own child is the reviewed collection; unlisted collections are in none */
+export function communityCatalog(o: { selfUrl: string; stacVersion: string }): Json {
+  return {
+    type: 'Catalog',
+    stac_version: o.stacVersion,
+    id: 'oceanmetrics-community',
+    title: 'Ocean Metrics community models',
+    description: 'Species distribution models published through the Ocean Metrics publish API. This catalog lists the models an Ocean Metrics curator has reviewed; a model that is not reviewed is unlisted and reached by its own address.',
+    links: [
+      { rel: 'self', href: o.selfUrl, type: JSON_T },
+      { rel: 'root', href: './catalog.json', type: JSON_T },
+    ],
+  }
+}
+
+/** a catalog with a collection linked as a child exactly once (idempotent), placed last */
 export function ensureCatalogChild(catalog: Json, href: string, title: string): Json {
   const links = linksOf(catalog).filter((l) => !(l.rel === 'child' && l.href === href))
   links.push({ rel: 'child', href, type: JSON_T, title })

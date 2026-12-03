@@ -1,12 +1,14 @@
-// slugs, routes and the key layout under the public bucket (README "Key layout") ----
+// slugs, routes and the key layout of the community bucket (README "Key layout"). the bucket holds community content
+// and nothing else, behind an address of its own (decision D18), so the keys start at its root ----
 //
-//   atlas/community/<user>/<collection>/collection.json            unlisted; opened with ?collection=<url>
-//   atlas/community/<user>/<collection>/items/<item>.json
-//   atlas/community/<user>/<collection>/items/<item>/<asset file>
-//   atlas/community_reviewed/collection.json                       public; a child of atlas/catalog.json
-//   atlas/community_reviewed/items/<user>--<collection>--<item>.json
-//   atlas/community_reviewed/items/<user>--<collection>--<item>/<asset file>
-//   _staging/publish/<upload id>/<n>                               an upload in flight; swept after a day
+//   catalog.json                                              the community catalog: what the Atlas root links as a child
+//   community/<user>/<collection>/collection.json             unlisted; opened with ?collection=<url>
+//   community/<user>/<collection>/items/<item>.json
+//   community/<user>/<collection>/items/<item>/<asset file>
+//   community_reviewed/collection.json                        public; the child of catalog.json
+//   community_reviewed/items/<user>--<collection>--<item>.json
+//   community_reviewed/items/<user>--<collection>--<item>/<asset file>
+// (uploads in flight and the leases are in the private uploads bucket: `_staging/publish/<upload id>/<n>`)
 import { storageUrl } from '@oceanmetrics/catalog/storage'
 
 // a user or a collection: lower case, starts and ends with a letter or digit, no `..` and no `--` (the separator of
@@ -19,11 +21,12 @@ const ASSET_KEY = /^[A-Za-z0-9][A-Za-z0-9_.:-]{0,63}$/
 
 export const STAGING_PREFIX = '_staging/publish'
 /** names an account may not take: they would read as part of the layout or of the API */
-export const RESERVED_USERS = new Set(['admin', 'api', 'atlas', 'community', 'community-reviewed', 'reviewed', 'oceanmetrics', 'om', 'staging', 'v1', 'me', 'review', 'harvest', 'billing', 'signup', 'confirm', 'token'])
+export const RESERVED_USERS = new Set(['admin', 'api', 'atlas', 'catalog', 'catalog.json', 'community', 'community-reviewed', 'community_reviewed', 'reviewed', 'oceanmetrics', 'om', 'staging', 'v1', 'me', 'review', 'harvest', 'billing', 'signup', 'confirm', 'token'])
 
-// a path segment `v<digits>` marks a versioned folder, whose data files the storage Worker keeps in the edge cache
-// for a year (isImmutable in oceanmetrics/places worker/src/paths.ts, mirrored in scripts/om-publish.sh). a user,
-// collection or item named so would make its files impossible to replace or take down for a year: refused
+// a path segment `v<digits>` marks a versioned folder, whose data files the Ocean Metrics storage Worker keeps in the
+// edge cache for a year (isImmutable in oceanmetrics/places worker/src/paths.ts, mirrored in scripts/om-publish.sh).
+// the community bucket has an address of its own and is not served by that Worker, but the rule stays: the clients
+// check the same names, and a file must stay replaceable should the address ever be served that way
 const VERSION_FOLDER = /^v\d+$/i
 
 export function isSlug(s: string): boolean {
@@ -101,7 +104,7 @@ export function reviewedKeys(reviewedPrefix: string, r: ItemRef): Keys {
   return { dir: reviewedPrefix, collection: `${reviewedPrefix}/collection.json`, item: `${reviewedPrefix}/items/${id}.json`, assets: `${reviewedPrefix}/items/${id}/` }
 }
 
-/** the root catalog a reviewed collection hangs under: `atlas/catalog.json` for `atlas/community_reviewed` */
+/** the catalog a reviewed collection hangs under, beside its folder: `catalog.json` for `community_reviewed` */
 export const rootCatalogKey = (reviewedPrefix: string) => `${reviewedPrefix.split('/').slice(0, -1).join('/')}/catalog.json`.replace(/^\//, '')
 
 export interface Links { item: string; collection: string; atlas: string; assets: Record<string, string> }
