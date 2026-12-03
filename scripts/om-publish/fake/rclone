@@ -1,21 +1,56 @@
 #!/usr/bin/env node
 // a fake rclone for scripts/om-publish.test.ts: records each call as a JSON line in $OM_FAKE_LOG (with the files of a
-// local source folder) and serves "remote" objects from $OM_FAKE_REMOTE/<remote>/<bucket>/<key> (metadata in <key>.meta.json)
+// local source folder) and serves "remote" objects from $OM_FAKE_REMOTE/<remote>/<bucket>/<key> (metadata in <key>.meta.json).
+// like rclone, a missing remote object or prefix is an empty folder: copyto, lsf and lsjson --stat answer with exit 0.
+// $OM_FAKE_FAIL=<command>[,<command>] makes those commands fail with exit 7 after they are recorded
 import fs from 'node:fs'
 import path from 'node:path'
 const args = process.argv.slice(2)
 const files = d => fs.existsSync(d) ? fs.readdirSync(d, { recursive: true }).filter(f => fs.statSync(path.join(d, f)).isFile()).sort() : []
 const opt = name => { const i = args.indexOf(name); return i < 0 ? null : args[i + 1] }
 const remote = s => { const m = /^([a-z0-9]+):(.*)$/.exec(s); return m ? path.join(process.env.OM_FAKE_REMOTE ?? '/nonexistent', m[1], m[2]) : null }
-const VALUED = new Set(['--differ', '--files-from-raw', '--header-upload', '--max-depth', '--include', '--exclude', '--filter', '--stats', '--missing-on-dst'])
+const VALUED = new Set(['--differ', '--files-from-raw', '--header-upload', '--max-depth', '--include', '--exclude', '--filter', '--stats', '--missing-on-dst', '--format', '--separator', '--time-format'])
 const pos = []
 for (let i = 0; i < args.length; i++) { if (VALUED.has(args[i])) i++; else if (!args[i].startsWith('-')) pos.push(args[i]) }
 const [cmd, src, dst] = pos
 const rec = { tool: 'rclone', args }
+if (cmd === 'lsf') rec.tz = process.env.TZ ?? ''   // om-publish ls asks for its times in UTC
+// copyto of one local file: the key it would be written to (after the bucket), and its first bytes
+if (cmd === 'copyto' && src && !remote(src) && fs.existsSync(src)) { rec.files = [dst.replace(/^[a-z0-9]+:[^/]*\/?/, '')]; rec.text = [fs.readFileSync(src).subarray(0, 200).toString('base64')] }
 if (cmd === 'copy' && src && !remote(src)) { rec.files = files(src); rec.text = rec.files.map(f => fs.readFileSync(path.join(src, f)).subarray(0, 200).toString('base64')) }
 const list = opt('--files-from-raw')
 if (list) rec.list = fs.readFileSync(list, 'utf8').split('\n').filter(Boolean)
 fs.appendFileSync(process.env.OM_FAKE_LOG, JSON.stringify(rec) + '\n')
+if ((process.env.OM_FAKE_FAIL ?? '').split(',').includes(cmd)) { console.error(`fake rclone: ${cmd} failed`); process.exit(7) }
+const isFile = p => p !== null && fs.existsSync(p) && fs.statSync(p).isFile()
+const stamp = p => fs.statSync(p).mtime.toISOString().replace(/\.\d+Z$/, 'Z')
+if (cmd === 'copyto' && remote(src) && !remote(dst)) {
+  // a missing object (or a prefix) copies nothing and still exits 0, as rclone does
+  if (isFile(remote(src))) { fs.mkdirSync(path.dirname(dst), { recursive: true }); fs.copyFileSync(remote(src), dst) }
+}
+if (cmd === 'lsjson' && args.includes('--stat')) {
+  const p = remote(pos[1])
+  console.log(JSON.stringify(isFile(p)
+    ? { Path: path.basename(p), Name: path.basename(p), Size: fs.statSync(p).size, ModTime: stamp(p), IsDir: false }
+    : { Path: '', Name: '', Size: -1, ModTime: '2000-01-01T00:00:00Z', IsDir: true }, null, '\t'))
+  process.exit(0)
+}
+if (cmd === 'lsf' && opt('--format')) {
+  // om-publish ls: `--format pst` rows. a path with a trailing slash is a folder (nothing when it is an object); without
+  // one, an object lists itself by its base name. folders are `<name>/`, size -1, as rclone prints them
+  const sep = opt('--separator') ?? ';', deep = args.includes('-R') || args.includes('--recursive'), filesOnly = args.includes('--files-only')
+  const root = remote(src.replace(/\/$/, ''))
+  const row = (name, p) => [name, fs.statSync(p).size, stamp(p)].join(sep)
+  if (!src.endsWith('/') && isFile(root)) console.log(row(path.basename(root), root))
+  else if (fs.existsSync(root) && fs.statSync(root).isDirectory()) {
+    if (deep) { for (const f of files(root)) if (!f.endsWith('.meta.json')) console.log(row(f, path.join(root, f))) }
+    else for (const e of fs.readdirSync(root, { withFileTypes: true }).sort((a, b) => a.name < b.name ? -1 : 1)) {
+      if (e.isDirectory()) { if (!filesOnly) console.log([e.name + '/', -1, '2000-01-01T00:00:00Z'].join(sep)) }
+      else if (!e.name.endsWith('.meta.json')) console.log(row(e.name, path.join(root, e.name)))
+    }
+  }
+  process.exit(0)
+}
 if (cmd === 'check') {
   const d = process.env.OM_FAKE_DIFFER ?? ''
   fs.writeFileSync(opt('--differ'), d ? d.split(',').join('\n') + '\n' : '')

@@ -1,6 +1,6 @@
 import { beforeAll, describe, expect, it } from 'vitest'
 import { execFileSync, spawnSync } from 'node:child_process'
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, utimesSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { gunzipSync, gzipSync } from 'node:zlib'
@@ -12,7 +12,7 @@ const SCRIPT = join(ROOT, 'scripts/om-publish.sh')
 const FAKE = join(ROOT, 'scripts/om-publish/fake')
 const S3 = 'https://s3.us-east-1.amazonaws.com/oceanmetrics.io-public'
 
-interface Call { tool: 'aws' | 'rclone'; args: string[]; files?: string[]; list?: string[]; text?: string[] }
+interface Call { tool: 'aws' | 'rclone'; args: string[]; files?: string[]; list?: string[]; text?: string[]; tz?: string }
 const bytes = (c: Call, i = 0) => Buffer.from(c.text![i], 'base64')
 
 function run(args: string[], env: Record<string, string> = {}) {
@@ -21,13 +21,15 @@ function run(args: string[], env: Record<string, string> = {}) {
   writeFileSync(log, '')
   const r = spawnSync('bash', [SCRIPT, ...args], {
     encoding: 'utf8',
+    // the store is pinned to both and the retirement switch cleared, whatever the host's own environment says (after
+    // the cutover a publisher's shell sets OM_STORE=r2 and OM_S3_RETIRED=1); the default store has its own test
     env: { ...process.env, PATH: `${FAKE}:${process.env.PATH}`, OM_RCLONE: join(FAKE, 'rclone-r2.sh'), OM_FAKE_LOG: log,
-      OM_HISTORY_DATE: '2026-10-23', OM_STORE: '', ...env },
+      OM_HISTORY_DATE: '2026-10-23', OM_STORE: 'both', OM_S3_RETIRED: '', OM_FAKE_FAIL: '', OM_FAKE_AWS_FAIL: '', ...env },
   })
   const calls = readFileSync(log, 'utf8').split('\n').filter(Boolean).map(l => JSON.parse(l) as Call)
   return { code: r.status, out: r.stdout, err: r.stderr, calls }
 }
-const uploads = (calls: Call[]) => calls.filter(c => (c.tool === 'aws' && (c.args[1] === 'sync' || c.args[1] === 'cp') && c.files) || (c.tool === 'rclone' && c.args[0] === 'copy' && c.files))
+const uploads = (calls: Call[]) => calls.filter(c => (c.tool === 'aws' && (c.args[1] === 'sync' || c.args[1] === 'cp') && c.files) || (c.tool === 'rclone' && (c.args[0] === 'copy' || c.args[0] === 'copyto') && c.files))
 const store = (c: Call) => c.tool === 'aws' ? 's3' : 'r2'
 const typeOf = (c: Call) => c.tool === 'aws' ? c.args[c.args.indexOf('--content-type') + 1]
   : c.args.find((a, i) => c.args[i - 1] === '--header-upload' && a.startsWith('Content-Type: '))?.slice(14)
@@ -48,6 +50,13 @@ function catalog() {
 }
 
 describe('om-publish.sh: upload', () => {
+  // THE DEFAULT STORE. the branch r2-default flips this one test with the one line of the script (STORE="${OM_STORE:-both}")
+  it('the default store, with OM_STORE unset or empty, is both: R2 and S3', () => {
+    for (const env of [{ OM_STORE: '' }, { OM_STORE: undefined as unknown as string }]) {
+      const u = uploads(run([catalog(), 'indicators'], env).calls)
+      expect(u.map(store)).toEqual(['r2', 'r2', 'r2', 'r2', 'r2', 's3', 's3', 's3', 's3', 's3'])
+    }
+  })
   it('is a dry run by default, R2 first, then S3, every call in its dry-run mode', () => {
     const r = run([catalog(), 'indicators'])
     expect(r.code).toBe(0)
@@ -113,9 +122,11 @@ describe('om-publish.sh: upload', () => {
   it('a single file keeps its name, or takes --as', () => {
     const d = catalog()
     const u = uploads(run([join(d, 'README.md'), 'indicators', '--as', 'README.md']).calls)
-    expect(u.map(c => c.files)).toEqual([['README.md'], ['README.md']])
+    expect(u.map(c => c.files)).toEqual([['indicators/README.md'], ['indicators/README.md']])
     const v = uploads(run([join(d, 'coverage.parquet'), 'indicators/']).calls)
-    expect(v.map(c => c.args[2].endsWith('/') ? '' : (c.tool === 'aws' ? c.args[3] : c.args[2]))).toEqual(['r2:oceanmetrics-io-public-enam/indicators', 's3://oceanmetrics.io-public/indicators'])
+    expect(v.map(c => c.tool === 'aws' ? c.args[3] : c.args[2])).toEqual(['r2:oceanmetrics-io-public-enam/indicators/coverage.parquet', 's3://oceanmetrics.io-public/indicators/coverage.parquet'])
+    const w = uploads(run([join(d, 'coverage.parquet'), 'indicators', '--as', 'cov.parquet']).calls)
+    expect(w.map(c => c.files)).toEqual([['indicators/cov.parquet'], ['indicators/cov.parquet']])
   })
   it('--only-r2 and OM_STORE=r2 leave S3 alone; --only-s3 leaves R2 alone; a bad OM_STORE stops', () => {
     for (const r of [run([catalog(), 'indicators', '--only-r2']), run([catalog(), 'indicators'], { OM_STORE: 'r2' })]) {
@@ -189,23 +200,394 @@ describe('om-publish.sh: upload', () => {
     expect(u.map(store)).toEqual(['r2', 's3'])
     expect(u.map(c => c.files)).toEqual([['index.html'], ['index.html']])
     expect(u.map(typeOf)).toEqual(['text/html; charset=utf-8', 'text/html; charset=utf-8'])
-    expect(u[0].args[1]).toMatch(/\/g\d+$/)
-    expect(u[0].args[2]).toBe('r2:oceanmetrics-io-public-enam')
-    expect(u[0].args).toContain('--no-traverse')                  // no listing of the whole bucket
+    // one file: a single-object copy of the key, never a listing of the whole bucket
+    expect(u[0].args.slice(0, 3)).toEqual(['copyto', join(d, 'index.html'), 'r2:oceanmetrics-io-public-enam/index.html'])
     // S3: `s3 cp` of the one key, never `s3 sync` against the bucket root (it would list every object)
     expect(u[1].args.slice(0, 2)).toEqual(['s3', 'cp'])
     expect(u[1].args[3]).toBe('s3://oceanmetrics.io-public/index.html')
     expect(r.calls.some(c => c.tool === 'aws' && c.args[1] === 'sync')).toBe(false)
     expect(u[1].args).toEqual(expect.arrayContaining(['--cache-control', 'no-cache', '--content-type', 'text/html; charset=utf-8']))
-    expect(r.out).toContain('r2:oceanmetrics-io-public-enam/')
-    expect(r.out).not.toContain('//  ')
+    expect(r.out).toContain('r2:oceanmetrics-io-public-enam/index.html')
+    expect(r.out).toContain('s3://oceanmetrics.io-public/index.html')
+    expect(r.out).not.toMatch(/(enam|public)\/\//)
     for (const c of u) expect(c.args.some(a => a.startsWith('--delete'))).toBe(false)
-    // and a folder of pages: the include picks the root page alone
+    // and a folder of pages: the include picks the root page alone, copied without a listing of the whole bucket
     mkdirSync(join(d, 'gazetteer'), { recursive: true })
     writeFileSync(join(d, 'gazetteer/index.html'), '<html>g</html>')
     const f = run([d, '/', '--include', 'index.html', '--cache-control', 'no-cache'])
     expect(f.code).toBe(0)
-    expect(uploads(f.calls).flatMap(c => c.files)).toEqual(['index.html', 'index.html'])
+    const fu = uploads(f.calls)
+    expect(fu.flatMap(c => c.files)).toEqual(['index.html', 'index.html'])
+    expect(fu[0].args[0]).toBe('copy')
+    expect(fu[0].args[1]).toMatch(/\/g\d+$/)
+    expect(fu[0].args[2]).toBe('r2:oceanmetrics-io-public-enam')
+    expect(fu[0].args).toContain('--no-traverse')
+    expect(fu[1].args.slice(0, 2)).toEqual(['s3', 'cp'])
+    expect(f.out).not.toContain('//  ')
+    expect(f.calls.some(c => c.tool === 'aws' && c.args[1] === 'sync')).toBe(false)
+  })
+})
+
+// ---- one file: a single-object copy, never a sync of the prefix it lands in ----
+describe('om-publish.sh: a single file is one single-object copy per store', () => {
+  const file = (name = 'boot.json', body = '{"v":11}\n') => { const d = mkdtempSync(join(tmpdir(), 'om-publish-src-')); writeFileSync(join(d, name), body); return join(d, name) }
+
+  it('regression 2026-11-13: a file into marine-atlas/ is `rclone copyto` and `aws s3 cp` of its key; nothing lists marine-atlas/', () => {
+    const f = file()
+    const r = run([f, 'marine-atlas'])
+    expect(r.code).toBe(0)
+    expect(r.calls.map(c => [c.tool, ...c.args.slice(0, c.tool === 'aws' ? 2 : 1)])).toEqual([['rclone', 'copyto'], ['aws', 's3', 'cp']])
+    const [r2, s3] = r.calls
+    expect(r2.args.slice(0, 3)).toEqual(['copyto', f, 'r2:oceanmetrics-io-public-enam/marine-atlas/boot.json'])
+    expect(r2.args).toEqual(expect.arrayContaining(['--checksum', '--dry-run', '--header-upload', 'Content-Type: application/json']))
+    expect(s3.args.slice(0, 4)).toEqual(['s3', 'cp', f, 's3://oceanmetrics.io-public/marine-atlas/boot.json'])
+    expect(s3.args).toEqual(expect.arrayContaining(['--dryrun', '--content-type', 'application/json']))
+    // no prefix sync: no `rclone copy`, `rclone check` or `aws s3 sync`, and no argument that is the bare prefix
+    for (const c of r.calls) {
+      expect(c.args).not.toContain('r2:oceanmetrics-io-public-enam/marine-atlas')
+      expect(c.args).not.toContain('s3://oceanmetrics.io-public/marine-atlas')
+      expect(c.args.some(a => a.startsWith('--delete'))).toBe(false)
+    }
+    expect(r.out).toContain('om-publish: 1 files from')
+    expect(r.out).toContain('1 file -> r2:oceanmetrics-io-public-enam/marine-atlas/boot.json  (dry run)')
+    expect(r.out).toContain('1 file -> s3://oceanmetrics.io-public/marine-atlas/boot.json  (dry run)')
+  })
+  it('--really drops the dry-run flags; --as, a deeper prefix, the type of the published name, the headers, --size-only', () => {
+    const f = file('page.txt', '<html/>')
+    const r = run([f, 'marine-atlas/v11/app/', '--as', 'index.html', '--really', '--cache-control', 'no-cache', '--content-encoding', 'gzip', '--size-only'])
+    expect(r.code).toBe(0)
+    const [r2, s3] = uploads(r.calls)
+    expect(r.calls.length).toBe(2)
+    expect(r2.args[2]).toBe('r2:oceanmetrics-io-public-enam/marine-atlas/v11/app/index.html')
+    expect(s3.args[3]).toBe('s3://oceanmetrics.io-public/marine-atlas/v11/app/index.html')
+    expect([typeOf(r2), typeOf(s3)]).toEqual(['text/html; charset=utf-8', 'text/html; charset=utf-8'])
+    expect(r2.args).toEqual(expect.arrayContaining(['--size-only', 'Cache-Control: no-cache', 'Content-Encoding: gzip']))
+    expect(r2.args).not.toContain('--checksum')
+    expect(s3.args).toEqual(expect.arrayContaining(['--cache-control', 'no-cache', '--content-encoding', 'gzip']))
+    for (const c of [r2, s3]) expect(c.args.some(a => a === '--dry-run' || a === '--dryrun')).toBe(false)
+    expect(bytes(r2).toString()).toBe('<html/>')
+    expect(r.out).not.toContain('dry run')
+  })
+  it('--type and a name without an extension: the override, or the tool\'s guess', () => {
+    const typed = uploads(run([file('feed.xml', '<feed/>'), 'indicators/feeds', '--type', 'xml=application/atom+xml; charset=utf-8', '--only-r2']).calls)
+    expect(typed.map(typeOf)).toEqual(['application/atom+xml; charset=utf-8'])
+    const bare = run([file('credits', 'x'), 'gazetteer', '--only-r2'])
+    expect(uploads(bare.calls).map(typeOf)).toEqual([undefined])
+    expect(bare.out).toContain('r2  (guessed)  1 file -> r2:oceanmetrics-io-public-enam/gazetteer/credits')
+  })
+  it('--only-r2 sends one copyto and nothing to aws; --only-s3 one s3 cp and nothing to rclone', () => {
+    const a = run([file(), 'marine-atlas', '--only-r2', '--really'])
+    expect(a.calls.map(c => c.tool + ' ' + c.args[0])).toEqual(['rclone copyto'])
+    const b = run([file(), 'marine-atlas', '--only-s3', '--really'])
+    expect(b.calls.map(c => c.tool + ' ' + c.args.slice(0, 2).join(' '))).toEqual(['aws s3 cp'])
+  })
+  it('--keep-history asks about that key alone (--files-from-raw --no-traverse), copies it to _history/, then sends it', () => {
+    const r = run([file('versions.json', '[]'), 'gazetteer', '--keep-history', '--really'], { OM_FAKE_DIFFER: 'versions.json' })
+    expect(r.code).toBe(0)
+    expect(r.calls.map(c => c.tool + ' ' + c.args[0])).toEqual(['rclone check', 'rclone copy', 'rclone copyto', 'aws s3'])
+    const [check, hist, up] = r.calls
+    expect(check.args[2]).toBe('r2:oceanmetrics-io-public-enam/gazetteer')
+    expect(check.args).toEqual(expect.arrayContaining(['--one-way', '--no-traverse', '--files-from-raw']))
+    expect(check.list).toEqual(['versions.json'])
+    expect(hist.args.slice(0, 3)).toEqual(['copy', 'r2:oceanmetrics-io-public-enam/gazetteer', 'r2:oceanmetrics-io-public-enam/gazetteer/_history/2026-10-23'])
+    expect(hist.list).toEqual(['versions.json'])
+    expect(hist.args).toEqual(expect.arrayContaining(['--no-traverse', '--ignore-existing']))
+    expect(up.args[2]).toBe('r2:oceanmetrics-io-public-enam/gazetteer/versions.json')
+    // nothing changed: the check, no history copy
+    const same = run([file('versions.json', '[]'), 'gazetteer', '--keep-history'])
+    expect(same.calls.map(c => c.args[0])).toEqual(['check', 'copyto', 's3'])
+    expect(same.out).toContain('history: nothing overwritten')
+  })
+  it('a folder that holds one file is still a folder: synced as before', () => {
+    const d = mkdtempSync(join(tmpdir(), 'om-publish-src-'))
+    writeFileSync(join(d, 'boot.json'), '{}')
+    const u = uploads(run([d, 'marine-atlas/v11']).calls)
+    expect(u.map(c => c.args.slice(0, c.tool === 'aws' ? 2 : 1).join(' '))).toEqual(['copy', 's3 sync'])
+    expect(u.map(c => c.files)).toEqual([['boot.json'], ['boot.json']])
+  })
+})
+
+// ---- get and ls: the authoritative reads, straight from the store ----
+const R2B = 'r2/oceanmetrics-io-public-enam'
+const S3B = 's3/oceanmetrics.io-public'
+/** a fake store: the same small tree on R2 and S3 (their latest.json differ), fixed modified times */
+function stores() {
+  const d = mkdtempSync(join(tmpdir(), 'om-publish-remote-'))
+  const put = (b: string, k: string, body: string | Buffer, iso: string) => {
+    mkdirSync(join(d, b, k, '..'), { recursive: true })
+    writeFileSync(join(d, b, k), body)
+    utimesSync(join(d, b, k), new Date(iso), new Date(iso))
+  }
+  for (const [b, v] of [[R2B, 'v20261101'], [S3B, 'v20261012']]) {
+    put(b, 'obis-h3/latest.json', `{"version":"${v}"}\n`, '2026-11-03T20:51:34Z')
+    put(b, 'obis-h3/collection.json', '{"type":"Collection"}\n', '2026-11-03T20:54:16Z')
+    put(b, 'obis-h3/v20261101/files.parquet', 'PAR1', '2026-11-02T01:02:03Z')
+    put(b, 'obis-h3/v20261101/res=3/p=81.parquet', 'PAR1PAR1', '2026-11-02T04:05:06Z')
+    put(b, 'obis-h3/_history/2026-11-01/latest.json', '{"version":"v20261012"}\n', '2026-11-01T00:00:00Z')
+    put(b, 'atlas/aquamaps_native/registry_index.json', gzipSync('{"a":1}'), '2026-10-23T00:00:00Z')
+    put(b, 'index.html', '<html/>', '2026-10-23T09:37:10Z')
+  }
+  return d
+}
+const rcloneCalls = (r: ReturnType<typeof run>) => r.calls.filter(c => c.tool === 'rclone').map(c => c.args[0] + (c.args.includes('--stat') ? ' --stat' : ''))
+
+describe('om-publish.sh get: one object straight from the store', () => {
+  it('to stdout (the default and `-`): the stored bytes and nothing else, read from R2 with one stat and one copyto', () => {
+    const remote = stores()
+    for (const args of [['get', 'obis-h3/latest.json'], ['get', 'obis-h3/latest.json', '-'], ['get', '/obis-h3/latest.json']]) {
+      const r = run(args, { OM_FAKE_REMOTE: remote })
+      expect(r.code, args.join(' ')).toBe(0)
+      expect(r.out).toBe('{"version":"v20261101"}\n')
+      expect(rcloneCalls(r)).toEqual(['lsjson --stat', 'copyto'])
+      expect(r.calls[0].args).toEqual(['lsjson', '--stat', 'r2:oceanmetrics-io-public-enam/obis-h3/latest.json'])
+      expect(r.calls[1].args[1]).toBe('r2:oceanmetrics-io-public-enam/obis-h3/latest.json')
+      expect(r.calls.some(c => c.tool === 'aws')).toBe(false)
+    }
+  })
+  it('to a file, and into a folder under the key\'s own name; stdout stays empty', () => {
+    const remote = stores()
+    const out = mkdtempSync(join(tmpdir(), 'om-publish-out-'))
+    const a = run(['get', 'obis-h3/latest.json', join(out, 'last.json')], { OM_FAKE_REMOTE: remote })
+    expect(a.code).toBe(0)
+    expect(a.out).toBe('')
+    expect(readFileSync(join(out, 'last.json'), 'utf8')).toBe('{"version":"v20261101"}\n')
+    expect(a.err).toContain(`-> ${join(out, 'last.json')}`)
+    const b = run(['get', 'obis-h3/v20261101/res=3/p=81.parquet', out], { OM_FAKE_REMOTE: remote })
+    expect(b.code).toBe(0)
+    expect(readFileSync(join(out, 'p=81.parquet'), 'utf8')).toBe('PAR1PAR1')
+  })
+  it('a gzip-at-rest object comes back as stored; a _history/ key and a root key are readable', () => {
+    const remote = stores()
+    const out = mkdtempSync(join(tmpdir(), 'om-publish-out-'))
+    expect(run(['get', 'atlas/aquamaps_native/registry_index.json', join(out, 'r.json')], { OM_FAKE_REMOTE: remote }).code).toBe(0)
+    expect(gunzipSync(readFileSync(join(out, 'r.json'))).toString()).toBe('{"a":1}')
+    expect(run(['get', 'obis-h3/_history/2026-11-01/latest.json'], { OM_FAKE_REMOTE: remote }).out).toBe('{"version":"v20261012"}\n')
+    expect(run(['get', 'index.html'], { OM_FAKE_REMOTE: remote }).out).toBe('<html/>')
+  })
+  it('no such object, or a prefix: exit 4, nothing on stdout, nothing copied (rclone itself would exit 0 with nothing)', () => {
+    const remote = stores()
+    const out = mkdtempSync(join(tmpdir(), 'om-publish-out-'))
+    for (const key of ['obis-h3/no-such.json', 'obis-h3', 'obis-h3/v20261101', 'nope/deep/x.json']) {
+      const r = run(['get', key, join(out, 'x')], { OM_FAKE_REMOTE: remote })
+      expect(r.code, key).toBe(4)
+      expect(r.out).toBe('')
+      expect(r.err).toContain(`no object ${key} in r2:oceanmetrics-io-public-enam`)
+      expect(rcloneCalls(r)).toEqual(['lsjson --stat'])
+      expect(existsSync(join(out, 'x'))).toBe(false)
+    }
+    expect(run(['get', 'obis-h3/no-such.json'], { OM_FAKE_REMOTE: remote }).out).toBe('')
+  })
+  it('the store: R2 for OM_STORE unset, both or r2; S3 only for OM_STORE=s3 or --only-s3', () => {
+    const remote = stores()
+    for (const env of [{ OM_STORE: '' }, { OM_STORE: 'both' }, { OM_STORE: 'r2' }])
+      expect(run(['get', 'obis-h3/latest.json'], { OM_FAKE_REMOTE: remote, ...env }).out).toBe('{"version":"v20261101"}\n')
+    expect(run(['get', 'obis-h3/latest.json', '--only-r2'], { OM_FAKE_REMOTE: remote, OM_STORE: 's3' }).out).toBe('{"version":"v20261101"}\n')
+    for (const r of [run(['get', 'obis-h3/latest.json'], { OM_FAKE_REMOTE: remote, OM_STORE: 's3' }), run(['get', '--only-s3', 'obis-h3/latest.json'], { OM_FAKE_REMOTE: remote })]) {
+      expect(r.out).toBe('{"version":"v20261012"}\n')
+      expect(r.calls[0].args[2]).toBe('s3:oceanmetrics.io-public/obis-h3/latest.json')
+      expect(r.calls.some(c => c.tool === 'aws')).toBe(false)   // through the wrapper's s3: remote
+    }
+  })
+  it('a failing tool is exit 1 with nothing on stdout, whatever the tool\'s own code', () => {
+    const remote = stores()
+    for (const fail of ['lsjson', 'copyto']) {
+      const r = run(['get', 'obis-h3/latest.json'], { OM_FAKE_REMOTE: remote, OM_FAKE_FAIL: fail })
+      expect(r.code, fail).toBe(1)
+      expect(r.out).toBe('')
+      expect(r.err).toContain('could not read r2:oceanmetrics-io-public-enam/obis-h3/latest.json')
+    }
+  })
+  it('usage: a key is needed, without empty, . or .. segments; the upload options are refused; a missing wrapper is named', () => {
+    const remote = stores()
+    for (const args of [['get'], ['get', ''], ['get', 'a/../b'], ['get', 'a//b'], ['get', 'obis-h3/'], ['get', 'a', 'b', 'c'],
+      ['get', 'obis-h3/latest.json', '--really'], ['get', 'obis-h3/latest.json', '--keep-history'], ['get', 'obis-h3/latest.json', '--as', 'x'],
+      ['get', 'obis-h3/latest.json', '--recursive'], ['get', 'obis-h3/latest.json', '--delete']]) {
+      const r = run(args, { OM_FAKE_REMOTE: remote })
+      expect(r.code, args.join(' ')).toBe(2)
+      expect(r.out).toBe('')
+      expect(r.calls).toEqual([])
+    }
+    const w = run(['get', 'obis-h3/latest.json'], { OM_RCLONE: '/nonexistent/rclone-r2.sh', OM_STORE: 's3' })
+    expect(w.code).toBe(2)
+    expect(w.err).toContain('/nonexistent/rclone-r2.sh is missing')
+  })
+})
+
+describe('om-publish.sh ls: keys, sizes and modified times straight from the store', () => {
+  const lines = (r: ReturnType<typeof run>) => r.out.split('\n').filter(Boolean)
+  it('one prefix: "<key>\\t<size>\\t<modified UTC>" per object, whole keys, sorted; a folder is "<key>/\\t\\t"', () => {
+    const r = run(['ls', 'obis-h3'], { OM_FAKE_REMOTE: stores() })
+    expect(r.code).toBe(0)
+    expect(lines(r)).toEqual([
+      'obis-h3/_history/\t\t',
+      'obis-h3/collection.json\t22\t2026-11-03T20:54:16Z',
+      'obis-h3/latest.json\t24\t2026-11-03T20:51:34Z',
+      'obis-h3/v20261101/\t\t',
+    ])
+    expect(r.calls).toHaveLength(1)
+    const c = r.calls[0]
+    // the listing's own times in UTC (no HEAD per object), and the prefix as a folder (a trailing slash)
+    expect(c.args).toEqual(['lsf', '--format', 'pst', '--separator', '\t', '--time-format', 'RFC3339', '--use-server-modtime', 'r2:oceanmetrics-io-public-enam/obis-h3/'])
+    expect(c.tz).toBe('UTC')
+    expect(run(['ls', '/obis-h3/'], { OM_FAKE_REMOTE: stores() }).out).toBe(r.out)
+  })
+  it('--recursive: every object below at any depth, no folder lines, sorted by key', () => {
+    const r = run(['ls', '--recursive', 'obis-h3'], { OM_FAKE_REMOTE: stores() })
+    expect(r.code).toBe(0)
+    expect(lines(r)).toEqual([
+      'obis-h3/_history/2026-11-01/latest.json\t24\t2026-11-01T00:00:00Z',
+      'obis-h3/collection.json\t22\t2026-11-03T20:54:16Z',
+      'obis-h3/latest.json\t24\t2026-11-03T20:51:34Z',
+      'obis-h3/v20261101/files.parquet\t4\t2026-11-02T01:02:03Z',
+      'obis-h3/v20261101/res=3/p=81.parquet\t8\t2026-11-02T04:05:06Z',
+    ])
+    expect(r.calls[0].args).toEqual(expect.arrayContaining(['-R', '--files-only', '--use-server-modtime', 'r2:oceanmetrics-io-public-enam/obis-h3/']))
+    const deep = run(['ls', 'obis-h3/v20261101', '-r'], { OM_FAKE_REMOTE: stores() })
+    expect(lines(deep).map(l => l.split('\t')[0])).toEqual(['obis-h3/v20261101/files.parquet', 'obis-h3/v20261101/res=3/p=81.parquet'])
+    expect(r.calls.some(c => c.tool === 'aws')).toBe(false)
+  })
+  it('the bucket root: `ls /` lists it; `ls --recursive /` is refused before any call', () => {
+    const r = run(['ls', '/'], { OM_FAKE_REMOTE: stores() })
+    expect(lines(r)).toEqual(['atlas/\t\t', 'index.html\t7\t2026-10-23T09:37:10Z', 'obis-h3/\t\t'])
+    expect(r.calls[0].args.at(-1)).toBe('r2:oceanmetrics-io-public-enam/')
+    const no = run(['ls', '--recursive', '/'], { OM_FAKE_REMOTE: stores() })
+    expect(no.code).toBe(2)
+    expect(no.err).toContain('the whole bucket is not listed')
+    expect(no.calls).toEqual([])
+  })
+  it('nothing under the prefix: no line, exit 0; the key of one object lists that object', () => {
+    const none = run(['ls', 'obis-h3/v99999999'], { OM_FAKE_REMOTE: stores() })
+    expect(none.code).toBe(0)
+    expect(none.out).toBe('')
+    for (const extra of [[], ['--recursive']]) {
+      const one = run(['ls', ...extra, 'obis-h3/v20261101/files.parquet'], { OM_FAKE_REMOTE: stores() })
+      expect(one.code).toBe(0)
+      expect(lines(one)).toEqual(['obis-h3/v20261101/files.parquet\t4\t2026-11-02T01:02:03Z'])
+    }
+    expect(lines(run(['ls', 'index.html'], { OM_FAKE_REMOTE: stores() }))).toEqual(['index.html\t7\t2026-10-23T09:37:10Z'])
+  })
+  it('the store: R2 unless OM_STORE=s3 or --only-s3; a failing tool is exit 1; usage errors are exit 2 with no call', () => {
+    const s3 = run(['ls', 'obis-h3', '--only-s3'], { OM_FAKE_REMOTE: stores() })
+    expect(s3.calls[0].args.at(-1)).toBe('s3:oceanmetrics.io-public/obis-h3/')
+    expect(s3.calls.some(c => c.tool === 'aws')).toBe(false)
+    expect(run(['ls', 'obis-h3'], { OM_FAKE_REMOTE: stores(), OM_STORE: 'both' }).calls[0].args.at(-1)).toBe('r2:oceanmetrics-io-public-enam/obis-h3/')
+    const fail = run(['ls', 'obis-h3'], { OM_FAKE_REMOTE: stores(), OM_FAKE_FAIL: 'lsf' })
+    expect(fail.code).toBe(1)
+    expect(fail.out).toBe('')
+    for (const args of [['ls'], ['ls', 'a', 'b'], ['ls', 'a/../b'], ['ls', 'a//b'], ['ls', 'obis-h3', '--really'], ['ls', 'obis-h3', '--delete'], ['ls', 'obis-h3', '--include', '*.json']]) {
+      const r = run(args, { OM_FAKE_REMOTE: stores() })
+      expect(r.code, args.join(' ')).toBe(2)
+      expect(r.calls).toEqual([])
+    }
+    // --recursive belongs to ls alone
+    expect(run([catalog(), 'indicators', '--recursive']).code).toBe(2)
+  })
+  it('there is no rm: om-publish never deletes', () => {
+    const r = run(['rm', 'obis-h3/latest.json'], { OM_FAKE_REMOTE: stores() })
+    expect(r.code).toBe(2)                       // `rm` is no verb: a local path that does not exist
+    expect(r.calls).toEqual([])
+    // no call of either tool that removes or moves an object
+    expect(readFileSync(SCRIPT, 'utf8')).not.toMatch(/(RCLONE"|args=\()\s*(delete|deletefile|purge|rmdirs?|sync|move|moveto)\b|\bs3 (rm|mv)\b|s3api delete/)
+  })
+})
+
+// ---- R2 alone: no AWS anywhere ----
+describe('om-publish.sh: OM_STORE=r2 never touches AWS (no `aws`, no s3: remote), in any mode', () => {
+  beforeAll(() => { execFileSync('npm', ['run', 'build', '-w', 'packages/status', '-w', 'packages/catalog'], { cwd: ROOT, stdio: 'pipe' }) }, 180_000)
+  /** the fake stores with a release to re-publish and JSON to rewrite on R2 */
+  function r2Remote() {
+    const d = stores()
+    writeFileSync(join(d, R2B, 'obis-h3/collection.json'), `{"links":[{"href":"${S3}/obis-h3/latest.json"}]}\n`)
+    writeFileSync(join(d, R2B, 'obis-h3/collection.json.meta.json'), JSON.stringify({ 'content-type': 'application/json' }))
+    return d
+  }
+  function release() {
+    const d = mkdtempSync(join(tmpdir(), 'om-publish-src-'))
+    mkdirSync(join(d, 'species'), { recursive: true })
+    writeFileSync(join(d, 'species/p=1.parquet'), 'PAR1')
+    writeFileSync(join(d, 'release.json'), '{}')
+    return d
+  }
+  // every `aws` call fails (a host without AWS credentials), so a run that needed one could not exit 0
+  const NO_AWS = { OM_STORE: 'r2', OM_FAKE_AWS_FAIL: '1', AWS_ACCESS_KEY_ID: '', AWS_SECRET_ACCESS_KEY: '', AWS_PROFILE: '',
+    AWS_SHARED_CREDENTIALS_FILE: '/dev/null', AWS_CONFIG_FILE: '/dev/null' }
+  const modes: [string, () => [string[], Record<string, string>?]][] = [
+    ['a folder, dry run', () => [[catalog(), 'indicators']]],
+    ['a folder, --really, history, two files differ', () => [[catalog(), 'indicators', '--really', '--keep-history'], { OM_FAKE_DIFFER: 'indicators.json,coverage.parquet' }]],
+    ['a release with immutable keys (the guard looks)', () => [[release(), 'obis-h3/v20261201', '--really']]],
+    ['an immutable rewrite allowed', () => [[release(), 'obis-h3/v20261201', '--really', '--allow-immutable-rewrite'], { OM_FAKE_DIFFER: 'species/p=1.parquet' }]],
+    ['one file, dry run', () => [[join(catalog(), 'README.md'), 'indicators']]],
+    ['one file, --really, history', () => [[join(catalog(), 'indicators.json'), 'indicators', '--really', '--keep-history'], { OM_FAKE_DIFFER: 'indicators.json' }]],
+    ['one immutable file', () => [[join(release(), 'species/p=1.parquet'), 'obis-h3/v20261201/species', '--really']]],
+    ['the bucket root page', () => [[(() => { const d = catalog(); writeFileSync(join(d, 'index.html'), '<html/>'); return join(d, 'index.html') })(), '/', '--really']]],
+    ['get to stdout', () => [['get', 'obis-h3/latest.json']]],
+    ['ls', () => [['ls', 'obis-h3']]],
+    ['ls --recursive', () => [['ls', '--recursive', 'obis-h3']]],
+    ['rewrite, dry run', () => [['rewrite', '--from', 's3', '--to', 'storage', 'obis-h3']]],
+    ['rewrite, --really', () => [['rewrite', '--from', 's3', '--to', 'storage', '--really', 'obis-h3'], { OM_FAKE_DIFFER: 'x' }]],
+  ]
+  for (const [name, f] of modes) {
+    it(name, () => {
+      const [args, env] = f()
+      const r = run(args, { OM_FAKE_REMOTE: r2Remote(), ...NO_AWS, ...env })
+      expect(r.code, r.err).toBe(0)
+      expect(r.calls.length).toBeGreaterThan(0)
+      expect(r.calls.filter(c => c.tool === 'aws')).toEqual([])
+      for (const c of r.calls) expect(c.args.filter(a => /^s3:|s3:\/\//.test(a)), c.args.join(' ')).toEqual([])
+      expect(r.out + r.err).not.toContain('s3://')
+    })
+  }
+  it('--only-r2 is the same promise as OM_STORE=r2', () => {
+    const r = run([catalog(), 'indicators', '--really', '--keep-history', '--only-r2'], { ...NO_AWS, OM_STORE: 'both' })
+    expect(r.code).toBe(0)
+    expect(r.calls.filter(c => c.tool === 'aws' || c.args.some(a => /^s3:/.test(a)))).toEqual([])
+  })
+  it('the counter-proof: with both stores that same host fails at the first aws call (exit 97, not 0)', () => {
+    const r = run([catalog(), 'indicators', '--really'], { ...NO_AWS, OM_STORE: 'both' })
+    expect(r.code).toBe(97)
+    expect(r.calls.some(c => c.tool === 'aws')).toBe(true)
+  })
+})
+
+// ---- the end of the S3 bucket ----
+describe('om-publish.sh: OM_S3_RETIRED=1 refuses the stores s3 and both', () => {
+  const RETIRED = { OM_S3_RETIRED: '1' }
+  it('s3, both and the unset default stop with exit 2 and a message naming the way out, before any call, in every mode', () => {
+    const remote = stores()
+    const commands = [[catalog(), 'indicators'], [catalog(), 'indicators', '--really'], [join(catalog(), 'README.md'), 'indicators'],
+      ['get', 'obis-h3/latest.json'], ['ls', 'obis-h3'], ['ls', '--recursive', 'obis-h3'], ['rewrite', '--from', 's3', '--to', 'storage', 'obis-h3']]
+    for (const env of [{ OM_STORE: 's3' }, { OM_STORE: 'both' }, { OM_STORE: '' }]) {
+      for (const args of commands) {
+        const r = run(args, { OM_FAKE_REMOTE: remote, ...RETIRED, ...env })
+        const what = `${JSON.stringify(env)} ${args.slice(-2).join(' ')}`
+        expect(r.code, what).toBe(2)
+        expect(r.err, what).toContain('the S3 bucket oceanmetrics.io-public is retired (OM_S3_RETIRED=1)')
+        expect(r.err, what).toContain('set OM_STORE=r2 or pass --only-r2')
+        expect(r.out).toBe('')
+        expect(r.calls, what).toEqual([])
+      }
+    }
+    const only = run([catalog(), 'indicators', '--only-s3'], { ...RETIRED, OM_STORE: 'r2' })
+    expect(only.code).toBe(2)
+    expect(only.err).toContain("the store is 's3'")
+    expect(only.calls).toEqual([])
+  })
+  it('OM_STORE=r2 and --only-r2 run as ever, and nothing reaches S3', () => {
+    const remote = stores()
+    for (const [args, env] of [[[catalog(), 'indicators', '--really'], { OM_STORE: 'r2' }], [[catalog(), 'indicators', '--really', '--only-r2'], { OM_STORE: 'both' }],
+      [['get', 'obis-h3/latest.json'], { OM_STORE: 'r2' }], [['ls', 'obis-h3', '--only-r2'], { OM_STORE: '' }]] as [string[], Record<string, string>][]) {
+      const r = run(args, { OM_FAKE_REMOTE: remote, ...RETIRED, ...env })
+      expect(r.code, args.join(' ')).toBe(0)
+      expect(r.calls.length).toBeGreaterThan(0)
+      expect(r.calls.filter(c => c.tool === 'aws' || c.args.some(a => /^s3:/.test(a)))).toEqual([])
+    }
+  })
+  it('only the value 1 retires: unset, empty and 0 leave both stores', () => {
+    for (const v of ['', '0']) {
+      const r = run([catalog(), 'indicators'], { OM_S3_RETIRED: v })
+      expect(r.code, v).toBe(0)
+      expect(uploads(r.calls).filter(c => store(c) === 's3').length).toBe(5)
+    }
   })
 })
 
@@ -279,6 +661,8 @@ describe('om-publish.sh rewrite', () => {
 // scripts/om-publish/staging-plan.golden.json was recorded from the per-file implementation (one subprocess per file,
 // 13,000 files a minute) before staging became one pass (awk for the types, perl for the symlinks). A change to the plan
 // is a change to what reaches the bucket: regenerate it only on purpose (UPDATE_GOLDEN=1 npx vitest run scripts/om-publish.test.ts)
+// regenerated on purpose 2026-12-03 for one scenario, "one file with --as": a single file is now `rclone copyto` and
+// `aws s3 cp` of its key (the same bytes, key and headers; no staged folder, no listing). the other six are unchanged
 const GOLDEN = join(ROOT, 'scripts/om-publish/staging-plan.golden.json')
 
 /** a deterministic tree with the awkward names: upper-case and missing extensions, a dotted folder, spaces, .DS_Store */
@@ -427,5 +811,14 @@ describe('om-publish.sh: an immutable key is not overwritten with different byte
     expect(r.code).toBe(3)
     expect(r.err).toContain('obis-h3/v20261012/x.parquet')
     expect(checks(r)[0].args).toContain('s3:oceanmetrics.io-public/obis-h3/v20261012')
+    // one file: the check asks about that key alone, it does not list the release folder
+    expect(checks(r)[0].args).toContain('--no-traverse')
+    expect(checks(r)[0].list).toEqual(['x.parquet'])
+    expect(uploads(r.calls)).toEqual([])
+    // a folder is checked against the listing, as before
+    const folder = run([d, 'obis-h3/v20261012'], { OM_FAKE_DIFFER: 'files.parquet' })
+    expect(folder.code).toBe(3)
+    expect(checks(folder)[0].args).not.toContain('--no-traverse')
+    expect(checks(folder)[0].list).toBeUndefined()
   })
 })

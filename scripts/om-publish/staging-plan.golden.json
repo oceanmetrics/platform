@@ -4611,15 +4611,15 @@
  {
   "name": "one file with --as",
   "code": 0,
-  "out": "om-publish: 1 files from <SRC>/collection.json -> atlas/ on r2 s3 (dry run; --really to upload)\nr2  application/json  1 files -> r2:oceanmetrics-io-public-enam/atlas/  (dry run)\ns3  application/json  1 files -> s3://oceanmetrics.io-public/atlas/  (dry run)\n",
+  "out": "om-publish: 1 files from <SRC>/collection.json -> atlas/ on r2 s3 (dry run; --really to upload)\nr2  application/json  1 file -> r2:oceanmetrics-io-public-enam/atlas/catalog.json  (dry run)\ns3  application/json  1 file -> s3://oceanmetrics.io-public/atlas/catalog.json  (dry run)\n",
   "err": "",
   "calls": [
    {
     "tool": "rclone",
     "args": [
-     "copy",
-     "<TMP>/g1",
-     "r2:oceanmetrics-io-public-enam/atlas",
+     "copyto",
+     "<SRC>/collection.json",
+     "r2:oceanmetrics-io-public-enam/atlas/catalog.json",
      "--copy-links",
      "--stats-one-line",
      "--stats",
@@ -4632,7 +4632,7 @@
      "--dry-run"
     ],
     "files": [
-     "catalog.json"
+     "atlas/catalog.json"
     ],
     "text": [
      "Y29sbGVjdGlvbi5qc29u"
@@ -4642,9 +4642,9 @@
     "tool": "aws",
     "args": [
      "s3",
-     "sync",
-     "<TMP>/g1",
-     "s3://oceanmetrics.io-public/atlas",
+     "cp",
+     "<SRC>/collection.json",
+     "s3://oceanmetrics.io-public/atlas/catalog.json",
      "--no-progress",
      "--content-type",
      "application/json",
@@ -4653,7 +4653,7 @@
      "--dryrun"
     ],
     "files": [
-     "catalog.json"
+     "atlas/catalog.json"
     ],
     "text": [
      "Y29sbGVjdGlvbi5qc29u"

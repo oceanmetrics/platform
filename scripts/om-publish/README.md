@@ -8,8 +8,14 @@ wrapper `~/.config/oceanmetrics/rclone-r2.sh` (which sources `r2.env`), S3 throu
 
 ```sh
 scripts/om-publish.sh [options] <local dir|file> <prefix>      # <prefix> `/` is the bucket root: only the key index.html
+scripts/om-publish.sh get [--only-s3] <key> [<dest>|-]         # one object straight from the store (R2), to a file or stdout
+scripts/om-publish.sh ls [--recursive] [--only-s3] <prefix>    # keys, sizes and modified times straight from the store (R2)
 scripts/om-publish.sh rewrite --from <host> --to <host> [options] <key.json|prefix>...
 ```
+
+The verbs are `get`, `ls` and `rewrite`; anything else is a publish. There is **no `rm`**: om-publish never deletes
+(a prune is a separate, reviewed `rclone delete --dry-run` per prefix). The end of the S3 bucket is in
+[docs/storage-r2-only.md](../../docs/storage-r2-only.md): the runbook, `OM_S3_RETIRED` and the default store.
 
 | option | what it does |
 |---|---|
@@ -32,10 +38,72 @@ application/atom+xml, `xml` application/xml, `md` text/markdown, `csv` text/csv,
 (phase, type) group is staged as a folder of symlinks and uploaded by one `rclone copy --copy-links` and one
 `aws s3 sync`, so both stores get the same files with the same headers.
 
-Exit codes: 0 ok, 1 a tool failed, 2 usage or a missing file, 3 an immutable key would be overwritten with different bytes.
+Exit codes: 0 ok, 1 a tool failed, 2 usage or a missing file, 3 an immutable key would be overwritten with different
+bytes, 4 `get`: no such object.
 
 Environment: `OM_STORE`, `OM_S3_BUCKET`, `OM_R2_BUCKET`, `OM_RCLONE` (the wrapper; a missing one stops with its name),
-`OM_AWS`, `OM_CATALOG_CLI` (`packages/catalog/dist/cli.js`), `OM_HISTORY_DATE`.
+`OM_AWS`, `OM_CATALOG_CLI` (`packages/catalog/dist/cli.js`), `OM_HISTORY_DATE`, `OM_S3_RETIRED` (below).
+
+## One file
+
+A source that is one file is sent by a single-object copy, `rclone copyto <file> r2:<bucket>/<prefix>/<name>` and
+`aws s3 cp <file> s3://<bucket>/<prefix>/<name>`, with the same content type (by the published name), headers,
+`--checksum` or `--size-only`, and dry-run flags as a folder. The store is asked about that key alone (a HEAD).
+Until 2026-12-03 the file was staged as a folder of one and synced like any folder, so `rclone copy` and
+`aws s3 sync` listed the whole destination prefix first: a `boot.json` into `marine-atlas/` listed all of
+`marine-atlas/` on both stores (the msens session, 2026-11-13). `--keep-history` and the immutable guard ask about
+that key alone too (`rclone check --files-from-raw <the name> --no-traverse`, 0.5 s against `marine-atlas/` on
+2026-12-03 instead of a listing). A folder is synced as before, a folder holding one file included; the folder
+form of the root page (`--include index.html OUT /`) keeps its `--no-traverse` copy. One difference on S3 only:
+`aws s3 cp` always sends the file, where `aws s3 sync` skipped one of the same size and time; R2 still skips
+identical bytes.
+
+## get and ls: reading the store itself
+
+For a build that must compare with what it last published, or list a tree: the authoritative answer, straight from
+the store's own API with the publisher's credentials, never through the storage Worker, its 60-second listing cache
+or the edge cache of an immutable key. Both read **R2**, unless the store is `s3` alone (`--only-s3`, `OM_STORE=s3`);
+`both` reads R2. They change nothing and have no dry run; an upload option (`--really`, `--keep-history`, ...) is
+refused.
+
+```sh
+scripts/om-publish.sh get indicators/indicators.json | jq .version     # to stdout
+scripts/om-publish.sh get obis-h3/latest.json last/latest.json         # to a file (or into a folder, under its own name)
+scripts/om-publish.sh ls obis-h3                                       # what is directly under obis-h3/
+scripts/om-publish.sh ls --recursive obis-h3/v20261101 | wc -l         # every object of a release
+```
+
+- **`get <key> [<dest>|-]`** writes the stored bytes of one object. To stdout the object is fetched whole to a
+  temporary file first (rclone checks its size and MD5), so a failed read prints nothing instead of a truncated body.
+  A gzip-at-rest object (`Content-Encoding: gzip`) comes as stored, gzipped: pipe it through `gunzip`. **No such
+  object is exit 4**, with nothing written; a prefix is exit 4 too (`ls` lists it). rclone itself answers a missing
+  key as an empty folder with exit 0 (`rclone cat` prints nothing, `rclone copyto` copies nothing), so `get` asks
+  first (`rclone lsjson --stat`, one HEAD) and a build can tell "not published yet" (4) from "the store did not
+  answer" (1).
+- **`ls <prefix>`** prints one line per entry directly under the prefix, sorted by key:
+  `<key><TAB><size in bytes><TAB><modified>`. The key is whole (from the bucket root), so a line feeds `get`; the
+  time is when the store received the object (`--use-server-modtime`: the listing's own `LastModified`, the Worker's
+  `uploaded`, no HEAD per object), UTC, RFC 3339. A folder is `<key>/<TAB><TAB>`. `ls /` lists the bucket root. The
+  key of one object lists that object. Nothing there prints nothing and exits 0.
+- **`ls --recursive <prefix>`** (`-r`) prints every object under the prefix at any depth, one line each, no folder
+  lines. The bucket root is refused (it would list every object of the bucket).
+
+The Worker has the same listing for a client without credentials (`?format=json&recursive=1`, places
+`worker/README.md`, "Listings"); a publisher uses `ls`, which is not rate limited and not cached.
+
+## R2 alone, and the end of S3
+
+- **`OM_STORE=r2` (or `--only-r2`) needs no AWS at all.** Every call goes through the rclone wrapper to the remote
+  `r2:`; neither `aws` nor the wrapper's `s3:` remote is touched, in any mode (folder, one file, `--keep-history`, the
+  immutable guard, the root page, `get`, `ls`, `rewrite`). `scripts/om-publish.test.ts` runs each of them on a host
+  whose `aws` fails on every call and asserts exit 0, no `aws` call and no `s3:` argument. Reading the script on
+  2026-12-03 found no path where R2 alone reached for AWS; the test keeps it so.
+- **`OM_S3_RETIRED=1`** is the switch for the day the bucket is gone: with it the stores `s3` and `both` (an unset
+  `OM_STORE` too, while the default is `both`) are refused with exit 2 and a message naming the way out, before any
+  call, in every mode. Set it where the publishers get their environment, together with `OM_STORE=r2`; a caller that
+  still asks for S3 then fails loudly instead of half-publishing. Only the value `1` retires.
+- **The default store** is `both` on this branch. The branch `r2-default` holds the one-line flip to `r2`
+  (`STORE="${OM_STORE:-r2}"`), to land at the moment the mirror stops; the order is in the runbook.
 
 **Before the cutover, R2 is still the hourly mirror of S3.** `~/.config/oceanmetrics/r2sync.sh` (launchd
 `io.oceanmetrics.r2sync`, in no repo) runs `rclone copy --checksum` per prefix with `--filter '- _history/**'`. It ran
@@ -139,7 +207,13 @@ apps rebase them with `rewriteStorageUrls` at read).
 a folder. It asserts the dry-run default, R2 before S3, no `--delete` and no `rclone sync`, the content types, the
 headers, `--last`, the filters, `--as`, the stores, the history copy and its key, the missing wrapper, the refused
 prefixes, and `rewrite` (the counts, a gzip JSON, `--depth`, and `--really` uploading only the changed files with their
-own headers).
+own headers). Since 2026-12-03 also: the single-object copy of one file (no listing of the prefix, the history and
+immutable checks by key), `get` (stdout, a file, a folder, a gzip object, exit 4 for a missing key or a prefix, exit 1
+for a failing tool), `ls` and `ls --recursive` (the exact lines, UTC, the refused root), R2 alone on a host without
+AWS in thirteen modes, and `OM_S3_RETIRED`. The harness pins `OM_STORE=both` and clears `OM_S3_RETIRED`, so the suite
+passes on a publisher's host whatever its environment says; one test, "the default store", runs with `OM_STORE`
+unset. The fake rclone mirrors what the real one does with a missing object (exit 0 and nothing), checked against R2
+on the mini (rclone 1.75.1, 2026-12-03).
 
 ## Migration: the publish scripts it replaces
 

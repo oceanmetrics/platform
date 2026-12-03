@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 // a fake aws for scripts/om-publish.test.ts: records each call as a JSON line in $OM_FAKE_LOG, with the files of the
-// local source folder of `s3 sync`
+// local source folder of `s3 sync`. $OM_FAKE_AWS_FAIL=1 makes every call fail (exit 97) after it is recorded: a host
+// without AWS credentials
 import fs from 'node:fs'
 import path from 'node:path'
 const args = process.argv.slice(2)
@@ -9,3 +10,4 @@ const rec = { tool: 'aws', args }
 if (args[0] === 's3' && args[1] === 'cp' && fs.existsSync(args[2])) { rec.files = [args[3].split('/').slice(3).join('/')]; rec.text = [fs.readFileSync(args[2]).subarray(0, 200).toString('base64')] }
 if (args[0] === 's3' && args[1] === 'sync' && fs.existsSync(args[2])) { rec.files = files(args[2]); rec.text = rec.files.map(f => fs.readFileSync(path.join(args[2], f)).subarray(0, 200).toString('base64')) }
 fs.appendFileSync(process.env.OM_FAKE_LOG, JSON.stringify(rec) + '\n')
+if (process.env.OM_FAKE_AWS_FAIL === '1') { console.error('fake aws: Unable to locate credentials'); process.exit(97) }
