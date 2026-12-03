@@ -1,6 +1,11 @@
 # local end-to-end run of stacsdm4py against the om-sdm-publish Worker on 127.0.0.1 (docs/local-e2e.md):
 # one Parquet table keyed to H3 cells with a mean and its standard error, listed as two assets that share an href
 import hashlib, json, os, shutil, urllib.request
+
+# a public bucket address (r2.dev) answers 403 to urllib's default user agent, so name the client
+_opener = urllib.request.build_opener()
+_opener.addheaders = [("User-Agent", "om-sdm-publish-e2e")]
+urllib.request.install_opener(_opener)
 from pathlib import Path
 
 import pandas as pd
