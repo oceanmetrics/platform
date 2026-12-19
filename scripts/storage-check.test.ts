@@ -32,7 +32,7 @@ function healthy(): Rule[] {
     part('/basemap/gebco/far.pmtiles$', 'application/vnd.pmtiles'),
     ok('/indicators/indicators.json$', { 'content-type': 'application/json' }),
     part('/indicators/coverage.parquet$', 'application/vnd.apache.parquet'),
-    ok('/indicators/feeds/place=NMS:CINMS.xml$', { 'content-type': 'application/atom+xml' }),
+    ok('/indicators/feeds/place=ONMS:CINMS.xml$', { 'content-type': 'application/atom+xml' }),
     ok('/atlas/catalog.json$', { 'content-type': 'application/json' }),
     part('/atlas/aquamaps_eov/score_risk_3857.tif$', 'image/tiff'),
     ok('/obis-h3/collection.json$', { 'content-type': 'application/json' }),
@@ -90,7 +90,7 @@ describe('storage-check.sh: a healthy host', () => {
   it('asks for exactly the paths of the plan, with the ranges, and never follows a redirect', () => {
     const r = run([H + '/'])
     const gets = r.calls.filter(c => c.method === 'GET').map(c => c.url.replace(H + '/', ''))
-    for (const p of ['gazetteer/index/layers.json', 'basemap/gebco/far.pmtiles', 'indicators/feeds/place=NMS:CINMS.xml', 'atlas/aquamaps_eov/score_risk_3857.tif',
+    for (const p of ['gazetteer/index/layers.json', 'basemap/gebco/far.pmtiles', 'indicators/feeds/place=ONMS:CINMS.xml', 'atlas/aquamaps_eov/score_risk_3857.tif',
       'obis-h3/latest.json', 'marine-atlas/', 'marine-atlas/tables/cog_3857.parquet', 'marine-atlas/v7/app/boot.json', 'backups/', 'backups/msens_20260623.sql.gz', 'atlas-restricted/x',
       'unlisted/gazetteer/mr_eez/places.parquet']) expect(gets).toContain(p)
     expect(r.calls.filter(c => c.url.endsWith('places_index.parquet') && c.sent.range === 'bytes=0-16383').length).toBe(6)
@@ -119,7 +119,7 @@ describe('storage-check.sh: each rule fails alone', () => {
     expect(row(r.out, '3')).toMatch(/FAIL content-type application\/octet-stream/)
   })
   it('4c: the Atom feed with the wrong type; 4a and 4b a 404', () => {
-    expect(row(run([H], broken({ match: 'NMS:CINMS.xml$', status: 200, headers: { 'content-type': 'text/xml' } })).out, '4c')).toMatch(/FAIL content-type text\/xml/)
+    expect(row(run([H], broken({ match: 'place=ONMS:CINMS.xml$', status: 200, headers: { 'content-type': 'text/xml' } })).out, '4c')).toMatch(/FAIL content-type text\/xml/)
     const r = run([H], broken({ match: 'indicators.json$', status: 404 }, { match: 'coverage.parquet$', status: 404 }))
     expect(row(r.out, '4a')).toMatch(/FAIL status 404 \(want 200\)/)
     expect(row(r.out, '4b')).toMatch(/FAIL status 404 \(want 206\)/)

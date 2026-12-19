@@ -83,7 +83,7 @@ ROWS='1|layers.json, keyless|gazetteer/index/layers.json||200|application/json|a
 3|pmtiles range|basemap/gebco/far.pmtiles|0-16383|206|application/vnd.pmtiles|content-range|
 4a|indicators.json|indicators/indicators.json||200|-||
 4b|coverage.parquet range|indicators/coverage.parquet|0-16383|206|-|content-range|
-4c|atom feed|indicators/feeds/place=NMS:CINMS.xml||200|application/atom+xml||
+4c|atom feed|indicators/feeds/place=ONMS:CINMS.xml||200|application/atom+xml||
 5a|atlas/catalog.json|atlas/catalog.json||200|-||
 5b|aquamaps COG range|atlas/aquamaps_eov/score_risk_3857.tif|0-16383|206|-|content-range|
 6a|obis-h3/collection.json|obis-h3/collection.json||200|-||

@@ -107,7 +107,7 @@ scripts/storage-check.sh https://om-gazetteer.ben-f07.workers.dev --compare http
 | 1 | `gazetteer/index/layers.json`, keyless | 200, `application/json`, `Access-Control-Allow-Origin` |
 | 2 | `gazetteer/index/places_index.parquet`, `Range: bytes=0-16383` | 206, `Content-Range`, `Accept-Ranges` |
 | 3 | `basemap/gebco/far.pmtiles`, Range | 206, `application/vnd.pmtiles` |
-| 4a-c | `indicators/indicators.json`; `indicators/coverage.parquet` (Range); `indicators/feeds/place=NMS:CINMS.xml` | 200; 206; 200 `application/atom+xml` |
+| 4a-c | `indicators/indicators.json`; `indicators/coverage.parquet` (Range); `indicators/feeds/place=ONMS:CINMS.xml` (the feed of a sanctuary under its `noaa_sanctuaries` id; `place=NMS:CINMS.xml` until the catalog was rebuilt with the one sanctuary collection) | 200; 206; 200 `application/atom+xml` |
 | 5a-b | `atlas/catalog.json`; `atlas/aquamaps_eov/score_risk_3857.tif` (Range) | 200; 206 |
 | 6a-b | `obis-h3/collection.json`; `obis-h3/latest.json` | 200; 200 |
 | 7a-c | `marine-atlas/` (html); `marine-atlas/stac/catalog.json`; `marine-atlas/tables/cog_3857.parquet` (Range) | 200 html; 200; 206 |
