@@ -31,6 +31,16 @@ Rscript packages/status/fixtures/ecoidx/build_iea_sd_fixtures.R ~/Github/noaa-ie
   (NA rows count), the SD is the sample SD, a change of exactly 1 SD is not a change.
 - **`places` is the gazetteer client** (moved from `oceanmetrics/places` `client/`); its tests serve `test/fixtures/`
   over a local HTTP server.
+- **The one sanctuary collection has one alias, `@oceanmetrics/places/alias`** (places 0.6.0; a module with no imports):
+  the sanctuaries are the collection `noaa_sanctuaries` with ids `ONMS:<CODE>`, and the legacy `places` / `NMS:<CODE>`
+  are read as them (`canonicalPlaceId`, `canonicalColl`, `samePlaceId`, `sameColl`). `catalog` depends on `places` for
+  that subpath alone and builds its rule form on it (`@oceanmetrics/catalog/report`: `canonicalRule`, `canonicalRules`,
+  `sameRules`, `SANCTUARIES_RULE`, `DEFAULT_RULES` = `coll:noaa_sanctuaries` since 0.7.0); `matchPlaces` compares
+  canonical forms on both sides and rewrites nothing, so an old link or stored subscription and a new one select the
+  same places from a catalog with either ids. Never write the prefix or the slug rule a second time: import it. The
+  places client reads a name as given while the gazetteer still publishes it, else its canonical form (README "Old ids
+  and slugs"); the layer-slug functions, `/cards` and `/changes` alias nothing. So the build order is status and
+  places, then catalog (`npm run build` does it).
 - **`catalog` holds the STAC layer profiles** and the values contract (`values-row`, `values-provenance`): one self-contained JSON Schema per profile in `packages/catalog/schemas/`,
   read at run time by `@oceanmetrics/catalog/validate` (ajv, Node only, never imported by the index) and by the Python
   `om_extract.schemas`. Fixtures in `fixtures/<name>/{valid,invalid}/`, the expected errors in `invalid.json`; the test

@@ -6,11 +6,11 @@ rule or a reader is written once.
 
 | package | what it holds | status (2026-10-22) |
 |---|---|---|
-| [`@oceanmetrics/places`](packages/places/) | client for the places gazetteer: layers manifest, MapLibre layers from PMTiles, parquet search and lookups, credits | moved in at 0.5.0 from `oceanmetrics/places` `client/` |
+| [`@oceanmetrics/places`](packages/places/) | client for the places gazetteer: layers manifest, MapLibre layers from PMTiles, parquet search and lookups, credits | 0.6.0 (2026-12-19, unreleased): `@oceanmetrics/places/alias`, the one sanctuary collection (`noaa_sanctuaries`, `ONMS:<CODE>`; the legacy `places`, `NMS:<CODE>` read as it); moved in at 0.5.0 from `oceanmetrics/places` `client/` |
 | [`@oceanmetrics/status`](packages/status/) | the status methods (`iea-sd`, `names-pct`, `values`), the period grid, sentences and alt text, the quadrant plot rules | moved in at 0.1.0 from `oceanmetrics/indicators` `src/status/`, with the ecoidx cross-check fixture |
 | [`@oceanmetrics/map`](packages/map/) | the map stack: MapLibre 6 setup, the bathymetric basemap, the ramps, the layer slot contract and its providers (grid slice, COG, H3) | 0.2.0 (2026-10-23, build week 2 step 1; 0.1.0 was the scaffold); the basemap tiers are built by `scripts/basemap/build_gebco.sh`, not uploaded yet |
 | [`@oceanmetrics/engine`](packages/engine/) | the browser engine: the place mask, the lobes, ERDDAP requests, the SQL templates shared with `om_extract`, DuckDB-WASM statistics, the chunked live preview and the map's grid slice | 0.1.0 (2026-10-23, build week 2 step 2b): moved from erddap-places (the frozen original); `indicators` is its first consumer (step 2c); not in the Day 5 publish |
-| [`@oceanmetrics/catalog`](packages/catalog/) | the catalog contracts: the STAC layer profiles (JSON Schemas, types, a validator, the `om-catalog` CLI), the values contract, and the indicators readers and cards (`/indicators`, `/cards`), the change feed (`/changes`) and the report rules (`/report`) | 0.6.0 (2026-10-23, build week 6 step 0, unreleased): `DEFAULT_STORAGE_HOST` is `storage.oceanmetrics.io` (the cutover); 0.5.1: `/storage` (the hosts, `storageUrl`, `rewriteStorageUrls`, `om-catalog rewrite-storage`); 0.5.0 (build week 5 step 0): `/changes` (`diffCoverage`, `changeSentence`, `atomFeed`, `feedsFor`), `/report` (the selection rules moved from indicators) and the `changes-row`, `changes-latest`, `feeds-index` and `alerts-subscription` schemas; 0.4.0: the `h3` profile 1.1 (period sets for decades and years, the species table's first and last year, `h3:heads`, `row_group_rows`); 0.3.0: the indicator cards shared by the indicators viewer and the places record page |
+| [`@oceanmetrics/catalog`](packages/catalog/) | the catalog contracts: the STAC layer profiles (JSON Schemas, types, a validator, the `om-catalog` CLI), the values contract, and the indicators readers and cards (`/indicators`, `/cards`), the change feed (`/changes`) and the report rules (`/report`) | 0.7.0 (2026-12-19, unreleased): the default selection is `coll:noaa_sanctuaries`, old rules and ids select the same places (`/report` `canonicalRule`), depends on `@oceanmetrics/places` for the alias; 0.6.0 (2026-10-23, build week 6 step 0): `DEFAULT_STORAGE_HOST` is `storage.oceanmetrics.io` (the cutover); 0.5.1: `/storage` (the hosts, `storageUrl`, `rewriteStorageUrls`, `om-catalog rewrite-storage`); 0.5.0 (build week 5 step 0): `/changes` (`diffCoverage`, `changeSentence`, `atomFeed`, `feedsFor`), `/report` (the selection rules moved from indicators) and the `changes-row`, `changes-latest`, `feeds-index` and `alerts-subscription` schemas; 0.4.0: the `h3` profile 1.1 (period sets for decades and years, the species table's first and last year, `h3:heads`, `row_group_rows`); 0.3.0: the indicator cards shared by the indicators viewer and the places record page |
 | [`@oceanmetrics/nav`](packages/nav/) | the one navigation bar of the apps and the site: `<om-nav>`, a framework-free custom element (the mark, the three doors, the place search, What changed, Docs, a slot for the app's own controls), styled by the brand tokens of the host | 0.1.0 (2026-10-23, build week 5 step 3, decision D7, unreleased): new |
 
 One Worker lives here too, beside the packages it imports (decision D6 of the week 5 plan): **[`workers/alerts/`](workers/alerts/)**,
@@ -146,6 +146,11 @@ it: packages/nav/README.md "Size").
 
 The alerts Worker is not a package: its line is the deployed bundle (`wrangler deploy --dry-run --minify`, one file),
 budget 30 000 B from the week 5 plan, measured 12 330 B at 0.1.0 on 2026-10-23.
+
+On 2026-12-19 the one sanctuary collection landed with no budget raised: places 14 000 B at 0.6.0 (the alias module
+and the client's fallback), catalog 14 738 B at 0.7.0 (13 963 at 0.6.0; `/report` reads `@oceanmetrics/places/alias`,
+a dependency and not counted), the Worker 12 556 B at 0.1.1. Catalog is 262 B under its budget: its next addition
+needs a trim or a reason here.
 
 ## Licence
 
