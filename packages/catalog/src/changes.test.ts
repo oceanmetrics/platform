@@ -203,6 +203,15 @@ describe('feedsFor', () => {
     expect(feeds[4].title).toBe('Ocean Metrics indicators: Alpha Sanctuary')
     expect(feedFile('place', 'NMS:CINMS')).toBe('place=NMS:CINMS.xml')
   })
+  it('the feed files follow the ids of the catalog they are built from: noaa_sanctuaries and ONMS: give new names', () => {
+    // no alias here: feeds/coll=places.xml and feeds/place=NMS:<CODE>.xml stop being written when the catalog is rebuilt
+    const rows = diff().map((r) => ({ ...r, place_id: r.place_id.replace(/^NMS:/, 'ONMS:'), coll: 'noaa_sanctuaries', place_coll: 'noaa_sanctuaries' }))
+    const now = feedsFor(rows, { places: [{ id: 'ONMS:A', name: 'Alpha Sanctuary', coll: 'noaa_sanctuaries' }, { id: 'ONMS:B', coll: 'noaa_sanctuaries' }] })
+    expect(now.map((f) => [f.file, f.rows.length])).toEqual([['all.xml', 6], ['coll=noaa_sanctuaries.xml', 6], ['place=ONMS:A.xml', 3], ['place=ONMS:B.xml', 2]])
+    expect(now[1].link).toBe('https://oceanmetrics.io/indicators/#pi=coll:noaa_sanctuaries')
+    expect(now[2].link).toBe('https://oceanmetrics.io/indicators/#view=place&place=ONMS:A')
+    expect(feedFile('place', 'ONMS:CINMS')).toBe('place=ONMS:CINMS.xml')
+  })
   it('a place with no change yet still has a valid feed', () => {
     const f = feeds.find((x) => x.id === 'MRGID:1')!
     expect(parseAtom(atomFeed(f.rows, { title: f.title, id: f.feedId, updated: '2026-10-23T08:00:00Z', link: f.link, self: f.href })).entries).toEqual([])

@@ -1,5 +1,6 @@
 // POST /v1/confirm {token}: the double opt-in. the link in the mail opens a static page on oceanmetrics.io whose button
 // POSTs here, so a link scanner that opens the mail confirms nothing. confirming twice is one subscription ----
+import { sameRules } from '@oceanmetrics/catalog/report'
 import { decrypt, hmacHex, keys, manageToken, sha256Hex } from './crypto.js'
 import type { Deps, Env, Subscription, TokenRecord } from './env.js'
 import { clientIp, fail, json, meter, overLimit, readBody } from './http.js'
@@ -10,8 +11,9 @@ import { watchWords } from './validate.js'
 
 const TOKEN = /^[A-Za-z0-9_-]{43}$/
 
+// the rules in their canonical form: a watch stored as `coll:places` is the twin of one asked as `coll:noaa_sanctuaries`
 const sameWatch = (a: Subscription, b: Subscription) =>
-  a.cadence === b.cadence && JSON.stringify(a.kinds) === JSON.stringify(b.kinds) && JSON.stringify(a.rules) === JSON.stringify(b.rules)
+  a.cadence === b.cadence && JSON.stringify(a.kinds) === JSON.stringify(b.kinds) && sameRules(a.rules, b.rules)
 
 export async function confirm(req: Request, env: Env, deps: Deps, origin: string): Promise<Response> {
   const k = await keys(env.ALERTS_KEY)

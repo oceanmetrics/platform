@@ -1,4 +1,5 @@
 // the KV records (layout in env.ts and the README) ----
+import { canonicalRules } from '@oceanmetrics/catalog/report'
 import { TTL } from './env.js'
 import type { AddressRecord, Env, Subscription, SuppressionRecord } from './env.js'
 
@@ -38,8 +39,8 @@ export async function endAddress(env: Env, hmac: string, reason: SuppressionReco
   return ids.length
 }
 
-/** a subscription as the manage page sees it: the record without the hmac */
+/** a subscription as the manage page sees it: the record without the hmac, its place rules in their canonical form */
 export const view = (s: Subscription) => ({
-  id: s.id, title: s.title ?? null, rules: s.rules, kinds: s.kinds, cadence: s.cadence, source: s.source ?? null,
+  id: s.id, title: s.title ?? null, rules: canonicalRules(s.rules), kinds: s.kinds, cadence: s.cadence, source: s.source ?? null,
   status: s.confirmed_at ? 'confirmed' : 'pending', confirmed_at: s.confirmed_at, created_at: s.created_at, last_sent: s.last_sent ?? null,
 })

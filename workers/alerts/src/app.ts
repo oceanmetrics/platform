@@ -8,7 +8,7 @@ import { cors, fail, HttpError, json, meter, originAllowed } from './http.js'
 import { manage, unsubscribe } from './manage.js'
 import { subscribe } from './subscribe.js'
 
-export const VERSION = '0.1.0'
+export const VERSION = '0.1.1'
 
 type Handler = (req: Request, env: Env, deps: Deps, origin: string) => Promise<Response>
 

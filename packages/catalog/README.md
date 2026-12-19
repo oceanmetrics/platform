@@ -117,8 +117,8 @@ import { cardsFor, loadCoverage, loadManifest, slotFor } from '@oceanmetrics/cat
 
 const base = 'https://storage.oceanmetrics.io/indicators/'
 const [manifest, rows] = await Promise.all([loadManifest(base), loadCoverage(base)])   // or { placeId, columns, fetch }
-const cards = cardsFor(rows, manifest, { placeId: 'NMS:CINMS' })                       // leads first, then by series
-const slot = slotFor(rows, manifest, 'NMS:CINMS', { layerTitle: 'National Marine Sanctuaries', note: '...' })
+const cards = cardsFor(rows, manifest, { placeId: 'ONMS:CINMS' })                      // leads first, then by series
+const slot = slotFor(rows, manifest, 'ONMS:CINMS', { layerTitle: 'National Marine Sanctuaries', note: '...' })
 ```
 
 Readers (`src/indicators.ts`):
@@ -182,7 +182,7 @@ import { rulesFromParams, selectRows } from '@oceanmetrics/catalog/report'
 const rows = diffCoverage(published, built, { seen: '2026-10-23', manifest })  // ChangeRow[]: one per place x indicator
 const feeds = feedsFor(rows, { places, sets: manifest.place_sets })             // all, coll=, set=, place= (file, href, rows)
 const xml = atomFeed(feeds[0].rows, { title: feeds[0].title, id: feeds[0].feedId, updated, link: feeds[0].link, self: feeds[0].href })
-const mine = selectRows(rulesFromParams(new Map([['pi', 'NMS:CINMS']])), rows, { indicators: manifest.indicators })
+const mine = selectRows(rulesFromParams(new Map([['pi', 'ONMS:CINMS']])), rows, { indicators: manifest.indicators })
 ```
 
 `/changes` (`src/changes.ts`):
@@ -221,10 +221,43 @@ the alerts Worker read a rule the same way:
 - places `*`, `coll:<slug>` (the place's group, else a values collection that holds it), `set:<id>` or a place id;
   indicators `*` (each series' lead), `all`, `cat:<term>`, `series:<id>[:*]` or an id; include, then exclude.
   `matchPlaces`, `expandPlaces`, `matchIndicators`, `expandIndicators`, `seriesLeads`.
-- `rulesFromParams(kv)` / `rulesParams(rules)`: the URL keys `pi px ii ix`, defaults (`DEFAULT_RULES`: `coll:places`,
-  `*`) left out.
+- `rulesFromParams(kv)` / `rulesParams(rules)`: the URL keys `pi px ii ix`, defaults (`DEFAULT_RULES`:
+  `coll:noaa_sanctuaries`, `*`) left out. The place rules are read and written in their canonical form.
 - `selectRows(rules, rows, { indicators, sets? })` and `matchesRules(rules, row, ctx)`: the change (or coverage) rows a
   watch selects, the places grouped by `place_coll ?? coll` as the Report view groups them.
+
+**Old names: the one sanctuary collection (0.7.0).** The sanctuaries are one gazetteer collection, `noaa_sanctuaries`,
+with ids `ONMS:<CODE>`; it replaces the legacy collection `places`, ids `NMS:<CODE>`, the same 18 places. The alias has
+one implementation, `@oceanmetrics/places/alias` (a module with no imports; this package depends on
+`@oceanmetrics/places` for it), and `/report` re-exports it beside its own rule form:
+
+```ts
+import { canonicalColl, canonicalPlaceId, canonicalRule, canonicalRules, sameRules, SANCTUARIES_RULE } from '@oceanmetrics/catalog/report'
+
+canonicalPlaceId('NMS:FKNMS')   // 'ONMS:FKNMS' (the prefix alone; every other id unchanged)
+canonicalColl('places')         // 'noaa_sanctuaries' (every other slug unchanged)
+canonicalRule('coll:places')    // 'coll:noaa_sanctuaries'; canonicalRule('NMS:CINMS') -> 'ONMS:CINMS'; set:, *, all, cat:, series: unchanged
+```
+
+- **Matching compares canonical forms on both sides** (`matchPlaces`, so `expandPlaces`, `selectRows`, `matchesRules`): a
+  rule's slug or id against a place's group, values collections and id, and a place set's groups against a place's
+  group. So a link, a report spec or a stored subscription that says `coll:places`, `NMS:CINMS` or `px=NMS:TBNMS`
+  selects the same places from a catalog built with the new ids, and the new default and new rules select the same 18
+  places from a catalog that still holds the old ids (the rollout window). Where a list holds both an old and a new
+  copy of a place, both are selected.
+- **Nothing of a place or a row is rewritten.** The functions return the caller's own objects; a row keeps its
+  `place_id` and `coll`, so the values file of a cell still comes from the `coll` of its coverage row, never from a
+  canonical slug.
+- **The URL form is canonical.** `rulesFromParams` reads `pi=coll:places` as the default and `pi=NMS:CINMS` as
+  `ONMS:CINMS`; `rulesParams` writes canonical rules and compares with the default in that form, so rules that still
+  spell out `coll:places` write no `pi`. `ii` and `ix` are never rewritten.
+- `canonicalRules(rules)` (the place rules of a selection, into a new object) and `sameRules(a, b)` (two selections in
+  that form) are for a store of rules written before the change: the alerts Worker compares a new watch with its
+  stored ones this way and migrates nothing.
+- Not aliased: `/cards` (`cardsFor`, `slotFor`, `coverageFor`, `absenceFor` take the place id of the coverage rows as it
+  is written there) and `/changes` (`diffCoverage` keys a cell by its `place_id` and `coll`, so a build that renames a
+  place's id reads as that place's cells being `new`; `feedsFor` names a feed file by the id it is given, so
+  `feeds/coll=places.xml` and `feeds/place=NMS:<CODE>.xml` are no longer written once the catalog is rebuilt).
 
 Schemas:
 

@@ -5,8 +5,16 @@
 //   place_id. indicators: `*` (each series' lead), `all` (every indicator), `cat:<term>`, `series:<id>` (its lead),
 //   `series:<id>:*` (every member) or an id. each untick goes in `exclude`. a live report (or a subscription) picks up
 //   what is published later.
-// - in a URL the rules are the flat keys `pi`, `px`, `ii`, `ix` (comma lists); the defaults (`coll:places`, `*`) write
-//   nothing. the report's other keys (layout, style, time) stay in the indicators repo's spec.
+// - in a URL the rules are the flat keys `pi`, `px`, `ii`, `ix` (comma lists); the defaults (`coll:noaa_sanctuaries`,
+//   `*`) write nothing. the report's other keys (layout, style, time) stay in the indicators repo's spec.
+// - the sanctuaries are one collection, `noaa_sanctuaries` with ids `ONMS:<CODE>`; until 0.7.0 the default was the legacy
+//   collection `coll:places`, ids `NMS:<CODE>` (the same 18 places). a rule, a place id and a collection slug are always
+//   compared in their canonical form (@oceanmetrics/places/alias, the one implementation), on both sides: an old link or
+//   subscription selects the same places from a catalog built with the new ids, and a new one from a catalog that still
+//   holds the old ids. a row's own `coll` is never rewritten: the values file of a cell is the one its row names.
+import { canonicalColl, canonicalPlaceId, SANCTUARIES_COLL } from '@oceanmetrics/places/alias'
+
+export { canonicalColl, canonicalPlaceId, sameColl, samePlaceId, SANCTUARIES_COLL } from '@oceanmetrics/places/alias'
 
 /** one axis of a selection: include rules, then exclude rules */
 export interface RuleSet { include: string[]; exclude: string[] }
@@ -14,8 +22,32 @@ export interface RuleSet { include: string[]; exclude: string[] }
 /** a selection: the places and indicators rules of a report spec, a watch or a subscription */
 export interface Rules { places: RuleSet; indicators: RuleSet }
 
-/** the default selection: the sanctuaries (`coll:places`) and each series' lead (`*`) */
-export const DEFAULT_RULES: Rules = { places: { include: ['coll:places'], exclude: [] }, indicators: { include: ['*'], exclude: [] } }
+/** the rule that selects the sanctuaries: `coll:noaa_sanctuaries` (`coll:places` is read as it) */
+export const SANCTUARIES_RULE = `coll:${SANCTUARIES_COLL}`
+
+/** the default selection: the sanctuaries (`coll:noaa_sanctuaries`) and each series' lead (`*`) */
+export const DEFAULT_RULES: Rules = { places: { include: [SANCTUARIES_RULE], exclude: [] }, indicators: { include: ['*'], exclude: [] } }
+
+// ---- old rules: the canonical form ----
+
+/**
+ * a place rule as it is written now: `coll:places` becomes `coll:noaa_sanctuaries` and a bare `NMS:<CODE>` id
+ * `ONMS:<CODE>`; every other rule is unchanged (`*`, `set:<id>`, `all`, `cat:`, `series:`, another `coll:` or id).
+ */
+export function canonicalRule(rule: string): string {
+  return rule.startsWith('coll:') ? `coll:${canonicalColl(rule.slice(5))}` : canonicalPlaceId(rule)
+}
+
+/** rules with their place rules canonical (the indicator rules have no alias); a new object, the input is not modified */
+export function canonicalRules(r: Rules): Rules {
+  return {
+    places: { include: r.places.include.map(canonicalRule), exclude: r.places.exclude.map(canonicalRule) },
+    indicators: { include: [...r.indicators.include], exclude: [...r.indicators.exclude] },
+  }
+}
+
+/** whether two selections are the same once their place rules are canonical (rule for rule, in order) */
+export const sameRules = (a: Rules, b: Rules): boolean => JSON.stringify(canonicalRules(a)) === JSON.stringify(canonicalRules(b))
 
 export interface IndicatorLike {
   id: string
@@ -44,20 +76,21 @@ export interface PlaceSetLike {
 const list = (v: string | undefined) => (v ?? '').split(',').map((s) => s.trim()).filter(Boolean)
 const same = (a: string[], b: string[]) => a.length === b.length && a.every((x, i) => x === b[i])
 
-/** the rules from the decoded keys `pi px ii ix` of a URL; an absent include is the default's */
+/** the rules from the decoded keys `pi px ii ix` of a URL; an absent include is the default's. place rules are read canonical */
 export function rulesFromParams(kv: Map<string, string>, d: Rules = DEFAULT_RULES): Rules {
-  const pi = list(kv.get('pi')), ii = list(kv.get('ii'))
+  const pi = list(kv.get('pi')).map(canonicalRule), ii = list(kv.get('ii'))
   return {
-    places: { include: pi.length ? pi : [...d.places.include], exclude: list(kv.get('px')) },
+    places: { include: pi.length ? pi : [...d.places.include], exclude: list(kv.get('px')).map(canonicalRule) },
     indicators: { include: ii.length ? ii : [...d.indicators.include], exclude: list(kv.get('ix')) },
   }
 }
 
-/** the rules' keys for a URL, in the order `pi px ii ix`, defaults left out */
+/** the rules' keys for a URL, in the order `pi px ii ix`, defaults left out (`coll:places` is the default too); place rules are written canonical */
 export function rulesParams(r: Rules, d: Rules = DEFAULT_RULES): [string, string][] {
   const out: [string, string][] = []
-  if (!same(r.places.include, d.places.include)) out.push(['pi', r.places.include.join(',')])
-  if (r.places.exclude.length) out.push(['px', r.places.exclude.join(',')])
+  const pi = r.places.include.map(canonicalRule), px = r.places.exclude.map(canonicalRule)
+  if (!same(pi, d.places.include.map(canonicalRule))) out.push(['pi', pi.join(',')])
+  if (px.length) out.push(['px', px.join(',')])
   if (!same(r.indicators.include, d.indicators.include)) out.push(['ii', r.indicators.include.join(',')])
   if (r.indicators.exclude.length) out.push(['ix', r.indicators.exclude.join(',')])
   return out
@@ -102,19 +135,25 @@ export function expandIndicators<T extends IndicatorLike>(sel: RuleSet, indicato
  * selects nothing) or a place_id. `coll:<slug>` matches a place whose group (home gazetteer collection) is the slug; when no
  * place has that group, it matches the places any of whose values collections is the slug, so a link written when places
  * were grouped by their values file still selects the same places.
+ * slugs and ids are compared in their canonical form on both sides (the header): where an old and a new copy of a
+ * place are both in `places`, both are selected, and the places are returned as they are.
  */
 export function matchPlaces<P extends PlaceLike>(rule: string, places: P[], sets: readonly PlaceSetLike[] = []): P[] {
   if (rule === '*') return places
   if (rule.startsWith('set:')) {
     const set = sets.find((s) => `set:${s.id}` === rule)
-    return set ? places.filter((p) => set.groups.includes(p.coll)) : []
+    if (!set) return []
+    const groups = new Set(set.groups.map(canonicalColl))
+    return places.filter((p) => groups.has(canonicalColl(p.coll)))
   }
   if (rule.startsWith('coll:')) {
-    const slug = rule.slice(5)
-    if (places.some((p) => p.coll === slug)) return places.filter((p) => p.coll === slug)
-    return places.filter((p) => (p.valuesColls ?? []).includes(slug))
+    const slug = canonicalColl(rule.slice(5))
+    const inGroup = places.filter((p) => canonicalColl(p.coll) === slug)
+    if (inGroup.length) return inGroup
+    return places.filter((p) => (p.valuesColls ?? []).some((c) => canonicalColl(c) === slug))
   }
-  return places.filter((p) => p.id === rule)
+  const id = canonicalPlaceId(rule)
+  return places.filter((p) => canonicalPlaceId(p.id) === id)
 }
 
 /** include rules, then exclude rules, in the order of `places` (the caller sorts) */
@@ -146,7 +185,8 @@ export interface RuleContext {
 /**
  * the rows the rules select, in their order: the places of the rows (grouped by `place_coll ?? coll`, read from their
  * values `coll`) expanded as the Report view expands them, crossed with the indicators the rules expand to. an indicator
- * the manifest does not list is never selected.
+ * the manifest does not list is never selected. old or new rules select old or new rows alike (`matchPlaces`), and the
+ * rows come back untouched, each with its own `place_id` and `coll`.
  */
 export function selectRows<R extends RuleRow>(rules: Rules, rows: R[], ctx: RuleContext): R[] {
   const places = new Map<string, PlaceLike & { valuesColls: string[] }>()

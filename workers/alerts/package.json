@@ -1,12 +1,12 @@
 {
   "name": "@oceanmetrics/alerts-worker",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "private": true,
   "description": "om-alerts: the Cloudflare Worker behind the Ocean Metrics email alerts (confirmed opt-in, hourly digests of the indicators change files)",
   "license": "MIT",
   "type": "module",
   "scripts": {
-    "deps": "npm run build -w @oceanmetrics/status -w @oceanmetrics/catalog --silent",
+    "deps": "npm run build -w @oceanmetrics/status -w @oceanmetrics/places --silent && npm run build -w @oceanmetrics/catalog --silent",
     "test": "npm run deps && node scripts/no-addresses.mjs && node scripts/schema-validator.mjs && vitest run",
     "typecheck": "npm run deps && node scripts/schema-validator.mjs && tsc --noEmit",
     "build": "wrangler deploy --dry-run --outdir dist --minify",
@@ -14,7 +14,7 @@
     "deploy": "wrangler deploy"
   },
   "dependencies": {
-    "@oceanmetrics/catalog": "^0.6.0",
+    "@oceanmetrics/catalog": "^0.7.0",
     "@oceanmetrics/status": "^0.1.1"
   },
   "devDependencies": {
