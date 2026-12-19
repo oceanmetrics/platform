@@ -212,7 +212,8 @@ export type PlaceFeature = Feature<Geometry, Record<string, unknown>> & {
 export interface GetPlaceOptions {
   /** unwrap antimeridian-split parts into contiguous longitudes beyond 180 (see `unwrapAntimeridian`). */
   unwrap?: boolean
-  /** collection slug (an index hit's `collection`): reads only that collection, no authority-guess walk. A place_id can occur in several collections. */
+  /** collection slug (an index hit's `collection`): reads only that collection, no authority-guess walk. A place_id can occur in several collections.
+   *  the legacy slug `places` is read while the manifest lists it and it holds the id, else as `noaa_sanctuaries` (alias.ts). */
   slug?  : string
 }
 

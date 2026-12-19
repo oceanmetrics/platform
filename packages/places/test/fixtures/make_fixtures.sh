@@ -121,3 +121,11 @@ PY
 
 # layers.json also at the root of the fixture base: the client falls back to it when index/layers.json is 404/403
 cp index/layers.json layers.json
+
+# fx_alias/: the one sanctuary collection and the legacy one it replaced (src/alias.ts), as three states of one gazetteer.
+# `places` holds NMS:<CODE>, `noaa_sanctuaries` holds ONMS:<CODE> (two of the 18 codes; squares, not the real boundaries);
+# fx_mpa holds a copy of the Florida Keys under another id (one group_id). the tests read an index and a manifest per
+# state: index_old/ + layers_old.json (before: `places` only), index_both/ + layers_both.json (the overlap) and
+# index_new/ + layers_new.json (after: `noaa_sanctuaries` only, while places/places.parquet is still in the folder, as
+# the store keeps old files).
+bash "$(dirname "$0")/make_alias_fixtures.sh"
