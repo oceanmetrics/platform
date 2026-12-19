@@ -27,7 +27,7 @@ client's one-click POST) passes.
 
 | Route | Body | Answer |
 |---|---|---|
-| `POST /v1/subscribe` | `email`; what is watched as `rules` (`{places:{include,exclude}, indicators:{include,exclude}}`), or `params` (the report's URL keys `{pi, px, ii, ix}`), or `place` (one id), else the default (`coll:places` × `*`); `kinds` (`status`, `new`, `period`; default `["status","new"]`); `cadence` (`daily` default, `weekly`); `title` (≤ 200, no `@`); `source` (`place`, `report`, `alerts`); `turnstile` (the widget's token) | **202** `{ok, status:"pending", expires_in:172800}`, the same for a new, known, suppressed or rate-capped address (no enumeration); the confirmation mail is sent. `x-om-turnstile: skipped` when `TURNSTILE_SECRET` is unset. 400 `bad_email`/`bad_rules`/`bad_kinds`/`bad_cadence`/`bad_title`/`bad_json`; 403 `turnstile_failed`; 429 `rate_limited` with `Retry-After`; 502 `send_failed` |
+| `POST /v1/subscribe` | `email`; what is watched as `rules` (`{places:{include,exclude}, indicators:{include,exclude}}`), or `params` (the report's URL keys `{pi, px, ii, ix}`), or `place` (one id), else the default (`coll:noaa_sanctuaries` × `*`; old names are read, see "Old names"); `kinds` (`status`, `new`, `period`; default `["status","new"]`); `cadence` (`daily` default, `weekly`); `title` (≤ 200, no `@`); `source` (`place`, `report`, `alerts`); `turnstile` (the widget's token) | **202** `{ok, status:"pending", expires_in:172800}`, the same for a new, known, suppressed or rate-capped address (no enumeration); the confirmation mail is sent. `x-om-turnstile: skipped` when `TURNSTILE_SECRET` is unset. 400 `bad_email`/`bad_rules`/`bad_kinds`/`bad_cadence`/`bad_title`/`bad_json`; 403 `turnstile_failed`; 429 `rate_limited` with `Retry-After`; 502 `send_failed` |
 | `POST /v1/confirm` | `token` (the `t=` of `/alerts/confirm/#t=…`, 43 chars) | **200** `{ok, status:"confirmed", already, manage, subscription}`; the welcome mail with the manage link. A second confirm answers `already: true` and sends nothing; the same watch confirmed twice stays one subscription. 404 `invalid_or_expired` (unknown, or older than 48 h); 400 `bad_token` |
 | `POST /v1/manage` | `token` (the manage token), `action`: `list` (default), `update` (`id` + any of `rules`/`params`/`place`, `kinds`, `cadence`, `title`), `delete` (`id`), `unsubscribe` (all) | **200** `{ok, status, subscriptions:[{id, title, rules, kinds, cadence, source, status, confirmed_at, created_at, last_sent}]}` (never the hmac or the address). 403 `bad_token`; 404 `not_found` (unsubscribed, or an old link after a re-subscription) |
 | `POST /v1/unsubscribe?t=<manage token>` | `List-Unsubscribe=One-Click` (form encoded, RFC 8058), or JSON `{token}` from the manage page | **200** `{ok, status:"unsubscribed"}`, again on a second call. Ends every subscription of the address. 403 `bad_token`. Not rate limited (the token is the guard) |
@@ -40,6 +40,32 @@ Other methods are 405, other paths 404. Mail headers: every welcome and digest m
 `List-Unsubscribe: <https://…/v1/unsubscribe?t=<manage token>>` and `List-Unsubscribe-Post: List-Unsubscribe=One-Click`,
 a plain-text part, and a footer with why it was sent (the watch in words), Manage, Unsubscribe and the status note
 ("Relative to its own record, not better or worse").
+
+### Old names (0.1.1): the one sanctuary collection
+
+The sanctuaries are one gazetteer collection, `noaa_sanctuaries`, with ids `ONMS:<CODE>`; before it they were the
+collection `places`, ids `NMS:<CODE>` (the same 18 places). The default rules come from
+`@oceanmetrics/catalog/report` (`DEFAULT_RULES`, `coll:noaa_sanctuaries` since catalog 0.7.0), and the Worker reads the
+old names and the new as one watch, everywhere a rule is read:
+
+- **The cron** picks rows with `selectRows`, which compares slugs and ids in their canonical form on both sides: a
+  subscription stored with `coll:places` or `NMS:CINMS` gets the changes whose rows carry `noaa_sanctuaries` and
+  `ONMS:CINMS`, and a new one (`coll:noaa_sanctuaries`, `ONMS:CINMS`) gets the rows of a change file that still carries
+  the old names. A window of change files that spans the change gives both.
+- **Nothing stored is migrated.** A record written before the change keeps its rules; the cron only moves its
+  `last_sent`. A subscribe or a manage update from now on writes the place rules in their canonical form, whichever of
+  `rules`, `params` or `place` it came in (so an old link's `?place=NMS:CINMS` is stored as `ONMS:CINMS`).
+- **The same watch stays one subscription**: a new watch is compared with the stored ones in canonical form
+  (`sameRules`), so `coll:places` confirmed before and `coll:noaa_sanctuaries` asked now are twins.
+- **The words and the manage page**: `watchWords` says "the national marine sanctuaries" for both spellings and an id
+  in its canonical form; `/v1/manage` and `/v1/confirm` return a subscription's rules in canonical form (the record is
+  not rewritten).
+- Not handled here: the mail groups its lines by the rows' own `place_id`, so one digest whose window spans the change
+  lists a sanctuary under both ids; and the catalog's first build with the new ids reads every sanctuary cell as `new`
+  unless that build diffs against the earlier table in canonical form (`@oceanmetrics/catalog` CHANGELOG 0.7.0).
+
+Tests: `test/scheduled.test.ts` "the one sanctuary collection" (an old and a new rule against old rows, new rows and a
+window with both; fixtures of each shape in `test/fixtures/`), `test/routes.test.ts` (the twins), `test/units.test.ts`.
 
 ### Tokens
 
@@ -170,7 +196,7 @@ the Hugo layouts with the scripts as they are:
   link and the GET redirect, which shows the Unsubscribe from all button first). Lists the address's alerts on load
   (read only), changes the kinds and the cadence of one, deletes one, or unsubscribes from all. 1.7 kB gzip of script.
 
-The website also needs `/alerts/` (the form: the address, what is watched read from the query, `?place=NMS:CINMS` or
+The website also needs `/alerts/` (the form: the address, what is watched read from the query, `?place=ONMS:CINMS` or
 the report keys `pi px ii ix` with `title`, the kinds and cadence, the Turnstile widget, a POST to `/v1/subscribe` as
 in the table above) and `/alerts/privacy/` (what is kept: the KV layout above, in words; pending requests 48 h; an
 unsubscribe deletes the record and keeps only the address's fingerprint). Each page reads the API base from

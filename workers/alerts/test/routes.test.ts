@@ -41,7 +41,7 @@ describe('POST /v1/subscribe', () => {
     await expect(decrypt(await keys(OTHER_KEY), addr.enc, h)).rejects.toThrow()
     const sub = JSON.parse(kv[`sub:${addr.subs[0]}`]) as Subscription
     expect(sub).toMatchObject({ hmac: h, kinds: ['status', 'new'], cadence: 'daily', confirmed_at: null, last_sent: null, title: 'Channel Islands', source: 'place',
-      rules: { places: { include: ['NMS:CINMS'], exclude: [] }, indicators: { include: ['*'], exclude: [] } } })
+      rules: { places: { include: ['ONMS:CINMS'], exclude: [] }, indicators: { include: ['*'], exclude: [] } } })   // asked as NMS:CINMS, kept canonical
     expect(Object.keys(kv).filter((k) => k.startsWith('tok:'))).toHaveLength(1)
     expect(await assertSchema()).toBe(1)
   })
@@ -175,6 +175,36 @@ describe('POST /v1/confirm', () => {
     expect(subs).toEqual([`sub:${s.id}`])
   })
 
+  it('a watch stored with the old rules is the twin of the same watch asked with the new: one subscription, the record as it was', async () => {
+    const r = rig()
+    const a = await subscribed(r, EMAIL)
+    // the record as it was stored before the one sanctuary collection (the Worker now writes coll:noaa_sanctuaries)
+    const stored = JSON.parse((await env.ALERTS.get(`sub:${a.id}`))!) as Subscription
+    expect(stored.rules.places.include).toEqual(['coll:noaa_sanctuaries'])
+    await env.ALERTS.put(`sub:${a.id}`, JSON.stringify({ ...stored, rules: { places: { include: ['coll:places'], exclude: [] }, indicators: { include: ['*'], exclude: [] } } }))
+    const b = await subscribed(r, EMAIL)
+    expect(b.id).toBe(a.id)
+    expect(Object.keys(await dump()).filter((k) => k.startsWith('sub:'))).toEqual([`sub:${a.id}`])
+    expect((JSON.parse((await env.ALERTS.get(`sub:${a.id}`))!) as Subscription).rules.places.include).toEqual(['coll:places'])   // read, never migrated
+    // the manage page is given the rules in their canonical form
+    const list = await (await call(r, '/v1/manage', { token: a.manage })).json() as { subscriptions: { rules: Subscription['rules'] }[] }
+    expect(list.subscriptions.map((s) => s.rules.places.include)).toEqual([['coll:noaa_sanctuaries']])
+    expect(await assertSchema()).toBe(1)
+  })
+
+  it('a place watch stored as NMS:CINMS is the twin of one asked as ONMS:CINMS, and of one asked through an old link', async () => {
+    const r = rig()
+    const a = await subscribed(r, EMAIL, { place: 'ONMS:CINMS' })
+    const stored = JSON.parse((await env.ALERTS.get(`sub:${a.id}`))!) as Subscription
+    await env.ALERTS.put(`sub:${a.id}`, JSON.stringify({ ...stored, rules: { places: { include: ['NMS:CINMS'], exclude: [] }, indicators: { include: ['*'], exclude: [] } } }))
+    // an address gets three confirmation mails an hour: each request in an hour of its own
+    expect((await subscribed(r, EMAIL, { place: 'ONMS:CINMS' }, '2026-10-20T12:00:00Z')).id).toBe(a.id)
+    expect((await subscribed(r, EMAIL, { place: 'NMS:CINMS' }, '2026-10-20T13:00:00Z')).id).toBe(a.id)
+    expect((await subscribed(r, EMAIL, { params: { pi: 'NMS:CINMS' } }, '2026-10-20T14:00:00Z')).id).toBe(a.id)
+    expect((await subscribed(r, EMAIL, { place: 'ONMS:FKNMS' }, '2026-10-20T15:00:00Z')).id).not.toBe(a.id)          // another place is another watch
+    expect(await assertSchema()).toBe(2)
+  })
+
   it('an unknown or expired token is 404 (the pending record lives 48 h)', async () => {
     const r = rig()
     await call(r, '/v1/subscribe', { email: EMAIL })
@@ -219,7 +249,7 @@ describe('a GET never changes state', () => {
 
   it('GET /v1/health says the provider and whether Turnstile is on; unknown paths are 404', async () => {
     const h = await call(rig(), '/v1/health', undefined, { method: 'GET' })
-    expect(await h.json()).toEqual({ ok: true, service: 'om-alerts', version: '0.1.0', provider: 'resend', turnstile: 'skipped', keyed: true })
+    expect(await h.json()).toEqual({ ok: true, service: 'om-alerts', version: '0.1.1', provider: 'resend', turnstile: 'skipped', keyed: true })
     expect((await call(rig(), '/v2/nothing', {})).status).toBe(404)
   })
 })
@@ -235,7 +265,7 @@ describe('POST /v1/manage', () => {
     const up = await call(r, '/v1/manage', { token: a.manage, action: 'update', id: b.id, kinds: ['status'], cadence: 'weekly', params: { pi: 'NMS:FGBNMS,NMS:CINMS' } })
     expect(up.status).toBe(200)
     const sub = JSON.parse((await env.ALERTS.get(`sub:${b.id}`))!) as Subscription
-    expect(sub).toMatchObject({ kinds: ['status'], cadence: 'weekly', rules: { places: { include: ['NMS:FGBNMS', 'NMS:CINMS'] } } })
+    expect(sub).toMatchObject({ kinds: ['status'], cadence: 'weekly', rules: { places: { include: ['ONMS:FGBNMS', 'ONMS:CINMS'] } } })
     expect(await assertSchema()).toBe(2)
     const del = await call(r, '/v1/manage', { token: a.manage, action: 'delete', id: b.id })
     expect((await del.json() as { subscriptions: unknown[] }).subscriptions).toHaveLength(1)

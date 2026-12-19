@@ -5,7 +5,7 @@ published `layers.json`, GeoParquet and PMTiles straight from object storage: no
 
 - Dependencies: `hyparquet` and `hyparquet-compressors` (parquet range reads). `pmtiles` is an optional peer, needed
   only to draw layers on a map. MapLibre GL is not a dependency: functions take your `map`.
-- ESM and TypeScript. Version 0.5.2 (see CHANGELOG.md), MIT, published to npm as `@oceanmetrics/places` (its first npm release; the version continues from the places repo). It lives in `oceanmetrics/platform`; it moved from `oceanmetrics/places` `client/` on 2026-10-22.
+- ESM and TypeScript. Version 0.6.0 (see CHANGELOG.md), MIT, published to npm as `@oceanmetrics/places` (its first npm release; the version continues from the places repo). It lives in `oceanmetrics/platform`; it moved from `oceanmetrics/places` `client/` on 2026-10-22.
 - Every function is available on the default client (`import { search } from '@oceanmetrics/places'`) and on
   `createClient(config)` for more than one base URL.
 
@@ -97,8 +97,8 @@ larger `area_km2`. Options: `bbox: [west, south, east, north]` (west > east cros
 `limit`), `limit` (default 20). An empty `q` lists by filter.
 
 The same place can be in several layers (index `group_id`). `group: true` returns one hit per place, the copy with
-the lowest layers.json `search_rank` first and the other copies in `also`; `prefer: ['places']` puts an app's own
-copy first. `samePlace(placeId, { slug })` lists the other copies of one place.
+the lowest layers.json `search_rank` first and the other copies in `also`; `prefer: ['noaa_sanctuaries']` puts an app's
+own copy first. `samePlace(placeId, { slug })` lists the other copies of one place.
 
 ```ts
 const hits = await search('humboldt', { type: 'lease', authority: 'BOEM', bbox: [-125, 38, -123, 42], limit: 10 })
@@ -115,7 +115,7 @@ the rows, and `createClient({ indexColumns: [...] })` / `configure({ indexColumn
 slug whose PMTiles layer and GeoParquet hold the place (`${base}${collection}/`), `geom_type` its geometry kind.
 
 - **bbox convention for places cut at the antimeridian:** the index bbox is *unwrapped*: parts west of the antimeridian are
-  shifted +360, so `xmax` may exceed 180 (e.g. `[177, 10, 199, 14]`). `fitBounds` takes it as is. The `centroid` of such a place is computed on the unwrapped parts too, so `centroid[0]` may exceed 180 (NMS:PMNM is about 188); wrap it with `((x + 540) % 360) - 180` where a map needs [-180, 180]. The `bbox` option of
+  shifted +360, so `xmax` may exceed 180 (e.g. `[177, 10, 199, 14]`). `fitBounds` takes it as is. The `centroid` of such a place is computed on the unwrapped parts too, so `centroid[0]` may exceed 180 (ONMS:PMNM is about 188); wrap it with `((x + 540) % 360) - 180` where a map needs [-180, 180]. The `bbox` option of
   `search` also matches such places from either side of the antimeridian.
 - **`place_id` is unique within a collection, not across collections** (`BOEM:OCS-P 0562/0563/0564` are in both
   `boem_pacific_og_leases` and `boem_wind_leases`). `search` returns one hit per (collection, place_id); tell them apart
@@ -145,7 +145,7 @@ that share the x = 180 edge; they are not dissolved. Geometries that do not cros
 recomputed from the unwrapped coordinates. `unwrapAntimeridian(geometry)` and `wrapLongitude(x)` are exported.
 
 ```ts
-const pm = await getPlace('NMS:PMNM', { unwrap: true })   // pm.geometry spans lon 160 .. 200
+const pm = await getPlace('ONMS:PMNM', { unwrap: true })   // pm.geometry spans lon 160 .. 200
 ```
 
 ## creditsFor(ids | slugs, opts?)
@@ -159,6 +159,43 @@ hit or `{ collection, place_id }` to credit one (the index is keyed on collectio
 await creditsFor(['boem_wind_leases', 'AOA:N1'])
 // 'Bureau of Ocean Energy Management (BOEM), ...; NOAA AOA program. Processed by Ocean Metrics.'
 ```
+
+## Old ids and slugs: the one sanctuary collection
+
+The 18 places of NOAA's Office of National Marine Sanctuaries are one collection, `noaa_sanctuaries`, with ids
+`ONMS:<CODE>` (`ONMS:FKNMS`). It replaces the legacy collection `places`, whose ids were `NMS:<CODE>` with the same 18
+codes, so an old id differs from its new one by the prefix alone. Links, embeds, report specs and alert subscriptions
+written before the change still say `NMS:FKNMS` and `places`. `src/alias.ts` is the one implementation that reads them
+(also `@oceanmetrics/places/alias`, a module with no imports, for a reader that wants no parquet client;
+`@oceanmetrics/catalog/report` builds its rule alias on it):
+
+```ts
+import { canonicalPlaceId, canonicalColl, samePlaceId, sameColl, SANCTUARIES_COLL } from '@oceanmetrics/places'
+
+canonicalPlaceId('NMS:FKNMS')    // 'ONMS:FKNMS': the prefix alone is rewritten
+canonicalPlaceId('MRGID:8371')   // unchanged, as is every id that does not start with 'NMS:'
+canonicalColl('places')          // 'noaa_sanctuaries'; every other slug unchanged
+samePlaceId('NMS:CINMS', 'ONMS:CINMS')   // true
+```
+
+The client reads an old id or slug **as given while it is still published, else as its canonical form**, so it works
+before, during and after the change and no caller has to know which it is:
+
+| call | still published means | else |
+|---|---|---|
+| `getPlace('NMS:FKNMS')` | the index holds the id (one cached GET; a retired id costs no walk over every collection) | `ONMS:FKNMS` |
+| `getPlace(id, { slug: 'places' })` | the manifest lists the slug and its parquet holds the id | the canonical id in `noaa_sanctuaries`; a folder the manifest no longer lists is never read (the store keeps old files) |
+| `samePlace('NMS:FKNMS', { slug })`, `creditsFor('NMS:FKNMS')`, `creditsFor({ collection: 'places', place_id })` | the index holds the row | the canonical row |
+| `search(q, { collection: 'places' })` | the index holds rows of the collection | rows of `noaa_sanctuaries` |
+| `search(q, { group: true, prefer: ['places'] })`, `samePlace(id, { prefer })` | the manifest lists the slug | `noaa_sanctuaries` is preferred |
+
+The feature `getPlace` returns carries the id and `collection` of the row it read (`ONMS:FKNMS`, `noaa_sanctuaries`),
+so compare ids with `samePlaceId`, not `===`, when the id you asked for may be an old one. `search('NMS:FKNMS')` finds
+`ONMS:FKNMS` (a substring match). An id that is not an alias reads nothing extra. Not aliased: the functions that take
+a **layer** slug (`getLayer`, `addLayer`, `removeLayer`, `identify`, `displaySource`, `creditsFor('<slug>')`):
+`getLayer('places')` throws `unknown layer "places"` once the manifest drops it; pass `canonicalColl(slug)` when the
+manifest has no such layer. A canonical id is never read as a legacy one (`getPlace('ONMS:FKNMS')` is null while the
+gazetteer holds only `places`).
 
 ## R and Python: one-page SQL recipe
 
@@ -208,6 +245,7 @@ npm install
 npm test          # vitest, offline: serves test/fixtures over a local HTTP server with Range support
 npm run build     # tsc to dist/
 bash test/fixtures/make_fixtures.sh   # regenerate fixtures (duckdb CLI with spatial, and uv)
+bash test/fixtures/make_alias_fixtures.sh   # fx_alias/ alone: the sanctuary collection before, during and after the change
 ```
 
 ## Changelog

@@ -5,7 +5,8 @@ import type { Subscription } from '../src/env'
 import worker from '../src/index'
 import { runDigests } from '../src/scheduled'
 import validate from './generated/alerts-subscription.mjs'
-import { KEY, call, dump, latest, rig, subscribed } from './helpers'
+import c1221 from './fixtures/changes-2026-12-21.json'
+import { FILES, KEY, call, dump, latest, rig, subscribed } from './helpers'
 import type { Rig } from './helpers'
 
 afterEach(async () => {
@@ -182,5 +183,75 @@ describe('the hourly digest', () => {
     await waitOnExecutionContext(ctx)
     expect(JSON.stringify(points)).toContain('"cron","not_configured"')
     expect(JSON.stringify(points)).toContain('"cron","failed"')
+  })
+})
+
+// the sanctuaries are one collection, noaa_sanctuaries with ids ONMS:<CODE>; before it they were `places`, NMS:<CODE>.
+// a subscription stored before the change keeps its rules (`coll:places`, `NMS:CINMS`) and must select the same changes
+// once the change files carry the new names; the fixtures hold each shape: the files of October are old rows,
+// changes-2026-12-21.json new rows. `selectRows` (@oceanmetrics/catalog/report) does the matching; nothing is migrated.
+describe('the one sanctuary collection: old and new rules against old and new rows', () => {
+  const DAY = '2026-12-21'
+  const newLatest = { date: DAY, checked_at: `${DAY}T07:15:49Z`, manifest_version: '2026.12.21', recent: [{ date: DAY, href: `changes/${DAY}.json` }] }
+  const watch = (...include: string[]): Subscription['rules'] => ({ places: { include, exclude: [] }, indicators: { include: ['*'], exclude: [] } })
+  /** a record's rules as they were stored before the change: the Worker itself now writes the canonical form */
+  const storedAs = async (id: string, rules: Subscription['rules']) => env.ALERTS.put(`sub:${id}`, JSON.stringify({ ...(await subOf(id)), rules }))
+  /** each line's card link: its place and the values collection of its own row */
+  const cells = (text: string) => text.split('\n').filter((l) => l.startsWith('    https://oceanmetrics.io/indicators/#'))
+    .map((l) => { const q = new URLSearchParams(l.split('#')[1]); return `${q.get('place')} ${q.get('coll')}` })
+  const byAddress = (r: Rig) => Object.fromEntries(digests(r).map((m) => [m.to, cells(m.text)]))
+  /** four subscribers of the same two watches, the sanctuaries and Channel Islands: two stored with the old rules, two with the new */
+  async function four(r: Rig, at: string, kinds: string[]) {
+    const oldColl = await subscribed(r, 'old-coll@example.org', { kinds }, at)
+    const oldId = await subscribed(r, 'old-id@example.org', { place: 'ONMS:CINMS', kinds }, at)
+    await storedAs(oldColl.id, watch('coll:places'))
+    await storedAs(oldId.id, watch('NMS:CINMS'))
+    const newColl = await subscribed(r, 'new-coll@example.org', { kinds }, at)
+    const newId = await subscribed(r, 'new-id@example.org', { place: 'ONMS:CINMS', kinds }, at)
+    expect((await subOf(newColl.id)).rules).toEqual(watch('coll:noaa_sanctuaries'))
+    expect((await subOf(newId.id)).rules).toEqual(watch('ONMS:CINMS'))
+    return { oldColl, oldId, newColl, newId }
+  }
+
+  it('new rows (ONMS:, noaa_sanctuaries): an old rule and a new rule select the same changes', async () => {
+    const r = rig({}, { latest: newLatest, files: { [DAY]: c1221 } })
+    const s = await four(r, '2026-12-20T10:00:00Z', ['status'])
+    const sum = await run(r, `${DAY}T10:00:00Z`)
+    expect(sum).toMatchObject({ addresses: 4, sent: 4, quiet: 0, failed: 0, rows: 6 })
+    const by = byAddress(r)
+    const SANCTUARIES = ['ONMS:CINMS noaa_sanctuaries', 'ONMS:FGBNMS noaa_sanctuaries']     // not the mr_eez row of the same file
+    expect(by['old-coll@example.org']).toEqual(SANCTUARIES)                                  // old rule, new rows
+    expect(by['new-coll@example.org']).toEqual(SANCTUARIES)                                  // new rule, new rows
+    expect(by['old-id@example.org']).toEqual(['ONMS:CINMS noaa_sanctuaries'])
+    expect(by['new-id@example.org']).toEqual(['ONMS:CINMS noaa_sanctuaries'])
+    // the old record is said as the same watch, and is still the old record: only its window moved
+    const mail = digests(r).find((m) => m.to === 'old-coll@example.org')!
+    expect(mail.text).toContain('alerts on: each series’ lead indicator at the national marine sanctuaries.')
+    expect(await subOf(s.oldColl.id)).toMatchObject({ rules: watch('coll:places'), last_sent: DAY })
+    expect(await subOf(s.oldId.id)).toMatchObject({ rules: watch('NMS:CINMS'), last_sent: DAY })
+    for (const [k, v] of Object.entries(await dump())) if (k.startsWith('sub:')) expect(validate(JSON.parse(v)), k).toBe(true)
+  })
+
+  it('old rows (NMS:, places): an old rule selects what it always did, and a new rule the same (the rollout window)', async () => {
+    const r = rig()
+    await four(r, '2026-10-20T10:00:00Z', ['status', 'period'])
+    await run(r, '2026-10-24T01:00:00Z')
+    const by = byAddress(r)
+    // the leads only: the PMNM status of 10-21, the CINMS period and the FGBNMS status of 10-23, places in name order
+    const SANCTUARIES = ['NMS:CINMS places', 'NMS:FGBNMS places', 'NMS:PMNM places']
+    expect(by['old-coll@example.org']).toEqual(SANCTUARIES)                                  // old rule, old rows
+    expect(by['new-coll@example.org']).toEqual(SANCTUARIES)                                  // new rule, old rows
+    expect(by['old-id@example.org']).toEqual(['NMS:CINMS places'])
+    expect(by['new-id@example.org']).toEqual(['NMS:CINMS places'])
+  })
+
+  it('a window of change files that spans the change: the old rows and the new rows of one watch, in one mail', async () => {
+    const recent = [...newLatest.recent, ...latest.recent]
+    const r = rig({}, { latest: { ...newLatest, recent }, files: { ...FILES, [DAY]: c1221 } })
+    const a = await subscribed(r, 'weekly@example.org', { kinds: ['status'], cadence: 'weekly' })
+    await storedAs(a.id, watch('coll:places'))
+    const sum = await run(r, `${DAY}T10:00:00Z`)                                              // a Monday
+    expect(sum).toMatchObject({ sent: 1, rows: 4 })
+    expect(byAddress(r)['weekly@example.org']).toEqual(['ONMS:CINMS noaa_sanctuaries', 'NMS:FGBNMS places', 'ONMS:FGBNMS noaa_sanctuaries', 'NMS:PMNM places'])
   })
 })

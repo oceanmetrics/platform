@@ -6,6 +6,7 @@ import { verifySvix } from '../src/events'
 import { originAllowed } from '../src/http'
 import { digestMail } from '../src/mail'
 import { redact } from '../src/providers/log'
+import { DEFAULT_RULES } from '@oceanmetrics/catalog/report'
 import { readCadence, readKinds, readRules, readTitle, validEmail, watchWords } from '../src/validate'
 import c21 from './fixtures/changes-2026-10-21.json'
 import c23 from './fixtures/changes-2026-10-23.json'
@@ -61,12 +62,24 @@ describe('what a subscriber may ask for', () => {
   })
 
   it('rules in three forms; the defaults when absent', () => {
-    expect(readRules({})).toEqual({ places: { include: ['coll:places'], exclude: [] }, indicators: { include: ['*'], exclude: [] } })
-    expect(readRules({ place: 'NMS:CINMS' })).toEqual({ places: { include: ['NMS:CINMS'], exclude: [] }, indicators: { include: ['*'], exclude: [] } })
+    expect(readRules({})).toEqual({ places: { include: ['coll:noaa_sanctuaries'], exclude: [] }, indicators: { include: ['*'], exclude: [] } })
+    expect(readRules({})).toEqual(DEFAULT_RULES)
+    expect(readRules({ place: 'ONMS:CINMS' })).toEqual({ places: { include: ['ONMS:CINMS'], exclude: [] }, indicators: { include: ['*'], exclude: [] } })
     expect(readRules({ params: { pi: 'coll:mr_eez', ii: 'series:obis-all:*', ix: 'obis:bp' } }))
       .toEqual({ places: { include: ['coll:mr_eez'], exclude: [] }, indicators: { include: ['series:obis-all:*'], exclude: ['obis:bp'] } })
     expect(readRules({ rules: { places: { include: ['set:political'], exclude: ['MRGID:5670'] }, indicators: { include: [] } } }))
       .toEqual({ places: { include: ['set:political'], exclude: ['MRGID:5670'] }, indicators: { include: ['*'], exclude: [] } })
+  })
+
+  it('an old link: coll:places and NMS:<CODE> are kept in their canonical form, in each of the three forms', () => {
+    const SST = { include: ['*'], exclude: [] }
+    expect(readRules({ place: 'NMS:CINMS' })).toEqual({ places: { include: ['ONMS:CINMS'], exclude: [] }, indicators: SST })
+    expect(readRules({ params: { pi: 'coll:places', px: 'NMS:TBNMS' } })).toEqual({ places: { include: ['coll:noaa_sanctuaries'], exclude: ['ONMS:TBNMS'] }, indicators: SST })
+    expect(readRules({ rules: { places: { include: ['coll:places', 'NMS:CINMS', 'MRGID:5670'], exclude: ['NMS:FKNMS'] } } }))
+      .toEqual({ places: { include: ['coll:noaa_sanctuaries', 'ONMS:CINMS', 'MRGID:5670'], exclude: ['ONMS:FKNMS'] }, indicators: SST })
+    // the old default spelled out is the default
+    expect(readRules({ params: { pi: 'coll:places' } })).toEqual(DEFAULT_RULES)
+    expect(readRules({ rules: { places: { include: ['coll:places'] } } })).toEqual(DEFAULT_RULES)
   })
 
   it('a rule with an @, a space or a comma, or too many rules, is refused', () => {
@@ -90,6 +103,15 @@ describe('what a subscriber may ask for', () => {
   it('the watch in words', () => {
     expect(watchWords({ rules: readRules({}) })).toBe('each series’ lead indicator at the national marine sanctuaries')
     expect(watchWords({ title: 'Channel Islands', rules: readRules({}) })).toBe('Channel Islands')
+  })
+
+  it('the watch in words reads a record stored with the old rules as the same watch', () => {
+    const stored = (include: string[], exclude: string[] = []) => ({ rules: { places: { include, exclude }, indicators: { include: ['*'], exclude: [] } } })
+    for (const rule of ['coll:places', 'coll:noaa_sanctuaries'])
+      expect(watchWords(stored([rule])), rule).toBe('each series’ lead indicator at the national marine sanctuaries')
+    for (const id of ['NMS:CINMS', 'ONMS:CINMS']) expect(watchWords(stored([id])), id).toBe('each series’ lead indicator at ONMS:CINMS')
+    expect(watchWords(stored(['coll:places', 'coll:mr_eez', 'set:political', '*'], ['NMS:TBNMS'])))
+      .toBe('each series’ lead indicator at the national marine sanctuaries, collection mr_eez, place set political, every place (except ONMS:TBNMS)')
   })
 })
 

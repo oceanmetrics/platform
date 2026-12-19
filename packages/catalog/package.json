@@ -1,6 +1,6 @@
 {
   "name": "@oceanmetrics/catalog",
-  "version": "0.6.0",
+  "version": "0.7.0",
   "description": "the Ocean Metrics catalogs: STAC layer profiles (JSON Schemas, types, a validator and the om-catalog CLI), the values contract, the indicators readers and cards, the change feed and the report rules",
   "keywords": [
     "ocean",
@@ -61,6 +61,7 @@
     "om-catalog": "dist/cli.js"
   },
   "dependencies": {
+    "@oceanmetrics/places": "^0.6.0",
     "@oceanmetrics/status": "^0.1.1",
     "ajv": "^8.17.0",
     "ajv-formats": "^3.0.1",

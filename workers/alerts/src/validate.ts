@@ -1,5 +1,5 @@
 // what a subscriber may ask for: an address, the report's rules, kinds, a cadence, a title ----
-import { DEFAULT_RULES, rulesFromParams } from '@oceanmetrics/catalog/report'
+import { canonicalRules, DEFAULT_RULES, rulesFromParams, SANCTUARIES_RULE } from '@oceanmetrics/catalog/report'
 import { DEFAULT_KINDS, KINDS } from './env.js'
 import type { Cadence, Kind, Rules, Source } from './env.js'
 import { HttpError } from './http.js'
@@ -24,8 +24,15 @@ function ruleList(v: unknown, what: string): string[] {
  * the rules of a subscribe or manage call, in one of three forms: `rules` (`{places:{include,exclude},
  * indicators:{include,exclude}}`), `params` (the report's URL keys `pi px ii ix`, as the alerts page reads them from
  * its query) or `place` (one place id, from a Place page). absent: the default rules (the sanctuaries, each series' lead).
+ * whichever form, the place rules are kept in their canonical form (@oceanmetrics/catalog/report `canonicalRules`): an
+ * old link's `coll:places` or `NMS:CINMS` is written as `coll:noaa_sanctuaries` or `ONMS:CINMS`. a record stored before
+ * that is never rewritten: every reader of the rules (`selectRows`, `watchWords`, the twin check, `view`) reads both.
  */
 export function readRules(body: Record<string, unknown>): Rules {
+  return canonicalRules(givenRules(body))
+}
+
+function givenRules(body: Record<string, unknown>): Rules {
   if (body.rules != null) {
     const r = body.rules as Partial<Record<'places' | 'indicators', Partial<Record<'include' | 'exclude', unknown>>>>
     if (typeof r !== 'object') throw new HttpError(400, 'bad_rules', 'rules must be an object')
@@ -80,11 +87,14 @@ export function readSource(v: unknown): Source {
   return v
 }
 
-/** the watch in words, for the mails: the title, else the rules */
+/**
+ * the watch in words, for the mails: the title, else the rules. the sanctuaries rule is the package's
+ * (`SANCTUARIES_RULE`), and a rule stored in its old form (`coll:places`, `NMS:CINMS`) is said as its canonical one.
+ */
 export function watchWords(s: { title?: string | null; rules: Rules }): string {
   if (s.title) return s.title
-  const p = s.rules.places, i = s.rules.indicators
-  const places = p.include.map((r) => (r === 'coll:places' ? 'the national marine sanctuaries' : r === '*' ? 'every place' : r.replace(/^coll:/, 'collection ').replace(/^set:/, 'place set '))).join(', ')
+  const { places: p, indicators: i } = canonicalRules(s.rules)
+  const places = p.include.map((r) => (r === SANCTUARIES_RULE ? 'the national marine sanctuaries' : r === '*' ? 'every place' : r.replace(/^coll:/, 'collection ').replace(/^set:/, 'place set '))).join(', ')
   const inds = i.include.map((r) => (r === '*' ? 'each series’ lead indicator' : r === 'all' ? 'every indicator' : r)).join(', ')
   const ex = [...p.exclude, ...i.exclude]
   return `${inds} at ${places}${ex.length ? ` (except ${ex.join(', ')})` : ''}`

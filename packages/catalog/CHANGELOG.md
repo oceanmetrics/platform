@@ -1,5 +1,42 @@
 # Changelog
 
+## 0.7.0 (unreleased)
+
+The gazetteer gets one sanctuary collection: `noaa_sanctuaries`, 18 places with ids `ONMS:<CODE>` (`ONMS:FKNMS`). It
+replaces the legacy collection `places`, ids `NMS:<CODE>`, the same 18 codes. This release is the reader's half of that
+change: it is safe to take before, during and after the indicators catalog is rebuilt with the new ids.
+
+- **`DEFAULT_RULES.places.include` is now `['coll:noaa_sanctuaries']` (was `['coll:places']`).** User-visible: a
+  selection with no `pi` is still the 18 sanctuaries, but code that compares a rule with the literal `'coll:places'`, or
+  ticks a group by `'coll:' + slug`, no longer sees the default; compare with `SANCTUARIES_RULE` or through
+  `canonicalRule`. The default changes, so this is a minor bump for a 0.x package.
+- **Old names keep selecting the same places.** `matchPlaces` (so `expandPlaces`, `selectRows`, `matchesRules`) compares
+  slugs and ids in their canonical form on both sides: `coll:places` is `coll:noaa_sanctuaries`, `NMS:<CODE>` is
+  `ONMS:<CODE>`, in the rule and in the places (their group, their values collections, their id) and in a place set's
+  groups. An old link, report spec or stored subscription selects the same places from a catalog built with the new
+  ids; the new default and new rules select the same 18 places from a catalog that still holds the old ids. Places and
+  rows are returned untouched: a cell's values file is still the `coll` of its own row.
+- **Changed behaviour of one rule**: `coll:places` used to fall back to "the places any of whose values collections is
+  `places`" when no place had the group `places` (a link from when places were grouped by their values file). It is now
+  the sanctuaries by their group, `places` or `noaa_sanctuaries`; the fallback to values collections stays for every
+  slug, read in canonical form too. The old fixture of that rule is kept as a test with its new answer.
+- **The URL form is canonical**: `rulesFromParams` reads the place rules of `pi` and `px` in canonical form
+  (`pi=coll:places` is the default again, `pi=NMS:CINMS` is `ONMS:CINMS`); `rulesParams` writes them in it and compares
+  with the default in it, so rules that still spell out the old default write no `pi`. `ii` and `ix` are untouched.
+- New exports of `@oceanmetrics/catalog/report`: `canonicalRule(rule)`, `canonicalRules(rules)`, `sameRules(a, b)`,
+  `SANCTUARIES_RULE` (`'coll:noaa_sanctuaries'`), and, re-exported from the one implementation in
+  `@oceanmetrics/places/alias`, `canonicalPlaceId`, `canonicalColl`, `samePlaceId`, `sameColl`, `SANCTUARIES_COLL`.
+- **New dependency: `@oceanmetrics/places` `^0.6.0`**, for `@oceanmetrics/places/alias` alone (a module with no
+  imports: `/report` still loads no parquet reader, in a browser, in Node or in a Worker). Neither package depended on
+  the other before; the alias is a gazetteer fact, so it lives in the gazetteer client and the catalog reads it there.
+  The build order is status and places, then catalog (`npm run build` at the root does it).
+- Unchanged, on purpose: `/cards` and `/changes` hold no old id or slug and alias nothing. `cardsFor` and its kin take
+  the place id as the coverage rows write it; `diffCoverage` keys a cell by `place_id` and `coll`, so the first build
+  with the new ids reads every sanctuary cell as `new` unless its caller maps the earlier table through
+  `canonicalPlaceId` / `canonicalColl` first; `feedsFor` names feed files by the ids it is given (a test pins
+  `coll=noaa_sanctuaries.xml` and `place=ONMS:<CODE>.xml` for a catalog built with the new ids).
+- The size budget is unchanged (README "Size budget").
+
 ## 0.6.0 (unreleased)
 
 - **`DEFAULT_STORAGE_HOST` is now `STORAGE_HOST` (`https://storage.oceanmetrics.io`)**, the one-line flip of build week

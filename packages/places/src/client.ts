@@ -1,6 +1,7 @@
 import { asyncBufferFromUrl, parquetMetadata, parquetMetadataAsync, parquetReadObjects } from 'hyparquet'
 import type { AsyncBuffer, FileMetaData } from 'hyparquet'
 import { compressors } from 'hyparquet-compressors'
+import { canonicalColl, canonicalPlaceId } from './alias.js'
 import { addLayerSpec, derivedDisplay, isDerived, removeLayerSpec } from './map.js'
 import { geometryBBox, unwrapAntimeridian } from './unwrap.js'
 import { wkbToGeometry } from './wkb.js'
@@ -247,14 +248,18 @@ export function createClient(initial: ClientConfig = {}) {
    * a place_id is unique within a collection, not across them (`BOEM:OCS-P 0562` is in two collections): every
    * (collection, place_id) is its own hit; pass the hit's `collection` to `getPlace` as `slug`.
    * `geomType` keeps places of those geometry types before `limit` cuts the list (a hit with no geom_type matches none).
+   * a `collection` the index no longer holds stands for its canonical slug (`places` for `noaa_sanctuaries`, alias.ts);
+   * an old id as `q` (`NMS:FKNMS`) finds its new row, since every word matches as a substring of the id.
    */
   async function search(q: string, opts: SearchOptions = {}): Promise<IndexPlace[]> {
     const { bbox, limit = 20 } = opts
-    const types = arr(opts.type).map(norm), auths = arr(opts.authority).map(norm), colls = new Set(arr(opts.collection))
+    const rows = await loadIndex()
+    const types = arr(opts.type).map(norm), auths = arr(opts.authority).map(norm)
+    const colls = new Set(arr(opts.collection).map((c) => (canonicalColl(c) === c || rows.some((p) => p.collection === c) ? c : canonicalColl(c))))
     const geoms = arr(opts.geomType).map(norm)
     const query = norm(q ?? ''), words = query.split(/\s+/).filter(Boolean)
     const scored: Array<[number, IndexPlace]> = []
-    for (const p of await loadIndex()) {
+    for (const p of rows) {
       if (types.length && !types.includes(norm(p.place_type))) continue
       if (auths.length && !auths.includes(norm(p.authority))) continue
       if (colls.size && !colls.has(p.collection)) continue
@@ -278,23 +283,29 @@ export function createClient(initial: ClientConfig = {}) {
     return (opts.group ? groupHits(hits, await copyRank(opts.prefer)) : hits).slice(0, limit)
   }
 
-  /** a sort key for copies of one place: position in `prefer`, then the layer's `search_rank` (layers.json). */
+  /**
+   * a sort key for copies of one place: position in `prefer`, then the layer's `search_rank` (layers.json). a preferred
+   * slug the manifest no longer lists stands for its canonical one (`places` for `noaa_sanctuaries`, alias.ts).
+   */
   async function copyRank(prefer: string[] = []): Promise<(p: IndexPlace) => number> {
     let ranks = new Map<string, number>()
     try { ranks = new Map((await allLayers()).map((l) => [l.collection, l.search_rank ?? 0])) } catch { /* no manifest: rank 0 */ }
+    const pref = prefer.map((s) => (!ranks.size || ranks.has(s) ? s : canonicalColl(s)))
     return (p) => {
-      const i = prefer.indexOf(p.collection)
-      return (i < 0 ? prefer.length : i) * 100 + (ranks.get(p.collection) ?? 0)
+      const i = pref.indexOf(p.collection)
+      return (i < 0 ? pref.length : i) * 100 + (ranks.get(p.collection) ?? 0)
     }
   }
 
   /**
    * the other copies of a place (same `group_id`, other rows), in preference order; [] when it has none.
-   * `slug` picks the row when the place_id is in several collections.
+   * `slug` picks the row when the place_id is in several collections. an id or slug from before the one sanctuary
+   * collection (`NMS:FKNMS`, `places`: alias.ts) is the row as given while the index holds it, else its canonical row.
    */
   async function samePlace(placeId: string, opts: { slug?: string; prefer?: string[] } = {}): Promise<IndexPlace[]> {
     const rows = await loadIndex()
-    const me = rows.find((r) => r.place_id === placeId && (!opts.slug || r.collection === opts.slug))
+    const row = (id: string, slug?: string) => rows.find((r) => r.place_id === id && (!slug || r.collection === slug))
+    const me = row(placeId, opts.slug) ?? row(canonicalPlaceId(placeId), opts.slug && canonicalColl(opts.slug))
     if (!me?.group_id) return []
     const rank = await copyRank(opts.prefer)
     return rows.filter((r) => r.group_id === me.group_id && r !== me).sort((a, b) => rank(a) - rank(b))
@@ -317,8 +328,30 @@ export function createClient(initial: ClientConfig = {}) {
    * `unwrap: true` unwraps antimeridian-split parts into contiguous longitudes beyond 180 (see `unwrapAntimeridian`).
    * `slug` pins the collection (no guessing): use it from a search hit's `collection`, since a place_id can occur in
    * more than one collection and an unpinned lookup returns the first (the id's authority first, then manifest order).
+   *
+   * an id or slug from before the one sanctuary collection (`NMS:FKNMS`, `places`: alias.ts) is read as given while it is
+   * still published, else as its canonical form (`ONMS:FKNMS`, `noaa_sanctuaries`); the feature's `id` and `collection`
+   * say which row was read. what "still published" means: unpinned, the index holds the id (so a retired id costs no
+   * walk over every collection); pinned to a slug, the manifest lists the slug and its parquet holds the id (a folder
+   * the manifest no longer lists is never read: the store keeps old files).
    */
   async function getPlace(id: string, opts: GetPlaceOptions = {}): Promise<PlaceFeature | null> {
+    const cid = canonicalPlaceId(id), cslug = opts.slug === undefined ? undefined : canonicalColl(opts.slug)
+    if (cid === id && cslug === opts.slug) return readPlace(id, opts)
+    const canonical = () => readPlace(cid, { ...opts, slug: cslug })
+    if (opts.slug === undefined) {
+      const rows = await loadIndex().catch(() => null)
+      const has = (x: string) => !!rows?.some((r) => r.place_id === x)
+      if (rows && !has(id) && has(cid)) return canonical()
+    } else if (cslug !== opts.slug) {
+      const layers = await allLayers()
+      if (!layers.some((l) => l.slug === opts.slug) && layers.some((l) => l.slug === cslug)) return canonical()
+    }
+    return (await readPlace(id, opts)) ?? canonical()
+  }
+
+  /** `getPlace` for the id and slug exactly as given */
+  async function readPlace(id: string, opts: GetPlaceOptions = {}): Promise<PlaceFeature | null> {
     const ref = await referencePlace(id, opts)
     if (ref !== undefined) return ref
     for (const slug of opts.slug ? [opts.slug] : await candidateSlugs(id)) {
@@ -414,6 +447,7 @@ export function createClient(initial: ClientConfig = {}) {
    * or `{ collection, place_id }` pairs, and/or layer slugs ("boem_wind_leases", read from layers.json). A bare id that
    * occurs in several collections credits all of them (pass a hit or a pair to pin one). Unknown ids and slugs are skipped.
    * `html: true` returns the layer's `attribution_html` (links) and escapes the index's plain text.
+   * an id (or a pair) the index no longer holds is credited as its canonical form (`NMS:FKNMS` as `ONMS:FKNMS`, alias.ts).
    */
   async function creditsFor(refs: CreditRef | CreditRef[], opts: { html?: boolean } = {}): Promise<string> {
     const list = arr(refs)
@@ -434,9 +468,10 @@ export function createClient(initial: ClientConfig = {}) {
         byKey.set(`${p.collection}\u0000${p.place_id}`, p)
         byId.set(p.place_id, [...(byId.get(p.place_id) ?? []), p])
       }
+      const idHits = (id: string) => byId.get(id) ?? byId.get(canonicalPlaceId(id)) ?? []
+      const pairHit = (coll: string, id: string) => byKey.get(`${coll}\u0000${id}`) ?? byKey.get(`${canonicalColl(coll)}\u0000${canonicalPlaceId(id)}`)
       for (const r of ids) {
-        const hits = typeof r === 'string' ? byId.get(r) ?? []
-          : r.collection ? [byKey.get(`${r.collection}\u0000${r.place_id}`)] : byId.get(r.place_id) ?? []
+        const hits = typeof r === 'string' ? idHits(r) : r.collection ? [pairHit(r.collection, r.place_id)] : idHits(r.place_id)
         for (const h of hits) if (h?.attribution) parts.push(opts.html ? esc(h.attribution) : h.attribution)
       }
     }

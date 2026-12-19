@@ -11,7 +11,7 @@ import { execFileSync } from 'node:child_process'
 import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 
-// publish order: dependency-light first (catalog depends on status)
+// publish order: dependency-light first (catalog depends on status and, since 0.7.0, on places)
 export const PACKAGES = ['status', 'places', 'map', 'catalog', 'engine', 'nav']
 const ROOT = new URL('../', import.meta.url)
 

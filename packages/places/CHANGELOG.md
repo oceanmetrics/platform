@@ -1,5 +1,34 @@
 # Changelog
 
+## 0.6.0
+
+The gazetteer gets one sanctuary collection: `noaa_sanctuaries`, 18 places with ids `ONMS:<CODE>` (`ONMS:FKNMS`). It
+replaces the legacy collection `places`, ids `NMS:<CODE>`, the same 18 codes. Old links, embeds, report specs and alert
+subscriptions keep working: nothing is removed, the minor bump is for the new exports.
+
+- **The alias, one implementation** (`src/alias.ts`, exported from the index and as the new subpath
+  `@oceanmetrics/places/alias`, a module with no imports): `canonicalPlaceId(id)` (`NMS:FKNMS` -> `ONMS:FKNMS`; the
+  prefix alone is rewritten, every other id is unchanged, the long `ONMS:florida-keys-national-marine-sanctuary`
+  included), `canonicalColl(slug)` (`places` -> `noaa_sanctuaries`, every other slug unchanged), `samePlaceId(a, b)`,
+  `sameColl(a, b)`, and the constants `SANCTUARIES_COLL`, `SANCTUARIES_PREFIX`, `LEGACY_SANCTUARIES_COLL`,
+  `LEGACY_SANCTUARIES_PREFIX`. `@oceanmetrics/catalog` 0.7.0 depends on this package for it.
+- **`getPlace` by an old id or slug** reads the row as given while it is still published, else its canonical form.
+  Unpinned (`getPlace('NMS:FKNMS')`): the index decides, so a retired id is one cached index read and one collection
+  read, never a walk over every collection. Pinned (`{ slug: 'places' }`): the old row while the manifest lists the
+  slug and its parquet holds the id; once the manifest lists only `noaa_sanctuaries`, the canonical id there, and the
+  old folder is never read (the store keeps old files). The returned feature carries the `id` and `collection` of the
+  row read. An id that is not an alias reads nothing extra.
+- `samePlace(placeId, { slug })` and `creditsFor(id | { collection, place_id })` fall back to the canonical row when the
+  index no longer holds the one named.
+- `search(q, { collection })`: a collection slug the index holds no row of stands for its canonical slug;
+  `search(..., { prefer })` and `samePlace(..., { prefer })`: a preferred slug the manifest no longer lists stands for its
+  canonical one. While `places` is still published, both mean `places`, as before.
+- Not aliased, on purpose: the functions that take a layer slug (`getLayer`, `addLayer`, `removeLayer`, `identify`,
+  `displaySource`, `creditsFor('<slug>')`). `getLayer('places')` throws once the manifest drops the layer.
+- Tests: `test/alias.test.ts` (the rules) and `test/aliasClient.test.ts` over `test/fixtures/fx_alias/`, one gazetteer in
+  three states (only `places`; both; only `noaa_sanctuaries` with the old folder still in place), built by
+  `test/fixtures/make_alias_fixtures.sh`.
+
 ## 0.5.2
 
 Absorbs the three edits `oceanmetrics/erddap-places` made to its vendored copy of the 0.2.0 client, so erddap-places can
