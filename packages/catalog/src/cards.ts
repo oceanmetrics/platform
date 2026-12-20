@@ -49,7 +49,7 @@ export function datasetCitation(ind: Pick<ManifestIndicator, 'dataset' | 'citati
 }
 
 /**
- * the manifest's citation with the place added to its "Values:" clause, e.g. "... Values: Ocean Metrics Indicators,
+ * the manifest's citation with the place added to its "Values:" clause, e.g. "... Values: Ocean Metrics Dashboards,
  * manifest 2026.10.20, erddap:dhw_5km:CRW_SST:mean, place ONMS:FKNMS, CC BY 4.0, https://oceanmetrics.io/indicators/".
  * a citation without the clause gets the clause appended (as the indicators viewer's place.ts does).
  */
@@ -57,7 +57,7 @@ export function placeCitation(ind: Pick<ManifestIndicator, 'id' | 'citation'>, p
   const c = ind.citation?.trim() ?? ''
   const at = `${ind.id}, `
   if (c.includes('Values: ') && c.includes(at)) return c.replace(at, `${at}place ${placeId}, `)
-  return `${c}${c ? ' ' : ''}Values: Ocean Metrics Indicators, ${ind.id}, place ${placeId}.`
+  return `${c}${c ? ' ' : ''}Values: Ocean Metrics Dashboards, ${ind.id}, place ${placeId}.`
 }
 
 // ---- reproduce ----
