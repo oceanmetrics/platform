@@ -95,7 +95,7 @@ export function watchWords(s: { title?: string | null; rules: Rules }): string {
   if (s.title) return s.title
   const { places: p, indicators: i } = canonicalRules(s.rules)
   const places = p.include.map((r) => (r === SANCTUARIES_RULE ? 'the national marine sanctuaries' : r === '*' ? 'every place' : r.replace(/^coll:/, 'collection ').replace(/^set:/, 'place set '))).join(', ')
-  const inds = i.include.map((r) => (r === '*' ? 'each series’ lead indicator' : r === 'all' ? 'every indicator' : r)).join(', ')
+  const inds = i.include.map((r) => (r === '*' ? 'each series’ lead metric' : r === 'all' ? 'every metric' : r)).join(', ')
   const ex = [...p.exclude, ...i.exclude]
   return `${inds} at ${places}${ex.length ? ` (except ${ex.join(', ')})` : ''}`
 }

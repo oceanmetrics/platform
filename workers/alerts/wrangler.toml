@@ -1,4 +1,4 @@
-# om-alerts: the email alerts of the Ocean Metrics indicators (confirmed opt-in, hourly digests of the change files).
+# om-alerts: the email alerts of Ocean Metrics Dashboards (confirmed opt-in, hourly digests of the change files).
 # the runbook, the routes and the KV layout are in README.md. no address and no key is ever in this file: the secrets
 # (ALERTS_KEY, RESEND_KEY, TURNSTILE_SECRET, RESEND_WEBHOOK_SECRET) are set with `wrangler secret put` on the mini.
 name = "om-alerts"

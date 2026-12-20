@@ -55,7 +55,7 @@ describe('POST /v1/subscribe', () => {
     expect(m.from).toBe('Ocean Metrics alerts <alerts@oceanmetrics.io>')
     expect(m.subject).toBe('Confirm your Ocean Metrics alert')
     expect(m.text).toMatch(/https:\/\/oceanmetrics\.io\/alerts\/confirm\/#t=[A-Za-z0-9_-]{43}\n/)
-    expect(m.text).toContain('each series’ lead indicator at the national marine sanctuaries')
+    expect(m.text).toContain('each series’ lead metric at the national marine sanctuaries')
     expect(m.html).toContain('opening this mail or its link alone confirms nothing')
     // only the token's hash is kept
     const t = tokenIn(m.text)
