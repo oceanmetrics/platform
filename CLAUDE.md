@@ -1,7 +1,7 @@
 # CLAUDE.md
 
 Guidance for Claude Code in `oceanmetrics/platform`: the shared TypeScript packages of the Ocean Metrics platform
-(`@oceanmetrics/places`, `status`, `map`, `catalog`) as npm workspaces under `packages/`. Apps import these packages
+(`@oceanmetrics/places`, `status`, `map`, `catalog`, `engine`, `nav`, `timebar`) as npm workspaces under `packages/`. Apps import these packages
 and never each other. Until the first publish on Day 5 (2026-10-26) the apps link to this checkout as
 `file:../platform/packages/<name>`; the packages export from `dist/`, so run `npm run build` before an app uses them.
 Publishing is the `publish` workflow (npm trusted publishing, `docs/publishing.md`); the token route,
@@ -76,6 +76,11 @@ Rscript packages/status/fixtures/ecoidx/build_iea_sd_fixtures.R ~/Github/noaa-ie
   and glyphs are generated into `src/glyphs.ts` by `packages/nav/scripts/glyphs.mjs` from the site checkout's brand kit
   (a test fails when stale). The element tests run in happy-dom (`// @vitest-environment happy-dom`); `dist/index.js`
   loads in plain Node (the class extends an empty base without a DOM).
+- **`timebar` is the time bar of a map** (0.1.0): `<om-timebar>`, framework-free in Shadow DOM like `nav`, lifted from the
+  places page's `TimeBar.svelte` (the record as a chart, ◀ Play ▶, Step, Latest, Record high and low, the controls over
+  the map through `onmap`). It holds no reader: the host sets `record` (or `steps`) and answers `om-timebar-change`
+  (cancelable; else the element sets its own `t`). The rules are pure in `rules.ts`, colours only in `tokens.ts`; the element
+  tests run in happy-dom. A new package's first publish is by hand (docs/publishing.md "A new package").
 - **`workers/alerts/` is the `om-alerts` Worker** (a workspace, not a package: private, never published): the email
   alerts over the indicators change files, filtered by `@oceanmetrics/catalog/report` (the rules the Report view
   expands). Its tests run in workerd (`@cloudflare/vitest-plugin`) from its own `npm test`, which the root `npm test`

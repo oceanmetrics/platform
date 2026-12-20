@@ -12,6 +12,7 @@ rule or a reader is written once.
 | [`@oceanmetrics/engine`](packages/engine/) | the browser engine: the place mask, the lobes, ERDDAP requests, the SQL templates shared with `om_extract`, DuckDB-WASM statistics, the chunked live preview and the map's grid slice | 0.1.0 (2026-10-23, build week 2 step 2b): moved from erddap-places (the frozen original); `indicators` is its first consumer (step 2c); not in the Day 5 publish |
 | [`@oceanmetrics/catalog`](packages/catalog/) | the catalog contracts: the STAC layer profiles (JSON Schemas, types, a validator, the `om-catalog` CLI), the values contract, and the indicators readers and cards (`/indicators`, `/cards`), the change feed (`/changes`) and the report rules (`/report`) | 0.7.0 (2026-12-19, unreleased): the default selection is `coll:noaa_sanctuaries`, old rules and ids select the same places (`/report` `canonicalRule`), depends on `@oceanmetrics/places` for the alias; 0.6.0 (2026-10-23, build week 6 step 0): `DEFAULT_STORAGE_HOST` is `storage.oceanmetrics.io` (the cutover); 0.5.1: `/storage` (the hosts, `storageUrl`, `rewriteStorageUrls`, `om-catalog rewrite-storage`); 0.5.0 (build week 5 step 0): `/changes` (`diffCoverage`, `changeSentence`, `atomFeed`, `feedsFor`), `/report` (the selection rules moved from indicators) and the `changes-row`, `changes-latest`, `feeds-index` and `alerts-subscription` schemas; 0.4.0: the `h3` profile 1.1 (period sets for decades and years, the species table's first and last year, `h3:heads`, `row_group_rows`); 0.3.0: the indicator cards shared by the indicators viewer and the places record page |
 | [`@oceanmetrics/nav`](packages/nav/) | the one navigation bar of the apps and the site: `<om-nav>`, a framework-free custom element (the mark, the three doors, the place search, What changed, Docs, a slot for the app's own controls), styled by the brand tokens of the host | 0.1.0 (2026-10-23, build week 5 step 3, decision D7, unreleased): new |
+| [`@oceanmetrics/timebar`](packages/timebar/) | the time bar of a map: `<om-timebar>`, a framework-free custom element (the place's record as a chart with a cursor at the map's date, ◀ Play ▶, the Step choice, Latest, Record high and low, the window over the whole record, and the same controls over the map), tied to the map's `t` | 0.1.0 (2026-12-20, unreleased): new, lifted from the places page; its first publish is by hand (docs/publishing.md "A new package") |
 
 One Worker lives here too, beside the packages it imports (decision D6 of the week 5 plan): **[`workers/alerts/`](workers/alerts/)**,
 `om-alerts`, the email alerts of the indicators (confirmed opt-in, hourly digests of the change files). It is an npm
@@ -143,6 +144,10 @@ written here. Nav 12 000 B (measured 7 776 on 2026-10-23 at 0.1.0, every dist fi
 fetches for the bar is its own line, `nav/define` (`scripts/nav-size.mjs`: `src/define.ts` bundled alone and minified,
 4 947 B, budget 6 000 B, the 0.1.0 target; the reason it is not the week 5 plan's 3 kB is the inline mark, 1 100 B of
 it: packages/nav/README.md "Size").
+
+Timebar 30 000 B (measured 20 246 on 2026-12-20 at 0.1.0: the element, its two stylesheets, the theme file and the rules
+lifted from the places page, comments counted); what a page fetches is its own line, `timebar/define`
+(`scripts/timebar-size.mjs`, 11 556 B, budget 15 000 B: packages/timebar/README.md "Size").
 
 The alerts Worker is not a package: its line is the deployed bundle (`wrangler deploy --dry-run --minify`, one file),
 budget 30 000 B from the week 5 plan, measured 12 330 B at 0.1.0 on 2026-10-23.

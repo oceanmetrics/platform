@@ -5,6 +5,7 @@ import { join } from 'node:path'
 import { gzipSync } from 'node:zlib'
 import { H3_WORKER_BUDGET, measureH3Worker } from './h3-worker-size.mjs'
 import { NAV_BUNDLE_BUDGET, measureNav } from './nav-size.mjs'
+import { TIMEBAR_BUNDLE_BUDGET, measureTimebar } from './timebar-size.mjs'
 
 const ROOT = new URL('../packages/', import.meta.url).pathname
 // bytes, gzip. measured on 2026-10-22 (places 11_708, status 7_997), set at about 1.5 times the measurement, rounded up.
@@ -30,7 +31,9 @@ const ROOT = new URL('../packages/', import.meta.url).pathname
 // nav: 7_776 on 2026-10-23 (0.1.0: the element, its stylesheet, the theme file, the rules, the mark and three glyphs,
 // comments counted), so 12_000; what a page fetches is the bundled line below (4_947, the 6 kB target).
 // nav 0.2.0: 9_367 on 2026-10-23 (the analytics loader ga.js lands; define 5_793), budget unchanged.
-const BUDGET = { places: 18_000, status: 12_000, map: 48_000, catalog: 15_000, engine: 40_000, nav: 12_000 }
+// timebar: 20_246 on 2026-12-20 (0.1.0: the element, its two stylesheets, the theme file and the rules lifted from the places
+// page, comments counted), so 30_000; what a page fetches is the bundled line below (11_556).
+const BUDGET = { places: 18_000, status: 12_000, map: 48_000, catalog: 15_000, engine: 40_000, nav: 12_000, timebar: 30_000 }
 
 // files a browser never loads, left out of a package's measure: catalog's validator (ajv) and CLI are Node only,
 // reached through the @oceanmetrics/catalog/validate subpath and the om-catalog bin, never from the package index
@@ -62,6 +65,12 @@ const n = await measureNav()
 const nok = n.gzip <= NAV_BUNDLE_BUDGET
 over ||= !nok
 console.log(`${nok ? 'ok  ' : 'OVER'} ${'nav/define'.padEnd(8)} ${String(n.gzip).padStart(6)} B gzip (budget ${NAV_BUNDLE_BUDGET} B, one chunk bundled and minified)`)
+
+// the time bar, bundled (define.ts alone, minified): what a page fetches for <om-timebar>
+const tb = await measureTimebar()
+const tbok = tb.gzip <= TIMEBAR_BUNDLE_BUDGET
+over ||= !tbok
+console.log(`${tbok ? 'ok  ' : 'OVER'} ${'timebar/define'.padEnd(8)} ${String(tb.gzip).padStart(6)} B gzip (budget ${TIMEBAR_BUNDLE_BUDGET} B, one chunk bundled and minified)`)
 
 // the alerts Worker (workers/alerts, not a package): its deployed bundle (wrangler's dry-run, minified), budget 30 kB gzip
 // from the week 5 plan (12_330 on 2026-10-23, 0.1.0)

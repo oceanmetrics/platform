@@ -11,7 +11,7 @@ on:
         type: choice
         required: true
         default: changed
-        options: [changed, status, places, map, catalog, engine, nav]
+        options: [changed, status, places, map, catalog, engine, nav, timebar]
       dry-run:
         description: 'dry run: gates and npm publish --dry-run only, nothing is published'
         type: boolean
