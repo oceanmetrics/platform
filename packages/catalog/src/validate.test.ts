@@ -26,7 +26,7 @@ const fails = (profile: string, doc: unknown, sub: string) => {
 }
 
 // the profile versions past 1.0.0 (a minor version only adds optional fields, so a 1.0 document stays valid)
-const PROFILE_VERSION: Record<string, string> = { h3: '1.1.0', 'places-layers': '1.1.0' }
+const PROFILE_VERSION: Record<string, string> = { h3: '1.1.0', 'places-layers': '1.2.0' }
 
 // ---- every schema, every fixture (a profile added on another branch is covered once merged) ----
 
