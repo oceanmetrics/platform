@@ -57,8 +57,8 @@ describe('<om-nav data-ga>', () => {
   })
   it('data-ga-title fixes the page_title', () => {
     document.title = 'My secret report'
-    mount({ 'data-ga': 'G-TEST000000', 'data-ga-title': 'Ocean Metrics Indicators' })
-    expect((config()?.[2] as { page_title: string }).page_title).toBe('Ocean Metrics Indicators')
+    mount({ 'data-ga': 'G-TEST000000', 'data-ga-title': 'Ocean Metrics Reports' })
+    expect((config()?.[2] as { page_title: string }).page_title).toBe('Ocean Metrics Reports')
   })
   it('window.__om_ga_disabled keeps it off', () => {
     vi.stubGlobal('__om_ga_disabled', true)

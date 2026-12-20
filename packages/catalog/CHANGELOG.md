@@ -17,6 +17,10 @@ The gazetteer gets one sanctuary collection: `noaa_sanctuaries`, 18 places with 
 replaces the legacy collection `places`, ids `NMS:<CODE>`, the same 18 codes. This release is the reader's half of that
 change: it is safe to take before, during and after the indicators catalog is rebuilt with the new ids.
 
+- The app that these cards link to is now called Reports (it was Indicators): the absence words "ask for it in Reports" and the
+  link texts `Reports` and `All <n> in Reports` (`absenceText`). The address `/indicators/` and every key are unchanged; the
+  citation clause "Values: Ocean Metrics Indicators" names the values catalog and is unchanged.
+
 - **`DEFAULT_RULES.places.include` is now `['coll:noaa_sanctuaries']` (was `['coll:places']`).** User-visible: a
   selection with no `pi` is still the 18 sanctuaries, but code that compares a rule with the literal `'coll:places'`, or
   ticks a group by `'coll:' + slug`, no longer sees the default; compare with `SANCTUARIES_RULE` or through

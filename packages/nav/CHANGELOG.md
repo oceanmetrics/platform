@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.3.0 (unreleased)
+
+- Changed: the second door reads "Reports" (it read "Indicators"). The app is the one that combines many places with many
+  indicators in one custom view; each place page now shows that place's own indicators. The id (`indicators`, what `current`
+  matches) and the address (`/indicators/`) are unchanged, so a host needs no change but the package version; a host that passes
+  its own `items` keeps its own label. Default `data-ga-title` is not touched: a host fixes its own.
+
 ## 0.2.0 (2026-10-23)
 
 - New: analytics, off unless the page passes an id. `<om-nav data-ga="G-…">` loads Google Analytics (GA4) for the page

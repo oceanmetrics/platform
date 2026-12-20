@@ -1,7 +1,7 @@
 # @oceanmetrics/nav
 
 The one navigation bar of the Ocean Metrics apps and site (decision D7): `<om-nav>`, a framework-free custom element in
-Shadow DOM. It shows the Ocean Metrics mark, the three doors (Places, Indicators, Atlas) with the current app marked, a
+Shadow DOM. It shows the Ocean Metrics mark, the three doors (Places, Reports, Atlas) with the current app marked, a
 place search, "What changed", Docs, and a slot on the right for the app's own controls. Places, the indicators viewer,
 the atlas (off for an instance whose `instance.json` says `"nav": false`) and the Hugo site all use it, so the bar is
 written once and cannot drift when one app restyles.
@@ -47,7 +47,7 @@ The default items:
 | id | label | href | door |
 |---|---|---|---|
 | `places` | Places | https://oceanmetrics.io/places/ | yes |
-| `indicators` | Indicators | https://oceanmetrics.io/indicators/ | yes |
+| `indicators` | Reports | https://oceanmetrics.io/indicators/ | yes |
 | `atlas` | Atlas | https://oceanmetrics.io/atlas/ | yes |
 | `changes` | What changed | https://oceanmetrics.io/docs/ (`changes-href`) | no |
 | `docs` | Docs | https://oceanmetrics.io/docs/ | no |
@@ -159,7 +159,7 @@ module:
 {{/* layouts/partials/header.html: the doors, then the studio menu as links; the theme toggle and the CTA in the slot */}}
 {{ $items := slice
   (dict "id" "places" "label" "Places" "href" ("places/" | absURL) "door" true)
-  (dict "id" "indicators" "label" "Indicators" "href" ("indicators/" | absURL) "door" true)
+  (dict "id" "indicators" "label" "Reports" "href" ("indicators/" | absURL) "door" true)
   (dict "id" "atlas" "label" "Atlas" "href" ("atlas/" | absURL) "door" true)
   (dict "id" "changes" "label" "What changed" "href" ("docs/" | absURL))
   (dict "id" "docs" "label" "Docs" "href" ("docs/" | absURL)) }}
