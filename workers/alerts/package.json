@@ -14,7 +14,7 @@
     "deploy": "wrangler deploy"
   },
   "dependencies": {
-    "@oceanmetrics/catalog": "^0.7.0",
+    "@oceanmetrics/catalog": "^0.8.0",
     "@oceanmetrics/status": "^0.1.1"
   },
   "devDependencies": {
