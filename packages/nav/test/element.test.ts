@@ -43,7 +43,7 @@ describe('rendering', () => {
   })
   it('the three doors, the search, then What changed and Docs, in that order', () => {
     const el = mount()
-    expect(texts(el, '.doors a')).toEqual(['Places', 'Indicators', 'Atlas'])
+    expect(texts(el, '.doors a')).toEqual(['Places', 'Reports', 'Atlas'])
     expect(texts(el, '.links a')).toEqual(['What changed', 'Docs'])
     expect([...$(el, 'nav').children].map((c) => c.className || c.tagName.toLowerCase())).toEqual(['doors', 'form', 'links'])
     expect($(el, 'form input').getAttribute('aria-label')).toBe('Search places')
@@ -65,7 +65,7 @@ describe('rendering', () => {
 describe('current', () => {
   it('current="indicators" marks that door, and only it, as the page', () => {
     const el = mount({ current: 'indicators' })
-    expect($$(el, '[aria-current="page"]').map((a) => a.textContent)).toEqual(['Indicators'])
+    expect($$(el, '[aria-current="page"]').map((a) => a.textContent)).toEqual(['Reports'])
   })
   it('a change of current redraws the mark', () => {
     const el = mount({ current: 'places' })
@@ -122,7 +122,7 @@ describe('items', () => {
     el.setAttribute('items', '[{"id":"docs","label":"Read me","href":"/docs/"}]')
     expect(texts(el, 'nav a')).toEqual(['Read me'])
   })
-  it('bad JSON keeps the defaults', () => expect(texts(mount({ items: '[oops' }), '.doors a')).toEqual(['Places', 'Indicators', 'Atlas']))
+  it('bad JSON keeps the defaults', () => expect(texts(mount({ items: '[oops' }), '.doors a')).toEqual(['Places', 'Reports', 'Atlas']))
   it('changes-href moves What changed', () => {
     const el = mount({ 'changes-href': 'https://oceanmetrics.io/indicators/#changes' })
     expect($$(el, '.links a')[0].getAttribute('href')).toBe('https://oceanmetrics.io/indicators/#changes')
@@ -174,7 +174,7 @@ describe('keyboard', () => {
   it('every entry is reachable by Tab: native links, the field and buttons, none taken out of the order', () => {
     const el = mount()
     const tabbable = $$(el, 'a[href], input, button')
-    expect(tabbable.map((n) => n.textContent || n.getAttribute('aria-label'))).toEqual(['OceanMetrics', 'Menu', 'Places', 'Indicators', 'Atlas', 'Search places', 'What changed', 'Docs'])
+    expect(tabbable.map((n) => n.textContent || n.getAttribute('aria-label'))).toEqual(['OceanMetrics', 'Menu', 'Places', 'Reports', 'Atlas', 'Search places', 'What changed', 'Docs'])
     expect($$(el, '[tabindex]').length).toBe(0)
   })
   it('the menu button opens the panel (aria-expanded), Escape closes it and gives focus back to the button', () => {

@@ -10,8 +10,11 @@
   validator older than this release rejects such a row (the layer object takes no unknown key), so take 0.7.1 before
   validating a manifest that has one. The profile is `places-layers` 1.1.0 (an added optional
   field; a 1.0 manifest stays valid).
+- The app that these cards link to is now called Reports (it was Indicators): the absence words "ask for it in Reports" and the
+  link texts `Reports` and `All <n> in Reports` (`absenceText`). The address `/indicators/` and every key are unchanged; the
+  citation clause "Values: Ocean Metrics Indicators" names the values catalog and is unchanged.
 
-## 0.7.0 (unreleased)
+## 0.7.0
 
 The gazetteer gets one sanctuary collection: `noaa_sanctuaries`, 18 places with ids `ONMS:<CODE>` (`ONMS:FKNMS`). It
 replaces the legacy collection `places`, ids `NMS:<CODE>`, the same 18 codes. This release is the reader's half of that
