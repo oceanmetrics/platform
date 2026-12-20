@@ -1,0 +1,60 @@
+{
+  "schema": 1,
+  "generated": "2026-10-20T12:00:03Z",
+  "base": "https://storage.oceanmetrics.io/gazetteer/",
+  "base_direct": "https://s3.us-east-1.amazonaws.com/oceanmetrics.io-public/gazetteer/",
+  "layers": [
+    {
+      "slug": "noaa_sanctuaries",
+      "title": "NOAA National Marine Sanctuaries",
+      "collection": "noaa_sanctuaries",
+      "kind": "vector",
+      "raster": null,
+      "display": null,
+      "pmtiles": "https://storage.oceanmetrics.io/gazetteer/noaa_sanctuaries/places.pmtiles",
+      "source_layer": "noaa_sanctuaries",
+      "geom_type": "MultiPolygon",
+      "n": 47,
+      "updated": "2026-10-16T08:06:21Z",
+      "version": "1.1.1",
+      "paint": {
+        "fill": {
+          "fill-color": "#e08a1e",
+          "fill-opacity": 0.45
+        },
+        "line": {
+          "line-color": "#a85f00",
+          "line-width": 1
+        }
+      },
+      "authority": "ONMS",
+      "place_type": "protected_area",
+      "bbox": [
+        177.84420801263903,
+        -15.386142388115019,
+        289.96493604001387,
+        48.50589527436556
+      ],
+      "attribution": "National Oceanic and Atmospheric Administration (NOAA), Office of National Marine Sanctuaries (ONMS), via MarineCadastre.gov. Public domain. Processed by Ocean Metrics.",
+      "attribution_html": "National Oceanic and Atmospheric Administration (NOAA), Office of National Marine Sanctuaries (ONMS), via MarineCadastre.gov. Public domain. Processed by Ocean Metrics.",
+      "license": "CC-PDDC",
+      "license_url": "https://www.copyright.gov/title17/92chap1.html#105",
+      "citation": "National Oceanic and Atmospheric Administration (NOAA), Office of National Marine Sanctuaries (ONMS), via MarineCadastre.gov. Public domain. Processed by Ocean Metrics. NOAA National Marine Sanctuaries, v1.1.1. Ocean Metrics gazetteer, 2026. https://storage.oceanmetrics.io/gazetteer/noaa_sanctuaries/",
+      "source_link": {
+        "href": "https://www.arcgis.com/home/item.html?id=da25ca98e26b495a8a06cb72f120dfa6",
+        "title": "NOAA Office of National Marine Sanctuaries (ONMS)"
+      },
+      "status": null,
+      "status_history": null,
+      "status_label": null,
+      "search_rank": 0,
+      "created": "2026-10-08",
+      "source_date": null,
+      "parquet": "https://storage.oceanmetrics.io/gazetteer/noaa_sanctuaries/places.parquet",
+      "parquet_sha256": "02ffaf962f240293b7aa34a2ef5c8a3a22fb6fb909b8fb31b270a619c653271a",
+      "h3": "https://storage.oceanmetrics.io/gazetteer/noaa_sanctuaries/h3/membership.json",
+      "access": "public",
+      "download": true
+    }
+  ]
+}

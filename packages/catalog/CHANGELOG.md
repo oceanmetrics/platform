@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.7.1
+
+- **`places-layers`: an optional `download` on a layer row, always `false` when present.** A row with
+  `"download": false` is an ordinary vector row (PMTiles, parquet, H3) that an app reads in code but must not offer to
+  people as files: no link to its `pmtiles` or `parquet` in a page, a menu or a credit; the app shows the row's
+  `source_link` and says the files come from the publisher. The key is absent on every other row, so every published
+  manifest stays valid. The gazetteer writes it for the Marine Regions collections (`mr_*`) from 2026-12-20. A
+  validator older than this release rejects such a row (the layer object takes no unknown key), so take 0.7.1 before
+  validating a manifest that has one. The profile is `places-layers` 1.1.0 (an added optional
+  field; a 1.0 manifest stays valid).
+
 ## 0.7.0 (unreleased)
 
 The gazetteer gets one sanctuary collection: `noaa_sanctuaries`, 18 places with ids `ONMS:<CODE>` (`ONMS:FKNMS`). It

@@ -1,5 +1,7 @@
 {
   "missing-access.json": "access",
   "polygon-without-h3.json": "/layers/1/h3",
-  "unknown-key.json": "additional properties"
+  "unknown-key.json": "additional properties",
+  "download-true.json": "/layers/0/download",
+  "download-not-boolean.json": "/layers/0/download"
 }
