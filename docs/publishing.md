@@ -13,7 +13,7 @@ the granular token in use expires 2027-01-20.
 
 | input | values | default |
 | --- | --- | --- |
-| `package` | `changed`, `status`, `places`, `map`, `catalog`, `engine`, `nav` | `changed` |
+| `package` | `changed`, `status`, `places`, `map`, `catalog`, `engine`, `nav`, `timebar` | `changed` |
 | `dry-run` | true / false | **true** |
 
 1. **`check` job** (no environment, so a dry run never waits for anyone): Node 22 and npm 11, `npm ci`, then the gates
@@ -24,7 +24,7 @@ the granular token in use expires 2027-01-20.
 2. **`publish` job**, only when `dry-run` is unticked: `environment: npm` (the reviewer approves before the job starts),
    `permissions: id-token: write, contents: read`, `npm ci`, `npm run build`, the check again (the registry may have moved),
    then `npm publish -w packages/<name> --provenance --access public` per package in dependency order (status, places,
-   map, catalog, engine, nav). There is no token: no `registry-url`, no `NODE_AUTH_TOKEN`, so npm exchanges the job's OIDC
+   map, catalog, engine, nav, timebar). There is no token: no `registry-url`, no `NODE_AUTH_TOKEN`, so npm exchanges the job's OIDC
    token for a short-lived publish credential. The step summary gets, per package, the npm page and the Sigstore
    transparency-log entry, then the registry's `dist.attestations` URL.
 
@@ -49,10 +49,10 @@ If the environment does not exist when the first run reaches `publish`, GitHub c
 job goes straight through. The first run is a dry run by default (the `publish` job is skipped), but create the
 environment first anyway.
 
-### 2. npmjs.com: a trusted publisher on each package (six times)
+### 2. npmjs.com: a trusted publisher on each package (seven times)
 
 For each of `@oceanmetrics/status`, `places`, `map`, `catalog`, `engine`, `nav` (all exist on npm as `0.0.0-stage`
-placeholders or later): package page -> Settings -> Publishing access -> Trusted Publisher -> GitHub Actions, and enter
+placeholders or later) and `timebar` (new in December 2026: see "A new package" below first): package page -> Settings -> Publishing access -> Trusted Publisher -> GitHub Actions, and enter
 
 | field | value |
 | --- | --- |
@@ -89,6 +89,26 @@ After step 3 works for `status` and the other five have their entries:
 2. On the mini: delete the `_authToken` line from `~/.npmrc`, and delete `~/.config/oceanmetrics/npm.env`.
 3. Per package, set "Require two-factor authentication and disallow tokens" (Settings -> Publishing access).
 4. Done 2026-10-24: Ben revoked the token and deleted its env file; `scripts/publish.sh` is a pointer to this page and exits 2.
+
+## A new package (`@oceanmetrics/timebar`, 2026-12-20)
+
+npm keeps a trusted publisher on a package's own settings page, so the package must exist on npm before the workflow can
+publish it, and the workflow cannot create it (it has no token). The first version of a new package goes out once by
+hand, as the six did with their `0.0.0-stage` placeholders, then the workflow publishes every release after it.
+
+1. On the mini, from a clean checkout of `main`, publish a placeholder with your own login and 2FA (`npm login` first if
+   `npm whoami` does not say your user):
+   ```sh
+   cd packages/timebar
+   npm version 0.0.0-stage --no-git-tag-version      # the placeholder only: do not commit this change
+   npm publish --access public --tag stage --otp <code>
+   git checkout package.json
+   ```
+   `--tag stage` keeps `latest` free for 0.1.0. `scripts/publish-check.mjs` reads `0.0.0-stage` as below every release.
+2. npmjs.com -> `@oceanmetrics/timebar` -> Settings -> Publishing access: add the trusted publisher with the four fields of
+   step 2 above (`oceanmetrics`, `platform`, `publish.yml`, `npm`), and set "Require two-factor authentication and
+   disallow tokens" as on the others.
+3. Run `publish` with `package: timebar`, `dry-run` true, then false, and approve: 0.1.0 goes out with provenance.
 
 ## The fallback (retired once Ben revokes the token)
 

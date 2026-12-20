@@ -1,0 +1,62 @@
+{
+  "name": "@oceanmetrics/timebar",
+  "version": "0.1.0",
+  "description": "the time bar of an Ocean Metrics map: a framework-free <om-timebar> custom element with the place's record as a chart, the scrubber, Play, Latest and the record high and low, tied to the map's date",
+  "keywords": [
+    "ocean",
+    "time-slider",
+    "custom-element",
+    "web-component"
+  ],
+  "homepage": "https://github.com/oceanmetrics/platform/tree/main/packages/timebar#readme",
+  "bugs": {
+    "url": "https://github.com/oceanmetrics/platform/issues"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/oceanmetrics/platform.git",
+    "directory": "packages/timebar"
+  },
+  "license": "MIT",
+  "publishConfig": {
+    "access": "public"
+  },
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./define": {
+      "types": "./dist/define.d.ts",
+      "default": "./dist/define.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "dist",
+    "src",
+    "!src/**/*.test.ts",
+    "README.md",
+    "CHANGELOG.md",
+    "LICENSE"
+  ],
+  "sideEffects": [
+    "./dist/define.js",
+    "./src/define.ts"
+  ],
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "prepack": "npm run build",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run --root ../.. packages/timebar"
+  },
+  "devDependencies": {
+    "happy-dom": "20.14.6"
+  }
+}
