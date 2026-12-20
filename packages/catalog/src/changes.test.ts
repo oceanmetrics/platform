@@ -168,7 +168,7 @@ describe('atomFeed', () => {
       expect(e.updated).toBe('2026-10-23T00:00:00Z')
       expect(e.links[0][0]).toBe('alternate')
     }
-    expect(f.entries[0].links[0][1]).toBe('https://oceanmetrics.io/indicators/#view=place&place=NMS:A&coll=places&ind=erddap:sst:mean')
+    expect(f.entries[0].links[0][1]).toBe('https://oceanmetrics.io/dashboards/#view=place&place=NMS:A&coll=places&ind=erddap:sst:mean')
   })
   it('entry ids are stable: the same change has the same id in every feed and every rebuild, and ids are unique', () => {
     const rs = diff()
@@ -199,8 +199,8 @@ describe('feedsFor', () => {
       ['all.xml', 6], ['coll=places.xml', 6], ['coll=mr_eez.xml', 0], ['set=political.xml', 0],
       ['place=NMS:A.xml', 3], ['place=NMS:B.xml', 2], ['place=NMS:C.xml', 1], ['place=MRGID:1.xml', 0], ['place=X:a_b.xml', 0],
     ])
-    expect(feeds[1]).toMatchObject({ kind: 'coll', id: 'places', title: 'Ocean Metrics indicators: National Marine Sanctuaries', href: 'https://storage.oceanmetrics.io/indicators/feeds/coll=places.xml', feedId: 'tag:oceanmetrics.io,2026:feeds/coll=places' })
-    expect(feeds[4].title).toBe('Ocean Metrics indicators: Alpha Sanctuary')
+    expect(feeds[1]).toMatchObject({ kind: 'coll', id: 'places', title: 'Ocean Metrics dashboards: National Marine Sanctuaries', href: 'https://storage.oceanmetrics.io/indicators/feeds/coll=places.xml', feedId: 'tag:oceanmetrics.io,2026:feeds/coll=places' })
+    expect(feeds[4].title).toBe('Ocean Metrics dashboards: Alpha Sanctuary')
     expect(feedFile('place', 'NMS:CINMS')).toBe('place=NMS:CINMS.xml')
   })
   it('the feed files follow the ids of the catalog they are built from: noaa_sanctuaries and ONMS: give new names', () => {
@@ -208,8 +208,8 @@ describe('feedsFor', () => {
     const rows = diff().map((r) => ({ ...r, place_id: r.place_id.replace(/^NMS:/, 'ONMS:'), coll: 'noaa_sanctuaries', place_coll: 'noaa_sanctuaries' }))
     const now = feedsFor(rows, { places: [{ id: 'ONMS:A', name: 'Alpha Sanctuary', coll: 'noaa_sanctuaries' }, { id: 'ONMS:B', coll: 'noaa_sanctuaries' }] })
     expect(now.map((f) => [f.file, f.rows.length])).toEqual([['all.xml', 6], ['coll=noaa_sanctuaries.xml', 6], ['place=ONMS:A.xml', 3], ['place=ONMS:B.xml', 2]])
-    expect(now[1].link).toBe('https://oceanmetrics.io/indicators/#pi=coll:noaa_sanctuaries')
-    expect(now[2].link).toBe('https://oceanmetrics.io/indicators/#view=place&place=ONMS:A')
+    expect(now[1].link).toBe('https://oceanmetrics.io/dashboards/#pi=coll:noaa_sanctuaries')
+    expect(now[2].link).toBe('https://oceanmetrics.io/dashboards/#view=place&place=ONMS:A')
     expect(feedFile('place', 'ONMS:CINMS')).toBe('place=ONMS:CINMS.xml')
   })
   it('a place with no change yet still has a valid feed', () => {
@@ -219,7 +219,7 @@ describe('feedsFor', () => {
   it('the index validates against feeds-index', () => {
     const idx = feedsIndex(feeds, '2026-10-23T08:21:40Z')
     expect(validate('feeds-index', idx).errors).toEqual([])
-    expect(idx.feeds[0]).toEqual({ kind: 'all', id: 'all', href: 'https://storage.oceanmetrics.io/indicators/feeds/all.xml', title: 'Ocean Metrics indicators: all changes', updated: '2026-10-23T00:00:00Z', entries: 6 })
+    expect(idx.feeds[0]).toEqual({ kind: 'all', id: 'all', href: 'https://storage.oceanmetrics.io/indicators/feeds/all.xml', title: 'Ocean Metrics dashboards: all changes', updated: '2026-10-23T00:00:00Z', entries: 6 })
     expect(idx.feeds[2].updated).toBeNull()
   })
 })

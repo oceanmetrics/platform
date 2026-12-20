@@ -3,7 +3,7 @@
 The catalog contracts of Ocean Metrics: the **STAC layer profiles**, one JSON Schema per kind of layer, with their
 TypeScript types, a validator and the `om-catalog` command; the **values contract** (`values-row`,
 `values-provenance`); and the **indicator readers and cards** (0.3.0), the one implementation of a place's indicator
-cards that the indicators viewer and the places record page share.
+cards that the Dashboards app and the places record page share.
 
 Each profile constrains only `type`, `stac_version`, `id` and its own fields. STAC core (links, extent, geometry ...) is
 checked elsewhere (rashid), so every other key passes through at the top level and in `properties`; the objects the
@@ -80,7 +80,7 @@ profiles define themselves (`atlas:flower`, `h3:layout`, `sdm:evaluation` ...) a
 - **`values-row`** (not a STAC profile): one row of the values contract 1.2.0, the table every indicator producer writes
   to `values/indicator=<id>/coll=<slug>/data.parquet` (one file per indicator and place collection). Written by
   `om_extract.contract.write_values` (oceanmetrics/extract), which every indicators adapter calls; read by the indicators
-  coverage builder, the indicators viewer and Python (`om_extract.contract.read_values`, `validate_file`). Rules:
+  coverage builder, the Dashboards app and Python (`om_extract.contract.read_values`, `validate_file`). Rules:
   `place_id` (`<authority>:<source_id>`), `coll`, `indicator` (`<family>:<parts>`), `time_grain` (all, decade, year,
   month, day), `time`, `class`, `value`, `n` and `unit` are required, `sd` (contract 1.2) is optional so a 1.1 row stays
   valid; `time` is null exactly when `time_grain` is `all` and otherwise an ISO date; `n` and `sd` are >= 0 or null;
@@ -138,7 +138,7 @@ Rules (`src/cards.ts`), each tested in `src/cards.test.ts` on `fixtures/indicato
   series, unit, value (a categorical one as its largest class and share, "No Stress 82%"), period, status and trend with
   their glyph classes (`st-above|within|below|none`, `tr-up|flat|down`), the status word and caption (from
   `@oceanmetrics/status` `STATUS_WORDS`, `statusCaption`), why a rule gave no status, the sentence from coverage, the
-  method label (`methodLabel`) and note (`methodNote`), the citation, the deep link to the indicators app's Place view
+  method label (`methodLabel`) and note (`methodNote`), the citation, the deep link to the Dashboards app's Place view
   (`placeViewHref`), and the Reproduce block. Ordered leads first, then by series, then by title. Only `iea-sd` and
   `names-pct` are status rules; any other method shows its value.
 - **The citation with the place clause** (`placeCitation`, as the viewer's `place.ts`): the manifest's citation with
@@ -202,7 +202,7 @@ const mine = selectRows(rulesFromParams(new Map([['pi', 'ONMS:CINMS']])), rows, 
 - **`atomFeed(rows, { title, id, updated, link, self?, subtitle?, max? })`**: RFC 4287 as a string (no DOM): the feed's
   id, title, updated, author and self link; one entry per change, newest first, at most `max` (100), each with a stable
   id (`entryId`: `tag:oceanmetrics.io,2026:changes/<seen>/<place>/<coll>/<indicator>/<kind>`, the same in every feed),
-  the sentence as title, `updated` at the build date and a link to the indicators app's Place view of the indicator.
+  the sentence as title, `updated` at the build date and a link to the Dashboards app's Place view of the metric.
 - **`feedsFor(rows, { places, sets?, colls? }, { base?, appUrl? })`**: the feeds and the rows each holds: `all.xml`,
   `coll=<slug>.xml` per collection, `set=<id>.xml` per place set, `place=<id>.xml` per place (an empty feed for a place
   with no change yet, so a link never 404s; `feedFile` maps an id's other characters to `_`). `feedsIndex(feeds,
