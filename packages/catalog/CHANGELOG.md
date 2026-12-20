@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.8.1
+
+- The citation says `Values: Ocean Metrics Dashboards` (Ben, 2026-12-20) where `placeCitation` writes the clause itself, for a
+  metric whose citation has none. A citation that has its `Values:` clause keeps the words it was published with, old or
+  new, and gets only the place: the match is on the metric's id, never on the product's name.
+
 ## 0.8.0
 
 (0.7.2 was merged but never released; its lines are folded in here.)

@@ -62,8 +62,11 @@ describe('the citation with the place clause', () => {
 
   it('appends the clause to a citation without one, and stands alone without a citation', () => {
     expect(placeCitation({ id: 'erddap:baa', citation: "only the indicator's own citation" }, 'NMS:A'))
-      .toBe("only the indicator's own citation Values: Ocean Metrics Indicators, erddap:baa, place NMS:A.")
-    expect(placeCitation({ id: 'erddap:short' }, 'NMS:A')).toBe('Values: Ocean Metrics Indicators, erddap:short, place NMS:A.')
+      .toBe("only the indicator's own citation Values: Ocean Metrics Dashboards, erddap:baa, place NMS:A.")
+    // a manifest written since the rename: its own words are kept, the place is added once
+    expect(placeCitation({ id: 'x:y', citation: 'D. Values: Ocean Metrics Dashboards, manifest 2026.12.21, x:y, CC BY 4.0, u' }, 'NMS:A'))
+      .toBe('D. Values: Ocean Metrics Dashboards, manifest 2026.12.21, x:y, place NMS:A, CC BY 4.0, u')
+    expect(placeCitation({ id: 'erddap:short' }, 'NMS:A')).toBe('Values: Ocean Metrics Dashboards, erddap:short, place NMS:A.')
   })
 
   it('a dataset citation is made from its producers, title and DOI when it has none', () => {
@@ -145,13 +148,13 @@ describe('cards', () => {
   it('above with a trend; the dataset citation with the place clause appended', async () => {
     const chl = cardsFor(await load(), MANIFEST, { placeId: 'NMS:A' }).find((c) => c.id === 'cmems:chl')!
     expect([chl.value, chl.unit, chl.glyph, chl.trendGlyph, chl.caption]).toEqual(['1.27', 'mg m⁻³', 'st-above', 'tr-up', 'Above its own record · trend up'])
-    expect(chl.citation).toBe('Copernicus Marine Service; Global Ocean Biogeochemistry Hindcast; https://doi.org/10.48670/moi-00019 Values: Ocean Metrics Indicators, cmems:chl, place NMS:A.')
+    expect(chl.citation).toBe('Copernicus Marine Service; Global Ocean Biogeochemistry Hindcast; https://doi.org/10.48670/moi-00019 Values: Ocean Metrics Dashboards, cmems:chl, place NMS:A.')
   })
 
   it('a rule with too short a record says why there is no status', async () => {
     const c = cardsFor(await load(), MANIFEST, { placeId: 'NMS:A' }).find((x) => x.id === 'erddap:short')!
     expect([c.value, c.period, c.status, c.glyph, c.trendGlyph, c.statusWord, c.caption, c.citation])
-      .toEqual(['9.24', '2023', null, 'st-none', null, 'no status', 'No status: 1 year of record, fewer than the 10 a status needs', 'Values: Ocean Metrics Indicators, erddap:short, place NMS:A.'])
+      .toEqual(['9.24', '2023', null, 'st-none', null, 'no status', 'No status: 1 year of record, fewer than the 10 a status needs', 'Values: Ocean Metrics Dashboards, erddap:short, place NMS:A.'])
   })
 
   it('a categorical card: the largest class and its share, no unit, no status', async () => {

@@ -63,7 +63,7 @@ export interface ManifestIndicator {
   dataset?: IndicatorDataset
   /** the values' licence (SPDX) */
   license?: string
-  /** the full citation: the dataset's, then a "Values: Ocean Metrics Indicators, manifest <v>, <id>, ..." clause */
+  /** the full citation: the dataset's, then a "Values: Ocean Metrics Dashboards, manifest <v>, <id>, ..." clause ("Ocean Metrics Indicators" in manifests before 2026-12-21) */
   citation?: string
   collections?: IndicatorCollection[]
 }
