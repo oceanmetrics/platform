@@ -1,5 +1,33 @@
 # Changelog
 
+## 0.2.0 (2026-12-20)
+
+- Changed: `patientFetch` never asks a 404 again, ERDDAP's "Currently unknown datasetID" included; it retries a network
+  error, a 429 and a 5xx only, and returns every other answer at once. A server that does not hold a dataset answers that
+  404 every time, and it was asked six times, so a page waited about 8 s (4.5 s of pauses alone) before it could say the
+  dataset is not there; now it is one request. `isRetryable` no longer reads the body. The mirror that once answered
+  the same url 404 and 200 by turns (2026-10-23) is the case given up: a caller who wants it back passes
+  `retryOn: async (r) => (await isRetryable(r)) || isUnknownDataset(r)`.
+- New: `isUnknownDataset(res)`, whether an answer is ERDDAP's 404 "Currently unknown datasetID" (the body read from a
+  clone), so an app can say "<host> does not have this dataset" instead of a bare 404.
+- New: the time-axis reader (`timeAxis.ts`). `fetchTimeAxis(base, datasetId, { from?, to?, fetch?, signal? })` reads a
+  gridded dataset's own steps from its ERDDAP (`<id>.json?time`, or a range of it; memoised per url, a failure
+  forgotten, a 4xx thrown at once with the server's words) as a `TimeAxis`: every step's instant, its `t` (the day,
+  `yyyy-mm-dd`, where no day holds two steps, else the instant), the median spacing and its word. `pickStep(axis, t)`
+  is the step a `t` stands on: null or `latest` the last step, a year, month or day the first step inside it, else the
+  nearest to its start (the earlier of two equally near), an instant the nearest, outside the record the first or last
+  (`inPeriod` false); it gives the step's own instant to ask the server for, so the step drawn is the step said. Also
+  `neighbours`, `parseTimeAxis`, `toTimeAxis`, `timeAxisUrl`, `periodOf`. Tested on the last ten steps of Coral Reef
+  Watch's `dhw_5km` as PacIOOS answered them and on three synthetic axes (monthly at mid-month with a month missing,
+  8-day, 6-hourly in epoch seconds) in `fixtures/timeaxis/`.
+- New: `sliceCache(source, { keep = 8, axis? })`, the slice cache moved from the indicators viewer (`sharedSlices`: a step
+  asked twice is fetched once, a fetch runs while any caller waits for it, the last `keep` held), now reading a `t` on
+  the time axis (a day, its instant and its period share one slice, and the source is asked for the step's instant) and
+  with `prefetch(t, { before = 1, after = 1, signal? })`: it warms the steps next to `t`, the next one first, one request
+  at a time and only while no slice is being asked for. A slice of another step aborts the step it is fetching (asked
+  again once the slice has landed); a slice of that step takes the request over. A newer `prefetch`, `cancelPrefetch()`
+  or the signal ends it; it never rejects, and never fetches more than `keep - 1` steps.
+
 ## 0.1.4 (2026-12-20)
 
 - Fixed: `gridMask()` with weights left out a cell that is partly inside an outline when no neighbouring cell has its

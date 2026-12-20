@@ -1,16 +1,18 @@
 // patientFetch: ask each ERDDAP request again, on its own, when the server drops it.
 //
-// the mirror erddap.oceanmetrics.io answers the same url 404 ("Currently unknown datasetID", one backend does not hold the
-// dataset yet) and 200 by turns under load (seen 2026-10-23), and any ERDDAP can answer 429 or a 5xx. retrying each request
-// beats retrying the whole slice: with half the answers dropped, six tries of one request fail one time in 64. this is the
-// one implementation of that rule (the places page and the indicators viewer carried a copy each). fetchRetry stays as it
-// is (a timeout per attempt, a short retry for the engine's own requests); this composes with it by naming the failure the
-// same way: the last failure is an ErddapUnreachable (a PatientFetchError, which also carries the status), so the toast
-// says "host did not answer (HTTP 503 Service Unavailable, 6 tries)" for both.
+// any ERDDAP can drop a request under load: a network error, a 429 or a 5xx. retrying each request beats retrying the
+// whole slice: with half the answers dropped, six tries of one request fail one time in 64. this is the one
+// implementation of that rule (the places page and the indicators viewer carried a copy each). fetchRetry stays as it
+// is (a timeout per attempt, a short retry for the engine's own requests); this composes with it by naming the failure
+// the same way: the last failure is an ErddapUnreachable (a PatientFetchError, which also carries the status), so the
+// toast says "host did not answer (HTTP 503 Service Unavailable, 6 tries)" for both.
 //
-// retried: a network error (the browser's TypeError "Failed to fetch"), a 404 whose body says "Currently unknown datasetID",
-// a 429 and a 5xx. every other answer, a 4xx included, is returned at once for the caller to read. the caller's own abort
-// (`init.signal`) stops it at once, between tries too, as the AbortError it is.
+// retried: a network error (the browser's TypeError "Failed to fetch"), a 429 and a 5xx. every other answer is returned
+// at once for the caller to read: a 2xx, and every other 4xx, a 404 included. a 404 is the server's answer, even ERDDAP's
+// "Currently unknown datasetID": until 0.2.0 that one was asked six times (the mirror erddap.oceanmetrics.io once
+// answered the same url 404 and 200 by turns, 2026-10-23), but a server that does not hold the dataset answers it every
+// time, and a page waited about 8 s to say so (2026-12-19). `isUnknownDataset` names that answer for the caller's words.
+// the caller's own abort (`init.signal`) stops it at once, between tries too, as the AbortError it is.
 import { ErddapUnreachable, hostOf } from './fetchRetry.js'
 
 /** the body text ERDDAP sends with a 404 when the dataset is not (yet) on the server that answered */
@@ -58,11 +60,20 @@ export class PatientFetchError extends ErddapUnreachable {
 }
 
 /**
- * the default rule: a 429 or a 5xx, and a 404 whose body is ERDDAP's "Currently unknown datasetID". Any other 404 is a real
- * answer (a wrong dataset id, a coordinate out of range) and is not asked for again. The body is read from a clone.
+ * the default rule: a 429 or a 5xx. Every other 4xx is the server's answer and is not asked for again: a 404 above all
+ * (a wrong dataset id, a coordinate out of range, a dataset the server does not hold), which answers the same every
+ * time. Async so that a `retryOn` that reads the body has the same shape.
  */
 export async function isRetryable(res: Response): Promise<boolean> {
-  if (res.status === 429 || res.status >= 500) return true
+  return res.status === 429 || res.status >= 500
+}
+
+/**
+ * whether an answer is ERDDAP's 404 "Currently unknown datasetID": the server does not hold the dataset (or not yet: a
+ * mirror whose source is down). For the caller's words ("<host> does not have this dataset"); never retried by default.
+ * The body is read from a clone, so the caller still reads the answer.
+ */
+export async function isUnknownDataset(res: Response): Promise<boolean> {
   if (res.status !== 404) return false
   try { return (await res.clone().text()).includes(UNKNOWN_DATASET) } catch { return false }
 }
@@ -99,7 +110,7 @@ export async function patientFetch(url: string | URL, init?: RequestInit, opts: 
       if (!(await retryOn(res))) return res
       status = res.status
       reason = `HTTP ${res.status}${res.statusText ? ` ${res.statusText}` : ''}`
-      if (res.status === 404) reason += ' (unknown datasetID)'
+      if (await isUnknownDataset(res)) reason += ' (unknown datasetID)'
       void res.body?.cancel().catch(() => {})                            // free the connection of an answer we drop (not awaited: a cancel waits for a clone's reader)
     } catch (e) {
       if (signal?.aborted) throw e                                       // superseded: not a failure

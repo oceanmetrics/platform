@@ -30,7 +30,9 @@ From `oceanmetrics/erddap-places` on 2026-10-23 (app 0.3.12, commit 3b1868a):
 | `src/erddap.ts` | `app/src/lib/erddap.ts` | `.js` import specifiers only |
 | `src/extent.ts` | `app/src/lib/extent.ts` | `.js` import specifiers only |
 | `src/fetchRetry.ts` | `app/src/lib/fetchRetry.ts` | `.js` import specifiers only |
-| `src/patient.ts` | new (0.1.2): the retry the places page and the indicators viewer each wrote | `patientFetch(url, init?, { tries = 6, delayMs, onRetry?, retryOn? })`: asks each request again on a network error, a 404 "Currently unknown datasetID", a 429 or a 5xx; abortable through `init.signal`; throws a `PatientFetchError` (an `ErddapUnreachable` with the last `status`) after `tries` |
+| `src/patient.ts` | new (0.1.2): the retry the places page and the indicators viewer each wrote | `patientFetch(url, init?, { tries = 6, delayMs, onRetry?, retryOn? })`: asks each request again on a network error, a 429 or a 5xx, never on a 404 (since 0.2.0, "Currently unknown datasetID" included: `isUnknownDataset` names it); abortable through `init.signal`; throws a `PatientFetchError` (an `ErddapUnreachable` with the last `status`) after `tries` |
+| `src/timeAxis.ts` | new (0.2.0) | `fetchTimeAxis` reads a dataset's own steps (`<id>.json?time`); `pickStep(axis, t)` is the step a `t` stands on (null: the last), with its instant to ask for; `neighbours` (below) |
+| `src/sliceCache.ts` | the indicators viewer's `sharedSlices` (0.2.0) | `sliceCache(source, { keep, axis })` shares and holds slices as before, reads a `t` on the time axis, and `prefetch(t)` warms the steps next to it (below) |
 | `src/cells.ts` | `app/src/lib/cells.ts` | nothing (`@oceanmetrics/map` `grid.ts` has its own port of `cellSquares`; `cellPoints` and `placeMapBounds` live here) |
 | `src/dataset.ts` | `app/src/lib/catalog.ts` | the pure functions word for word (`toDataset`, `valueExpr`, `statsTemplate`, `lobeLonSpan`, `resolveDataset` ...); `loadDatasets` (reads the gazetteer's catalog.json) and `linkMismatch` (the app's wording) stay in the app |
 | `src/chunks.ts` | `precompute/src/stats.ts` `window`, `chunks`, `chunkDaysFor`; `precompute/src/targets.ts` `MAX_CHUNK_DAYS`, `MAX_REQUEST_VALUES` | `chunks()` word for word; `chunkDaysFor()` takes the two limits as options (defaulting to 90 and 100,000); `window()` defaults to `'all'` (the precompute's `DAYS`) |
@@ -54,6 +56,35 @@ Not moved, and why:
 - the precompute's disk cache (`planChunks`, `computeOne`, `maskKey`, the provenance): Node only, they belong to the
   precompute (now `om_extract`);
 - the tabledap run (`pointMask` and `tabledapUrl` moved; the preview is griddap only, as the vision's row is).
+
+## The time axis and the slice cache
+
+A time control offers the steps the server holds, not a calendar: a monthly record held at mid-month, an 8-day record,
+a daily record with a day missing, a step at 09:00Z. `fetchTimeAxis` reads them from the dataset's own ERDDAP, and the
+slice cache asks the server for exactly the step a `t` stands on and warms the steps next to it.
+
+```ts
+import { fetchTimeAxis, patientFetch, pickStep, sliceCache, sliceSource } from '@oceanmetrics/engine'
+
+const fetch = ((u, init) => patientFetch(String(u), init)) as typeof globalThis.fetch
+const axis = await fetchTimeAxis(ds.baseUrl, ds.datasetId, { fetch })   // every step; { from: '2024-01-01' } for the tail
+axis.ts.at(-1)                     // '2026-12-19': the Latest step's t
+pickStep(axis, '2024-03')          // { index, t: '2024-03-16', at: '2024-03-16T12:00:00Z', day, inPeriod: true }
+
+const slices = sliceCache(sliceSource({ ... }), { axis })
+const cells = await slices.slice(t)            // the step on the map (null: the latest)
+void slices.prefetch(t, { before: 1, after: 2 })  // then the steps next to it, while nothing else is asked for
+```
+
+- `pickStep(axis, t)`: null (or `latest`) is the last step; a year, month or day is the first step inside it, else the
+  step nearest its start, the earlier of two equally near; an instant is the nearest step; before the first step it is
+  the first, after the last the last (`inPeriod` false). ERDDAP answers a date with the nearest step, so on a monthly
+  record at mid-month the first of March would draw February: ask for `at`, the step's own instant.
+- `t` of a step (`axis.ts`): its day where no day holds two steps (links say `t=2026-12-19`), else its instant.
+- The prefetch never stands in the way of the slice on the map: one request at a time, only while no slice is in
+  flight; a slice of another step aborts the step it is fetching (asked again afterwards), a slice of the same step takes
+  its request over. A newer `prefetch`, `cancelPrefetch()` or its `signal` ends it; it never rejects; it fetches at most
+  `keep - 1` steps, so the slice on the map stays held. Call it after the slice on the map has drawn.
 
 ## The SQL contract shared with Python
 
@@ -151,7 +182,7 @@ would have read `points_tabledap`'s `1.0 AS weight` as 10 (the app reads `n` the
 ## Size
 
 `npm run size` measures the gzipped sum of `dist/**/*.js` (comments included, before an app minifies): 26 794 B on
-2026-10-23 at 0.1.0, budget 40 000 B (about 1.5×). Only this package's own modules count: DuckDB-WASM and Apache
+2026-10-23 at 0.1.0, budget 40 000 B (about 1.5×); 33 941 B at 0.2.0 (the time axis and the slice cache), budget unchanged. Only this package's own modules count: DuckDB-WASM and Apache
 Arrow are peers, and turf is a dependency the app's bundler adds (as `@oceanmetrics/map`'s geotiff is). The five SQL
 templates do count (`sqlTemplates.js`, 2 285 B on their own).
 
@@ -188,6 +219,15 @@ What an app pays, bundled and minified with its dependencies (rolldown, gzip -9,
   boundaries (90 days, the value cap), `onChunk` in time order when a later chunk lands first, two lobes unioned
   DISTINCT, a snapped step given once, the Python numbers through the whole chain, abort mid-chain and during a hung
   request, the slice rows, `slice(null)`.
+- **The time axis** (`src/timeAxis.test.ts`): on `fixtures/timeaxis/` (the last ten steps of `dhw_5km` as PacIOOS
+  answered them on 2026-12-20, and three synthetic axes: monthly at mid-month with a month missing, 8-day, 6-hourly in
+  epoch seconds): the url, the parse, every `pickStep` rule, `neighbours`, and the fetch (shared, a failure forgotten, a
+  404 asked once, a caller's abort).
+- **The slice cache** (`src/sliceCache.test.ts`): the four cases that came with it from the indicators viewer, a `t`
+  read on the axis, and the prefetch on a source that answers when told to: the order, waiting for the slice on the map,
+  giving way to a slice of another step, a slice taking its request over, the three ways it ends, a failed step, the bound.
+- **The retry** (`src/patient.test.ts`): a 404, "Currently unknown datasetID" included, is one request with no pause
+  (the regression of 0.2.0).
 - the moved unit tests beside each module in `src/`.
 
 ## Licence
