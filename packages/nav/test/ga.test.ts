@@ -129,11 +129,11 @@ describe('installGa', () => {
   })
   it('title: a fixed page_title on every hit, whatever the document title says (a report title stays on the page)', () => {
     const p = page()
-    p.w.document.title = 'My secret report · Ocean Metrics Indicators'
-    installGa('G-TEST000000', { win: p.w, title: 'Ocean Metrics Indicators' })
+    p.w.document.title = 'My secret report · Ocean Metrics Reports'
+    installGa('G-TEST000000', { win: p.w, title: 'Ocean Metrics Reports' })
     p.w.history!.pushState(null, '', '/places/next')
     const titles = p.calls().filter((c) => c[0] !== 'js').map((c) => (c.at(-1) as { page_title: string }).page_title)
-    expect(titles).toEqual(['Ocean Metrics Indicators', 'Ocean Metrics Indicators', 'Ocean Metrics Indicators', 'Ocean Metrics Indicators'])
+    expect(titles).toEqual(['Ocean Metrics Reports', 'Ocean Metrics Reports', 'Ocean Metrics Reports', 'Ocean Metrics Reports'])
   })
   it('the wrapped history methods still move the page', () => {
     const p = page()

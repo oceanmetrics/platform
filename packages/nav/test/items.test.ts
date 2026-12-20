@@ -7,7 +7,7 @@ describe('parseItems', () => {
   it('no attribute: the three doors, then What changed and Docs', () => {
     expect(parseItems(null).map((i) => [i.id, i.label, i.href, !!i.door])).toEqual([
       ['places', 'Places', 'https://oceanmetrics.io/places/', true],
-      ['indicators', 'Indicators', 'https://oceanmetrics.io/indicators/', true],
+      ['indicators', 'Reports', 'https://oceanmetrics.io/indicators/', true],
       ['atlas', 'Atlas', 'https://oceanmetrics.io/atlas/', true],
       ['changes', 'What changed', 'https://oceanmetrics.io/docs/', false],
       ['docs', 'Docs', 'https://oceanmetrics.io/docs/', false],
