@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://oceanmetrics.io/schemas/places-layers/v1.0.0/schema.json",
+  "$id": "https://oceanmetrics.io/schemas/places-layers/v1.1.0/schema.json",
   "title": "places layers.json",
   "description": "The layers.json manifest of the Ocean Metrics places gazetteer (published at https://storage.oceanmetrics.io/gazetteer/index/layers.json, written by oceanmetrics/places scripts/build_layers_json.py, read by @oceanmetrics/places). One row per map layer. Beyond the keys: (a) a vector row with a Polygon or MultiPolygon geom_type has `h3`, the URL of its place x H3 membership, every other row has h3 null; (b) every row has `access`, public or unlisted (an unlisted layer is reachable by link and never listed or searched).",
   "type": "object",
@@ -115,7 +115,8 @@
         "parquet": { "$ref": "#/$defs/nullableUrl", "description": "absolute URL of places.parquet; null for raster and derived rows" },
         "parquet_sha256": { "type": ["string", "null"], "pattern": "^[0-9a-f]{64}$" },
         "h3": { "$ref": "#/$defs/nullableUrl", "description": "URL of <slug>/h3/membership.json, only while built from this row's parquet_sha256. Required on every polygon vector row (the rule below); a mixed-geometry collection that holds polygons (gebco_undersea, geom_type MultiLineString) may carry one; points and lines have null" },
-        "access": { "enum": ["public", "unlisted"], "description": "public: listed and searchable; unlisted: reachable by link, never listed or searched" }
+        "access": { "enum": ["public", "unlisted"], "description": "public: listed and searchable; unlisted: reachable by link, never listed or searched" },
+        "download": { "const": false, "description": "optional, written only when false: an ordinary vector row whose `pmtiles` and `parquet` an app reads in code but must not offer to people as files (no link to either in a page, a menu or a credit); the app shows `source_link` and says the files come from the publisher. absent = files offered" }
       },
       "allOf": [
         {
