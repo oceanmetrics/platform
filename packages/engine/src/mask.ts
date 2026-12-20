@@ -250,26 +250,36 @@ export function reduceBoxed(b: BoxedRings, r: Rect): BoxedRings | null {
   return { rings, boxes }
 }
 
+/**
+ * the cells a segment passes through, added to `into`: column by column, the rows the segment spans inside that
+ * column (so a long diagonal edge adds the cells along it, not the whole box around it)
+ */
+function crossed(ax: Axis, ay: Axis, a: number[], b: number[], into: Set<number>): void {
+  const [xa, ya] = a, [xb, yb] = b
+  const i0 = Math.max(0, lowerIndex(ax, Math.min(xa, xb))), i1 = Math.min(ax.val.length - 1, upperIndex(ax, Math.max(xa, xb)))
+  const unit = (t: number) => (t < 0 ? 0 : t > 1 ? 1 : t)
+  for (let i = i0; i <= i1; i++) {
+    let y0 = ya, y1 = yb
+    if (xa !== xb) {
+      y0 = ya + unit((ax.lo[i] - xa) / (xb - xa)) * (yb - ya)
+      y1 = ya + unit((ax.hi[i] - xa) / (xb - xa)) * (yb - ya)
+    }
+    const j0 = Math.max(0, lowerIndex(ay, Math.min(y0, y1))), j1 = Math.min(ay.val.length - 1, upperIndex(ay, Math.max(y0, y1)))
+    for (let j = j0; j <= j1; j++) into.add(key(i, j))
+  }
+}
+
 /** C) partial-cell area weights: clip each part to the cell rectangle and divide by the cell area. */
 function cellWeights(ps: Part[], inside: Set<number>, ax: Axis, ay: Axis): Map<number, number> {
   const w   = new Map<number, number>()
   const all = new Set<number>(inside)
-  // also the 8-neighbours: cells whose centre is outside but whose square the polygon touches
-  for (const k of inside) {
-    const i = Math.floor(k / 1e7), j = k - i * 1e7
-    for (let di = -1; di <= 1; di++) for (let dj = -1; dj <= 1; dj++) {
-      const ii = i + di, jj = j + dj
-      if (ii >= 0 && ii < ax.val.length && jj >= 0 && jj < ay.val.length) all.add(key(ii, jj))
-    }
-  }
-  // a polygon smaller than a cell can miss every cell centre (Gray's Reef on a 0.25° grid): then
-  // seed with the cells whose square overlaps a part's bbox, so it still gets its partial cells
-  if (!inside.size) for (const p of ps) {
-    const [px0, py0, px1, py1] = p.bbox
-    for (let i = 0; i < ax.val.length; i++) {
-      if (ax.hi[i] < px0 || ax.lo[i] > px1) continue
-      for (let j = 0; j < ay.val.length; j++) if (!(ay.hi[j] < py0 || ay.lo[j] > py1)) all.add(key(i, j))
-    }
+  // also every cell a part's boundary passes through: a cell that is partly inside holds a piece of the boundary.
+  // (until 0.1.4 these were the 8-neighbours of the inside cells, so where an outline is narrower than a cell, a
+  // coastal strip, a cell with no such neighbour was left out with its share: three cells of 12 to 15 % of the
+  // Hawaiian Islands Humpback Whale sanctuary on the 5 km grid, found against exactextractr in
+  // test/crosscheck.test.ts. a polygon smaller than a cell, which misses every centre, is the same case)
+  for (const p of ps) for (const ring of p.rings) {
+    for (let v = 0; v + 1 < ring.length; v++) crossed(ax, ay, ring[v], ring[v + 1], all)
   }
   // by grid row, so a part's rings are reduced to the row's band once and to each cell from that; a part of
   // 8 vertices or fewer is clipped whole (null here)
