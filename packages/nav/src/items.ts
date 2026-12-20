@@ -1,7 +1,7 @@
 // the bar's rules, pure (no DOM): the default items, the `items` attribute, the search url, the phone collapse, the
 // theme. the element (element.ts) only renders what these return.
 
-/** one entry of the bar: a door (Places, Indicators, Atlas: the three apps, left of the search) or a link (right of it) */
+/** one entry of the bar: a door (Places, Reports, Atlas: the three apps, left of the search) or a link (right of it) */
 export interface NavItem {
   /** matched by the `current` attribute */
   id: string
@@ -19,7 +19,7 @@ export const SITE = 'https://oceanmetrics.io'
  */
 export const DEFAULT_ITEMS: readonly NavItem[] = [
   { id: 'places', label: 'Places', href: `${SITE}/places/`, door: true },
-  { id: 'indicators', label: 'Indicators', href: `${SITE}/indicators/`, door: true },
+  { id: 'indicators', label: 'Reports', href: `${SITE}/indicators/`, door: true },
   { id: 'atlas', label: 'Atlas', href: `${SITE}/atlas/`, door: true },
   { id: 'changes', label: 'What changed', href: `${SITE}/docs/` },
   { id: 'docs', label: 'Docs', href: `${SITE}/docs/` },

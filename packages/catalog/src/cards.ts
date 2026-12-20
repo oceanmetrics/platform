@@ -307,14 +307,14 @@ export function absenceText(kind: AbsenceKind, placeId: string, opts: AbsenceTex
       return { kind, text: `No data here: the indicators catalog covers ${layerTitle ?? "this place's layer"}, but none of its indicators has a value for this place.` }
     case 'notcomputed':
       return {
-        kind, text: `Not computed yet. Nobody has computed indicators for this place: compute it in ERDDAP Places, or ask for it in Indicators.${note ? ` ${note}` : ''}`,
+        kind, text: `Not computed yet. Nobody has computed indicators for this place: compute it in ERDDAP Places, or ask for it in Reports.${note ? ` ${note}` : ''}`,
         href: erddapPlacesHref(placeId, erddapUrl), linkText: 'ERDDAP Places',
-        more: [{ href: placeViewHref(placeId, null, null, appUrl), linkText: 'Indicators' }],
+        more: [{ href: placeViewHref(placeId, null, null, appUrl), linkText: 'Reports' }],
       }
     case 'nostatus':
       return {
         kind, text: `No status rule for ${n} OBIS series${shown ? `, ${shown} of them above` : ''}: counts of records and species track sampling effort, so they are shown as values, not as a status.`,
-        href: placeViewHref(placeId, null, null, appUrl), linkText: `All ${n} in Indicators`,
+        href: placeViewHref(placeId, null, null, appUrl), linkText: `All ${n} in Reports`,
       }
   }
 }

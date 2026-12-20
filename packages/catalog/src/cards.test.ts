@@ -193,14 +193,14 @@ describe('the three absences', () => {
     expect(nodata).toEqual({ kind: 'nodata', text: 'No data here: the indicators catalog covers National Marine Sanctuaries, but none of its indicators has a value for this place.' })
     expect(notcomputed).toEqual({
       kind: 'notcomputed',
-      text: 'Not computed yet. Nobody has computed indicators for this place: compute it in ERDDAP Places, or ask for it in Indicators.',
+      text: 'Not computed yet. Nobody has computed indicators for this place: compute it in ERDDAP Places, or ask for it in Reports.',
       href: 'https://oceanmetrics.io/erddap-places/#place=BOEM:OCS-A 0486', linkText: 'ERDDAP Places',
-      more: [{ href: 'https://oceanmetrics.io/indicators/#view=place&place=BOEM:OCS-A%200486', linkText: 'Indicators' }],
+      more: [{ href: 'https://oceanmetrics.io/indicators/#view=place&place=BOEM:OCS-A%200486', linkText: 'Reports' }],
     })
     expect(nostatus).toEqual({
       kind: 'nostatus',
       text: 'No status rule for 63 OBIS series: counts of records and species track sampling effort, so they are shown as values, not as a status.',
-      href: 'https://oceanmetrics.io/indicators/#view=place&place=MRGID:8439', linkText: 'All 63 in Indicators',
+      href: 'https://oceanmetrics.io/indicators/#view=place&place=MRGID:8439', linkText: 'All 63 in Reports',
     })
     expect(new Set([nodata.text, notcomputed.text, nostatus.text]).size).toBe(3)
   })
@@ -208,7 +208,7 @@ describe('the three absences', () => {
   it('regression: the dated sentence of "not computed yet" is the caller\'s note, never a constant of the package', () => {
     expect(absenceText('notcomputed', 'NMS:NEW').text).not.toMatch(/week|20\d\d/)
     expect(absenceText('notcomputed', 'NMS:NEW', { note: 'Indicators for every gazetteer place arrive in build week 3, 2026-11-13 to 11-19.' }).text)
-      .toBe('Not computed yet. Nobody has computed indicators for this place: compute it in ERDDAP Places, or ask for it in Indicators. Indicators for every gazetteer place arrive in build week 3, 2026-11-13 to 11-19.')
+      .toBe('Not computed yet. Nobody has computed indicators for this place: compute it in ERDDAP Places, or ask for it in Reports. Indicators for every gazetteer place arrive in build week 3, 2026-11-13 to 11-19.')
   })
 })
 
