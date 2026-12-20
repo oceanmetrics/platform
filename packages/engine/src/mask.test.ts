@@ -89,6 +89,22 @@ describe('gridMask: weights', () => {
   }
 })
 
+describe('gridMask: an outline narrower than a cell', () => {
+  // regression (0.1.4, found against exactextractr): a block one cell wide with an arm a fifth of a cell high running
+  // east through four more cells, between their centres. only the first of the four touches the cell whose centre is
+  // inside, and the other three were left out of the mask with a fifth of a cell each
+  const arm: FeatureCollection = { type: 'FeatureCollection', features: [{ type: 'Feature', properties: {}, geometry: { type: 'Polygon',
+    coordinates: [[[-0.5, -0.5], [0.5, -0.5], [0.5, 0.1], [4.5, 0.1], [4.5, 0.3], [0.5, 0.3], [0.5, 0.5], [-0.5, 0.5], [-0.5, -0.5]]] } }] }
+  for (const method of ['scan', 'turf'] as const) {
+    it(`every cell the arm passes through is weighed, not only the neighbours of an inside cell (${method})`, () => {
+      const r = gridMask(arm, [0, 1, 2, 3, 4, 5], [2, 1, 0, -1], { method })
+      expect(r.nInside).toBe(1)
+      const got = Object.fromEntries(r.cells.map((c) => [`${c.lon},${c.lat}`, Number(c.weight.toFixed(3))]))
+      expect(got).toEqual({ '0,0': 1, '1,0': 0.2, '2,0': 0.2, '3,0': 0.2, '4,0': 0.2 })
+    })
+  }
+})
+
 describe('gridMask: a polygon smaller than one cell', () => {
   // a 0.1° square inside one 0.25° cell, between the centres (the Gray's Reef case on CMEMS)
   const sq: FeatureCollection = { type: 'FeatureCollection', features: [{ type: 'Feature', properties: {},

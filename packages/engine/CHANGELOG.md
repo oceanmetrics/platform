@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.1.4 (2026-12-20)
+
+- Fixed: `gridMask()` with weights left out a cell that is partly inside an outline when no neighbouring cell has its
+  centre inside, which happens where the outline is narrower than a cell (a coastal strip). The partial cells were looked
+  for among the 8 neighbours of the inside cells only. On the Coral Reef Watch 5 km grid the Hawaiian Islands Humpback
+  Whale sanctuary lost 3 of its 233 cells, with 15, 14 and 12 % of each inside it (0.33 % of the summed weight); Florida
+  Keys and Channel Islands lost none. A cell is now weighed wherever a part's boundary passes through it. The weights of
+  every cell found before are unchanged; a place's `n`, `mean`, `mean_wt` and `weight_sum` change only where cells were
+  missing. om-extract's `mask.py` is a port of the same rule and needs the same change before its published statistics
+  agree with a browser slice on such an outline.
+- New cross-check against R: `fixtures/crosscheck/` holds the share of every grid cell inside three sanctuary outlines
+  as `exactextractr` computes it, and one day of Florida Keys sea surface temperature statistics computed in R from
+  ERDDAP's NetCDF. `test/crosscheck.test.ts` holds `gridMask()` and the `stats_daily` template to them. This check is
+  what found the fault above.
+
 ## 0.1.3 (2026-12-20)
 
 - Faster: `gridMask()` with weights on a part that has thousands of short holes. The 2025 Florida Keys outline (ONMS:FKNMS,
