@@ -3,7 +3,7 @@
 // this file renders them and wires the search, the menu button, the collapse and the theme.
 import { installGa } from './ga.js'
 import { GLYPH, MARK_RING, MARK_SPARK } from './glyphs.js'
-import { COLLAPSE_AT, HOME_HREF, SEARCH_HREF, esc, isNarrow, parseItems, safeHref, schemeOf, searchUrl } from './items.js'
+import { COLLAPSE_AT, HOME_HREF, SEARCH_HREF, esc, isCurrent, isNarrow, parseItems, safeHref, schemeOf, searchUrl } from './items.js'
 import type { NavItem } from './items.js'
 import { STYLE } from './style.js'
 
@@ -20,7 +20,7 @@ const mark = () =>
   `<svg class="mark" viewBox="0 0 2048 2048" aria-hidden="true">${MARK_RING.map((d) => `<path d="${d}"/>`).join('')}<path class="s" d="${MARK_SPARK}"/></svg>`
 const list = (cls: string, items: NavItem[], current: string | null) =>
   items.length ? `<ul class="${cls}" part="${cls}">${items.map((i) =>
-    `<li><a href="${esc(safeHref(i.href))}"${i.id === current ? ' aria-current="page"' : ''}>${esc(i.label)}</a></li>`).join('')}</ul>` : ''
+    `<li><a href="${esc(safeHref(i.href))}"${isCurrent(i.id, current) ? ' aria-current="page"' : ''}>${esc(i.label)}</a></li>`).join('')}</ul>` : ''
 
 export class OmNav extends Base {
   static observedAttributes = ['current', 'items', 'changes-href', 'search-href', 'home-href', 'mark', 'label', 'nosearch', 'theme', 'collapse-at', 'data-ga']

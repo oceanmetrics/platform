@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.4.0
+
+- Changed: the second door reads "Dashboards" (it read "Reports") and links to `https://oceanmetrics.io/dashboards/`. The id
+  stays `indicators`, so `current="indicators"` keeps marking it; `current="dashboards"` is accepted as an alias (`isCurrent()`).
+  A host that passes its own `items` keeps its own label and address.
+
 ## 0.3.0 (unreleased)
 
 - Changed: the second door reads "Reports" (it read "Indicators"). The app is the one that combines many places with many
