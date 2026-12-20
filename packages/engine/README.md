@@ -24,7 +24,7 @@ From `oceanmetrics/erddap-places` on 2026-10-23 (app 0.3.12, commit 3b1868a):
 
 | here | from | what changed |
 |---|---|---|
-| `src/mask.ts` | `app/src/lib/gridMask.ts` | nothing: byte for byte (its sha256 is the one the parity fixtures record) |
+| `src/mask.ts` | `app/src/lib/gridMask.ts` | the partial-cell weights only (0.1.3): a hole is passed over by its own box, so a part with thousands of short holes no longer hands every one of them to the clip for every cell. Every other function is word for word, and the weights are the same to the last bit (the parity fixtures, written by the 0.1.2 text, still hold) |
 | `src/wkb.ts` | `app/src/lib/wkb.ts` | nothing: byte for byte |
 | `src/lobes.ts` | `app/src/lib/gazetteer.ts` `placeLobes`, `Lobe` | `placeLobes()` word for word; it reads `LobePlace` (`place_id`, `geometry`), the slice of the gazetteer's `Place` it uses |
 | `src/erddap.ts` | `app/src/lib/erddap.ts` | `.js` import specifiers only |

@@ -1,8 +1,8 @@
 // @oceanmetrics/engine: the browser engine of Ocean Metrics. the mask, the lobes, the ERDDAP requests, the SQL templates
 // shared with the Python engine (om_extract), DuckDB-WASM as the statistics engine, the chunked live preview and the
 // map's grid slice. see the README for what moved from where.
-export { axisEdges, countVertices, gridMask, pointMask, polygonParts, reduceRing, reduceRings } from './mask.js'
-export type { GeoInput, MaskCell, MaskMethod, MaskOptions, MaskPoint, MaskResult, PointMaskResult } from './mask.js'
+export { axisEdges, boxRings, countVertices, gridMask, pointMask, polygonParts, reduceBoxed, reduceRing, reduceRings, ringBox } from './mask.js'
+export type { BoxedRings, GeoInput, MaskCell, MaskMethod, MaskOptions, MaskPoint, MaskResult, PointMaskResult } from './mask.js'
 export { polygonCoordinates, wkbToGeoJSON } from './wkb.js'
 export { placeLobes } from './lobes.js'
 export type { Lobe, LobePlace } from './lobes.js'

@@ -215,6 +215,41 @@ export function reduceRings(rings: number[][][], r: Rect): number[][][] | null {
   return out
 }
 
+// a part with thousands of holes (the islands inside the Florida Keys sanctuary: 105,000 vertices in one part)
+// made every cell walk every hole of its row, ten seconds on a 0.01 degree grid. a hole's own box says without
+// a walk that it cannot reach a rectangle, and such a hole never added to the clipped area: `reduceRing` drops
+// it, or `bboxClip` clips it to nothing when it is too short to reduce. so the rings handed to the clip, and
+// the weights, are the same to the last bit.
+/** a part's rings, each with the box of its own vertices (a reduced ring keeps the box of the ring it came from) */
+export interface BoxedRings { rings: number[][][]; boxes: Rect[] }
+export function ringBox(ring: number[][]): Rect {
+  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity
+  for (const [x, y] of ring) {
+    if (x < x0) x0 = x; if (x > x1) x1 = x
+    if (y < y0) y0 = y; if (y > y1) y1 = y
+  }
+  return [x0, y0, x1, y1]
+}
+export const boxRings = (rings: number[][][]): BoxedRings => ({ rings, boxes: rings.map(ringBox) })
+/** every vertex of the box's ring lies beyond one side of `r` (the test `outCode` makes, strict) */
+const boxMisses = (b: Rect, r: Rect) => b[2] < r[0] || b[0] > r[2] || b[3] < r[1] || b[1] > r[3]
+/**
+ * `reduceRings` for a part whose holes carry their boxes: a hole whose box misses `r` is passed over without a
+ * walk of its vertices. The rings that reach the clip are the ones `reduceRings` gives, less the short holes
+ * (under 8 vertices) that it keeps whole and the clip then removes.
+ */
+export function reduceBoxed(b: BoxedRings, r: Rect): BoxedRings | null {
+  const outer = reduceRing(b.rings[0], r)
+  if (!outer) return null
+  const rings = [outer], boxes = [b.boxes[0]]
+  for (let k = 1; k < b.rings.length; k++) {
+    if (boxMisses(b.boxes[k], r)) continue
+    const h = reduceRing(b.rings[k], r)
+    if (h) { rings.push(h); boxes.push(b.boxes[k]) }
+  }
+  return { rings, boxes }
+}
+
 /** C) partial-cell area weights: clip each part to the cell rectangle and divide by the cell area. */
 function cellWeights(ps: Part[], inside: Set<number>, ax: Axis, ay: Axis): Map<number, number> {
   const w   = new Map<number, number>()
@@ -236,10 +271,12 @@ function cellWeights(ps: Part[], inside: Set<number>, ax: Axis, ay: Axis): Map<n
       for (let j = 0; j < ay.val.length; j++) if (!(ay.hi[j] < py0 || ay.lo[j] > py1)) all.add(key(i, j))
     }
   }
-  // by grid row, so a part's rings are reduced to the row's band once and to each cell from that
+  // by grid row, so a part's rings are reduced to the row's band once and to each cell from that; a part of
+  // 8 vertices or fewer is clipped whole (null here)
   const cells = [...all].sort((p, q) => (p % 1e7) - (q % 1e7) || p - q)
+  const boxed = ps.map((p) => (p.rings[0].length > 8 ? boxRings(p.rings) : null))
   let bandJ = -1
-  let band: (number[][][] | null)[] = []
+  let band: (BoxedRings | null)[] = []
   for (const k of cells) {
     const i = Math.floor(k / 1e7), j = k - i * 1e7
     const x0 = ax.lo[i], x1 = ax.hi[i], y0 = ay.lo[j], y1 = ay.hi[j]
@@ -248,15 +285,19 @@ function cellWeights(ps: Part[], inside: Set<number>, ax: Axis, ay: Axis): Map<n
     if (!(cellArea > 0)) continue
     if (j !== bandJ) {
       bandJ = j
-      band = ps.map((p) => (p.rings[0].length > 8 ? reduceRings(p.rings, [-Infinity, y0, Infinity, y1]) : p.rings))
+      band = boxed.map((b) => (b ? reduceBoxed(b, [-Infinity, y0, Infinity, y1]) : null))
     }
     let a = 0
     for (const [pi, p] of ps.entries()) {
       const [px0, py0, px1, py1] = p.bbox
       if (x1 < px0 || x0 > px1 || y1 < py0 || y0 > py1) continue
-      const rings = band[pi] && p.rings[0].length > 8 ? reduceRings(band[pi]!, [x0, y0, x1, y1]) : band[pi]
-      if (!rings) continue
-      a += area(bboxClip(rings === p.rings ? p.feat : tPolygon(rings), [x0, y0, x1, y1]) as Feature<any>)
+      let feat = p.feat
+      if (boxed[pi]) {
+        const near = band[pi] && reduceBoxed(band[pi]!, [x0, y0, x1, y1])
+        if (!near) continue
+        feat = tPolygon(near.rings)
+      }
+      a += area(bboxClip(feat, [x0, y0, x1, y1]) as Feature<any>)
     }
     const f = a / cellArea
     if (f > 0) w.set(k, Math.min(f, 1))
