@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.1.3 (2026-12-20)
+
+- Faster: `gridMask()` with weights on a part that has thousands of short holes. The 2025 Florida Keys outline (ONMS:FKNMS,
+  105,418 vertices) is one part with 15,720 holes, 15,092 of them under 8 vertices, which `reduceRing` keeps whole, so
+  every cell handed every one of them to the clip: 9.75 s on the 0.01 degree MUR lattice (315 x 145), with the tab frozen.
+  A hole is now passed over by the box of its own vertices: 0.15 s. Chumash Heritage on the same lattice: 1.18 s to 0.05 s.
+- The weights are the same to the last bit: a hole whose box misses a cell never added to its clipped area (it was dropped
+  by `reduceRing`, or clipped to nothing). Checked cell by cell against 0.1.2 on the 18 sanctuary outlines at 0.05 and 0.01
+  degrees (37 lobes, 280,209 cells), by the 15 parity fixtures om_extract tests against, and by a rule test that clips
+  every cell against every ring of its row.
+- New exports: `reduceBoxed`, `boxRings`, `ringBox` and the type `BoxedRings`. `reduceRings` is unchanged.
+
 ## 0.1.2 (2026-10-23)
 
 - New: `patientFetch(url, init?, { tries = 6, delayMs = 300, maxDelayMs = 4000, onRetry?, retryOn? })`, the one rule for

@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest'
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { gridMask, polygonParts, axisEdges, reduceRing, reduceRings } from './mask.js'
+import { gridMask, polygonParts, axisEdges, reduceRing, reduceRings, reduceBoxed, boxRings, ringBox } from './mask.js'
 import bboxClip from '@turf/bbox-clip'
 import area from '@turf/area'
 import { polygon as tPolygon } from '@turf/helpers'
@@ -181,5 +181,85 @@ describe('gridMask: a polygon with tens of thousands of vertices (the monuments 
     const rect = tPolygon([[[-0.1, -0.1], [0.1, -0.1], [0.1, 0.1], [-0.1, 0.1], [-0.1, -0.1]]])
     expect(around!.length).toBeLessThan(100)
     expect(area(bboxClip(tPolygon([around!]), [-0.1, -0.1, 0.1, 0.1]) as any) / area(rect)).toBeCloseTo(1, 9)
+  })
+})
+
+describe('gridMask: a part with thousands of short holes (the islets inside the Florida Keys sanctuary)', () => {
+  // one part: an outer ring of 2,000 vertices around a 150 x 100 lattice of holes, each a triangle but for every 25th,
+  // a ring of 60 vertices. the 2025 Florida Keys outline is such a part: 15,720 holes, 15,092 of them under 8 vertices,
+  // which reduceRing keeps whole, so every cell handed every one of them to the clip: ten seconds on a 0.01 degree grid
+  const circle = (n: number, cx: number, cy: number, r: number): number[][] => {
+    const pts: number[][] = []
+    for (let i = 0; i < n; i++) { const a = (2 * Math.PI * i) / n; pts.push([cx + r * Math.cos(a), cy + r * Math.sin(a)]) }
+    pts.push(pts[0])
+    return pts
+  }
+  const holes: number[][][] = []
+  for (let i = 0; i < 150; i++) for (let j = 0; j < 100; j++) {
+    const cx = -1.4983 + i * 0.02, cy = -0.9981 + j * 0.02
+    holes.push((i * 100 + j) % 25 === 0 ? circle(60, cx, cy, 0.006) : [[cx, cy], [cx + 0.007, cy], [cx, cy + 0.007], [cx, cy]])
+  }
+  const rings = [circle(2_000, 0.003, 0.004, 2.2), ...holes]
+  const geom = { type: 'Polygon' as const, coordinates: rings }
+  const axis = (a: number, b: number, d: number) => { const v: number[] = []; for (let x = a; x <= b + 1e-9; x += d) v.push(+x.toFixed(4)); return v }
+  type R4 = [number, number, number, number]
+
+  it('reduceBoxed hands the clip what reduceRings does: the clipped polygon is the same, vertex for vertex', () => {
+    const boxed = boxRings(rings)
+    let kept = 0, dropped = 0
+    for (let k = 0; k < 24; k++) {
+      const x0 = -1.6 + (k % 6) * 0.61, y0 = -1.0 + Math.floor(k / 6) * 0.57
+      for (const r of [[x0, y0, x0 + 0.05, y0 + 0.05], [-Infinity, y0, Infinity, y0 + 0.05]] as R4[]) {
+        const a = reduceRings(rings, r), b = reduceBoxed(boxed, r)
+        expect(b === null).toBe(a === null)
+        if (!a || !b) continue
+        const clip: R4 = [Math.max(r[0], -3), r[1], Math.min(r[2], 3), r[3]]
+        expect(bboxClip(tPolygon(b.rings), clip).geometry.coordinates).toEqual(bboxClip(tPolygon(a), clip).geometry.coordinates)
+        expect(b.boxes).toHaveLength(b.rings.length)
+        kept += b.rings.length - 1; dropped += a.length - b.rings.length
+      }
+    }
+    expect(kept).toBeGreaterThan(1_000)       // the holes that reach a rectangle are still there
+    expect(dropped).toBeGreaterThan(100_000)  // the triangles reduceRings kept whole, which the clip removes
+  })
+
+  it('a hole whose box misses the rectangle is never walked, and one that reaches it is', () => {
+    const reads = { far: 0, near: 0 }
+    const counted = (ring: number[][], who: 'far' | 'near') =>
+      new Proxy(ring, { get: (t, k, rcv) => { if (typeof k === 'string' && /^\d+$/.test(k)) reads[who]++; return Reflect.get(t, k, rcv) } })
+    const far = circle(60, 1, 1, 0.02), near = circle(60, 0.02, 0.02, 0.02)
+    const boxed = { rings: [rings[0], counted(far, 'far'), counted(near, 'near')], boxes: [ringBox(rings[0]), ringBox(far), ringBox(near)] }
+    const got = reduceBoxed(boxed, [0, 0, 0.05, 0.05])
+    expect(reads.far).toBe(0)
+    expect(reads.near).toBeGreaterThanOrEqual(60)
+    expect(got!.rings).toHaveLength(2)
+    expect(got!.boxes[1]).toEqual(ringBox(near))
+  })
+
+  it('the weights are, to the last bit, those of clipping each cell against every ring of its row', () => {
+    const lon = axis(-0.2, 0.2, 0.01), lat = axis(-0.1, 0.1, 0.01)
+    const m = gridMask(geom, lon, lat)
+    const ex = axisEdges(lon), ey = axisEdges(lat)
+    const band = new Map<number, number[][][] | null>()
+    let cut = 0
+    for (const c of m.cells) {
+      const i = lon.indexOf(c.lon), j = lat.indexOf(c.lat)
+      const r: R4 = [ex[i], ey[j], ex[i + 1], ey[j + 1]]
+      if (!band.has(j)) band.set(j, reduceRings(rings, [-Infinity, r[1], Infinity, r[3]]))
+      const near = reduceRings(band.get(j)!, r)
+      const cell = area(tPolygon([[[r[0], r[1]], [r[2], r[1]], [r[2], r[3]], [r[0], r[3]], [r[0], r[1]]]]))
+      const w = Math.min(area(bboxClip(tPolygon(near!), r) as any) / cell, 1)
+      expect(c.weight).toBe(w)
+      if (w < 0.999) cut++
+    }
+    expect(m.cells).toHaveLength(41 * 21)
+    expect(cut).toBeGreaterThan(200)          // the cells an islet cuts
+  })
+
+  it('weights the part on a 0.01 degree grid in well under three seconds', () => {
+    const t = performance.now()
+    const m = gridMask(geom, axis(-0.5, 0.5, 0.01), axis(-0.3, 0.3, 0.01))
+    expect(m.cells).toHaveLength(101 * 61)
+    expect(performance.now() - t).toBeLessThan(3000)   // 10.5 s when every cell handed every hole to the clip
   })
 })

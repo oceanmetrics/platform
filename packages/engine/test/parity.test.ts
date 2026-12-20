@@ -3,7 +3,9 @@
 // mask reproduces them bit for bit. here the moved modules must reproduce them too: the same WKB through wkbToGeoJSON,
 // placeLobes and gridMask on the same axes gives the same lobes, the same rows in the same order and the same weights,
 // compared with ===. the fixtures also record the sha256 of the sources that wrote them, which must be the sha256 of
-// this package's mask.ts, wkb.ts and placeLobes() text (moved byte for byte).
+// this package's wkb.ts and placeLobes() text (moved byte for byte) and, for the mask, of the text that wrote them
+// (MASK_WROTE: erddap-places' gridMask.ts, this package's mask.ts through 0.1.2). since 0.1.3 the weights pass over a
+// hole by its box, so mask.ts is no longer that text; the cases below hold it to the fixtures bit for bit all the same.
 //
 // skipped with a reason when the extract checkout is not beside platform (OM_EXTRACT_DIR overrides the path), and when
 // this CPU's Math.sin differs from the generator's (v8_sin.json.gz: the fixtures were made on arm64, where V8's fdlibm
@@ -36,6 +38,8 @@ const skip = !have ? `no extract checkout at ${EXTRACT}` : !sinOk ? 'this CPU\'s
 if (skip) console.warn(`parity.test.ts skipped: ${skip}`)
 
 const sha = (s: string) => createHash('sha256').update(s).digest('hex')
+/** the sha256 of the mask source that wrote the fixtures */
+const MASK_WROTE = 'f1fb0930d10156a78c1710335a5e58813c78a36d2bfd211d4cac4cbf1b87ba50'
 const src = (f: string) => fs.readFileSync(path.join(PKG, 'src', f), 'utf8')
 const lobeText = (s: string) => { const i = s.indexOf('export function placeLobes('); return s.slice(i, s.indexOf('\n}\n', i) + 3) }
 
@@ -44,11 +48,11 @@ describe.skipIf(!!skip)('mask parity with the fixtures the TypeScript wrote (ext
     expect(cases).toHaveLength(15)
   })
 
-  it('the fixtures were written by this code: mask.ts, wkb.ts, placeLobes() and turf, by sha256 and version', () => {
+  it('the fixtures were written by the 0.1.2 mask and by this wkb.ts, placeLobes() and turf, by sha256 and version', () => {
     const turf = createRequire(import.meta.url)('@turf/area/package.json').version
     for (const f of cases) {
       expect(load(f).sources, f).toEqual({
-        'gridMask.ts': sha(src('mask.ts')), 'wkb.ts': sha(src('wkb.ts')), 'gazetteer.ts placeLobes()': sha(lobeText(src('lobes.ts'))), turf,
+        'gridMask.ts': MASK_WROTE, 'wkb.ts': sha(src('wkb.ts')), 'gazetteer.ts placeLobes()': sha(lobeText(src('lobes.ts'))), turf,
       })
     }
   })

@@ -1,5 +1,6 @@
 // the moved modules against the frozen originals in erddap-places (when that checkout is beside platform; skipped
-// otherwise): mask.ts, wkb.ts and cells.ts byte for byte, erddap.ts, extent.ts and fetchRetry.ts once the import lines
+// otherwise): wkb.ts and cells.ts byte for byte, mask.ts function for function but for the weights (0.1.3: a hole is
+// passed over by its box; test/parity.test.ts holds the weights to the last bit), erddap.ts, extent.ts and fetchRetry.ts once the import lines
 // are set aside (only the `.js` specifiers changed), every function of dataset.ts and lobes.ts word for word in
 // catalog.ts and gazetteer.ts, and chunks() in precompute/src/stats.ts. what did change is in the README ("What moved").
 import { describe, expect, it } from 'vitest'
@@ -22,9 +23,23 @@ function functions(s: string): Map<string, string> {
   return out
 }
 
+/** every top-level function of a module, exported or not, by name */
+function allFunctions(s: string): Map<string, string> {
+  const out = new Map<string, string>()
+  for (const m of s.matchAll(/^(?:export )?function (\w+)[\s\S]*?\n\}\n/gm)) out.set(m[1], m[0])
+  return out
+}
+
 describe.skipIf(!have)(`the moved modules are the originals (${LIB})`, () => {
-  for (const [p, e] of [['mask.ts', 'gridMask.ts'], ['wkb.ts', 'wkb.ts'], ['cells.ts', 'cells.ts']])
+  for (const [p, e] of [['wkb.ts', 'wkb.ts'], ['cells.ts', 'cells.ts']])
     it(`${p} is ${e}, byte for byte`, () => expect(mine(p)).toBe(theirs(e)))
+  it('mask.ts is gridMask.ts function for function, but for cellWeights and the two functions of its hole boxes (0.1.3)', () => {
+    const orig = allFunctions(theirs('gridMask.ts')), got = allFunctions(mine('mask.ts'))
+    expect(orig.size).toBeGreaterThan(10)
+    for (const [name, text] of orig) if (name !== 'cellWeights') expect(got.get(name), name).toBe(text)
+    expect(got.get('cellWeights')).not.toBe(orig.get('cellWeights'))
+    expect([...got.keys()].filter((n) => !orig.has(n)).sort()).toEqual(['reduceBoxed', 'ringBox'])
+  })
   for (const f of ['erddap.ts', 'extent.ts', 'fetchRetry.ts'])
     it(`${f} is the original but for its import lines`, () => expect(noImports(mine(f))).toBe(noImports(theirs(f))))
   for (const [p, e] of [['dataset.ts', 'catalog.ts'], ['lobes.ts', 'gazetteer.ts']]) {
