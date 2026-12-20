@@ -68,6 +68,8 @@ Rscript packages/status/fixtures/ecoidx/build_iea_sd_fixtures.R ~/Github/noaa-ie
   against the erddap-places checkout; `test/parity.test.ts` reproduces the 15 Python mask fixtures exactly), plus `Engine`
   over DuckDB-WASM (a peer; the app passes its module to `connectBrowser`), `runPreview` (the chunked live preview: 90 days
   or 100,000 values a request, `onChunk` in time order, abortable) and `sliceSource` for `@oceanmetrics/map`'s `gridSlot`.
+  Since 0.2.0 also the time axis (`fetchTimeAxis`, `pickStep`: the steps the server holds, the step a `t` stands on) and
+  `sliceCache` (the indicators viewer's `sharedSlices`, with `prefetch(t)`); `patientFetch` never retries a 404.
   The SQL strings are generated into `src/sqlTemplates.ts` by `scripts/sql-templates.mjs` at build; a test fails when stale.
 - **`nav` is the one bar of the apps and the site** (0.2.0, decision D7): `<om-nav>`, a framework-free custom element
   in Shadow DOM. Since 0.2.0 it is also the one analytics loader (`src/ga.ts`, `data-ga`, `@oceanmetrics/nav/ga`): no

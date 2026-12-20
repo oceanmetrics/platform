@@ -18,7 +18,7 @@ export {
 export type { ClampResult, InfoTable, TimeExtent, Window, WindowOpts } from './extent.js'
 export { ErddapUnreachable, fetchRetry, hostOf, mapFailMessage } from './fetchRetry.js'
 export type { RetryOpts } from './fetchRetry.js'
-export { PatientFetchError, UNKNOWN_DATASET, isRetryable, patientFetch } from './patient.js'
+export { PatientFetchError, UNKNOWN_DATASET, isRetryable, isUnknownDataset, patientFetch } from './patient.js'
 export type { PatientOpts, PatientRetry } from './patient.js'
 export { axisSpacing, cellPoints, cellSquares, indexBounds, normalizeLon, pickCenter, placeMapBounds } from './cells.js'
 export type { CellPoints, CellProps, CellSquares, CellSquaresOptions, LonCenter, ValueCell } from './cells.js'
@@ -37,3 +37,7 @@ export { isoDay, lobeAxes, lobeMasks, previewWindow, runPreview, sliceSource } f
 export type {
   LobeAxes, PreviewChunk, PreviewDataset, PreviewOptions, PreviewResult, SliceCell, SliceSource, SliceSourceOptions,
 } from './preview.js'
+export { fetchTimeAxis, neighbours, parseTimeAxis, periodOf, pickStep, timeAxisUrl, toTimeAxis } from './timeAxis.js'
+export type { StepPick, TimeAxis, TimeAxisOptions } from './timeAxis.js'
+export { sliceCache } from './sliceCache.js'
+export type { PrefetchOptions, SliceCache, SliceCacheOptions } from './sliceCache.js'

@@ -1,7 +1,7 @@
 // patientFetch: every branch on a stubbed fetch, no network and no real pauses.
 import { describe, expect, it } from 'vitest'
 import { ErddapUnreachable } from './fetchRetry.js'
-import { PatientFetchError, UNKNOWN_DATASET, isRetryable, patientFetch } from './patient.js'
+import { PatientFetchError, UNKNOWN_DATASET, isRetryable, isUnknownDataset, patientFetch } from './patient.js'
 import type { PatientRetry } from './patient.js'
 
 const URL0 = 'https://erddap.oceanmetrics.io/erddap/griddap/dhw_5km.parquet?x'
@@ -32,24 +32,38 @@ describe('patientFetch', () => {
     expect(s.calls).toHaveLength(1)
     expect(seen).toEqual([])
   })
-  it('succeeds on the third try after a 404 unknown dataset and a 503, reporting both retries', async () => {
-    const s = stub([res(404, UNKNOWN, 'Not Found'), res(503, '', 'Service Unavailable'), res(200, 'c')])
+  it('succeeds on the third try after a 429 and a 503, reporting both retries', async () => {
+    const s = stub([res(429, '', 'Too Many Requests'), res(503, '', 'Service Unavailable'), res(200, 'c')])
     const seen: PatientRetry[] = []
     const r = await patientFetch(URL0, undefined, { delayMs: 10, fetchFn: s.fetchFn, wait: async () => {}, onRetry: (x) => seen.push(x) })
     expect(await r.text()).toBe('c')
     expect(s.calls).toHaveLength(3)
     expect(seen).toEqual([
-      { attempt: 1, tries: 6, delayMs: 10, url: URL0, reason: 'HTTP 404 Not Found (unknown datasetID)', status: 404 },
+      { attempt: 1, tries: 6, delayMs: 10, url: URL0, reason: 'HTTP 429 Too Many Requests', status: 429 },
       { attempt: 2, tries: 6, delayMs: 20, url: URL0, reason: 'HTTP 503 Service Unavailable', status: 503 },
     ])
   })
-  it('retries a 404 "Currently unknown datasetID" but returns any other 404 at once', async () => {
-    const a = stub([res(404, UNKNOWN), res(200, 'ok')])
-    expect((await patientFetch(URL0, undefined, { ...fast, fetchFn: a.fetchFn })).status).toBe(200)
-    expect(a.calls).toHaveLength(2)
-    const b = stub([res(404, 'Not Found: your query produced no matching results'), res(200, 'ok')])
-    expect((await patientFetch(URL0, undefined, { ...fast, fetchFn: b.fetchFn })).status).toBe(404)
-    expect(b.calls).toHaveLength(1)
+  // regression (0.2.0): a server without the dataset answers 404 "Currently unknown datasetID" every time, and it was
+  // asked six times, so a page waited about 8 s (the pauses alone 4.5 s) before it could say the dataset is not there
+  it('never retries a 404, "Currently unknown datasetID" included: one request, no pause, the answer returned', async () => {
+    for (const body of [UNKNOWN, 'Not Found: your query produced no matching results']) {
+      const s = stub([res(404, body, 'Not Found'), res(200, 'ok')])
+      const waits: number[] = []
+      const seen: PatientRetry[] = []
+      const r = await patientFetch(URL0, undefined, { fetchFn: s.fetchFn, wait: async (ms) => { waits.push(ms) }, onRetry: (x) => seen.push(x) })
+      expect(r.status).toBe(404)
+      expect(await r.text()).toBe(body)
+      expect(s.calls).toHaveLength(1)
+      expect(waits).toEqual([])
+      expect(seen).toEqual([])
+    }
+  })
+  it('the old rule is one retryOn away, and its retries still say "unknown datasetID"', async () => {
+    const s = stub([res(404, UNKNOWN, 'Not Found'), res(200, 'ok')])
+    const seen: PatientRetry[] = []
+    const retryOn = async (r: Response) => (await isRetryable(r)) || isUnknownDataset(r)
+    expect((await patientFetch(URL0, undefined, { ...fast, fetchFn: s.fetchFn, retryOn, onRetry: (x) => seen.push(x) })).status).toBe(200)
+    expect(seen.map((x) => x.reason)).toEqual(['HTTP 404 Not Found (unknown datasetID)'])
   })
   it('retries a 429', async () => {
     const s = stub([res(429), res(429), res(200, 'ok')])
@@ -64,8 +78,8 @@ describe('patientFetch', () => {
     expect(seen[0].reason).toBe('network error: Failed to fetch')
     expect(seen[0].status).toBeUndefined()
   })
-  it('returns a 400, a 403 and a 200 at once', async () => {
-    for (const code of [400, 403, 200]) {
+  it('returns a 400, a 403, a 404, a 410 and a 200 at once', async () => {
+    for (const code of [400, 403, 404, 410, 200]) {
       const s = stub([res(code), res(200)])
       expect((await patientFetch(URL0, undefined, { ...fast, fetchFn: s.fetchFn })).status).toBe(code)
       expect(s.calls).toHaveLength(1)
@@ -77,7 +91,7 @@ describe('patientFetch', () => {
     expect(s.calls).toHaveLength(1)
   })
   it('gives up after `tries` with the host and the last status in the error', async () => {
-    const s = stub([res(404, UNKNOWN, 'Not Found'), res(500), res(503, '', 'Service Unavailable')])
+    const s = stub([res(429), res(500), res(503, '', 'Service Unavailable')])
     const e = await patientFetch(URL0, undefined, { ...fast, tries: 3, fetchFn: s.fetchFn }).catch((x) => x)
     expect(s.calls).toHaveLength(3)
     expect(e).toBeInstanceOf(PatientFetchError)
@@ -156,11 +170,22 @@ describe('patientFetch', () => {
 
 describe('isRetryable', () => {
   const yes = (...a: Parameters<typeof res>) => isRetryable(make(res(...a)))
-  it('429 and 5xx yes; other 4xx, 3xx and 2xx no; 404 only with the unknown-dataset body', async () => {
+  it('429 and 5xx yes; every other 4xx, 3xx and 2xx no, a 404 with the unknown-dataset body included', async () => {
     for (const code of [429, 500, 503, 599]) expect(await yes(code)).toBe(true)
-    for (const code of [200, 204, 304, 400, 401, 403, 416]) expect(await yes(code)).toBe(false)
-    expect(await yes(404, UNKNOWN)).toBe(true)
+    for (const code of [200, 204, 304, 400, 401, 403, 410, 416]) expect(await yes(code)).toBe(false)
+    expect(await yes(404, UNKNOWN)).toBe(false)
     expect(await yes(404, 'Not Found')).toBe(false)
     expect(await yes(404)).toBe(false)
+  })
+})
+
+describe('isUnknownDataset', () => {
+  it('a 404 whose body is ERDDAP\'s "Currently unknown datasetID" only, the answer still readable', async () => {
+    const r = make(res(404, UNKNOWN))
+    expect(await isUnknownDataset(r)).toBe(true)
+    expect(await r.text()).toBe(UNKNOWN)
+    expect(await isUnknownDataset(make(res(404, 'Not Found')))).toBe(false)
+    expect(await isUnknownDataset(make(res(500, UNKNOWN)))).toBe(false)
+    expect(await isUnknownDataset(make(res(200, UNKNOWN)))).toBe(false)
   })
 })
