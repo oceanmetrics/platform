@@ -1,8 +1,8 @@
 # @oceanmetrics/nav
 
 The one navigation bar of the Ocean Metrics apps and site (decision D7): `<om-nav>`, a framework-free custom element in
-Shadow DOM. It shows the Ocean Metrics mark, the three doors (Places, Reports, Atlas) with the current app marked, a
-place search, "What changed", Docs, and a slot on the right for the app's own controls. Places, the indicators viewer,
+Shadow DOM. It shows the Ocean Metrics mark, the three doors (Places, Dashboards, Atlas) with the current app marked, a
+place search, "What changed", Docs, and a slot on the right for the app's own controls. Places, the Dashboards app,
 the atlas (off for an instance whose `instance.json` says `"nav": false`) and the Hugo site all use it, so the bar is
 written once and cannot drift when one app restyles.
 
@@ -28,7 +28,7 @@ see Analytics). 5.8 kB gzip bundled and minified (see Size).
 
 | attribute | default | what it does |
 |---|---|---|
-| `current` | none | the id of the item to mark as the page (`aria-current="page"`): `places`, `indicators`, `atlas`, or any id of `items` |
+| `current` | none | the id of the item to mark as the page (`aria-current="page"`): `places`, `indicators` (or its alias `dashboards`), `atlas`, or any id of `items` |
 | `items` | the five below | a JSON array of `{ "id", "label", "href", "door"? }`. Doors (`"door": true`) sit left of the search, links right of it. An entry without `id`, `label` or `href` is dropped; bad JSON, or no valid entry, keeps the defaults |
 | `changes-href` | `https://oceanmetrics.io/docs/` | the href of the item whose id is `changes` ("What changed"). It points at the site's /docs/ until the change feed page lands (build week 5 step 3, the front page's "What changed"); then the site and the apps set it |
 | `search-href` | `https://oceanmetrics.io/places/` | where the place search goes: this url with `q=<text>` set (its other keys kept); relative urls resolve against the page |
@@ -47,7 +47,7 @@ The default items:
 | id | label | href | door |
 |---|---|---|---|
 | `places` | Places | https://oceanmetrics.io/places/ | yes |
-| `indicators` | Reports | https://oceanmetrics.io/indicators/ | yes |
+| `indicators` | Dashboards | https://oceanmetrics.io/dashboards/ | yes |
 | `atlas` | Atlas | https://oceanmetrics.io/atlas/ | yes |
 | `changes` | What changed | https://oceanmetrics.io/docs/ (`changes-href`) | no |
 | `docs` | Docs | https://oceanmetrics.io/docs/ | no |
@@ -159,7 +159,7 @@ module:
 {{/* layouts/partials/header.html: the doors, then the studio menu as links; the theme toggle and the CTA in the slot */}}
 {{ $items := slice
   (dict "id" "places" "label" "Places" "href" ("places/" | absURL) "door" true)
-  (dict "id" "indicators" "label" "Reports" "href" ("indicators/" | absURL) "door" true)
+  (dict "id" "indicators" "label" "Dashboards" "href" ("dashboards/" | absURL) "door" true)
   (dict "id" "atlas" "label" "Atlas" "href" ("atlas/" | absURL) "door" true)
   (dict "id" "changes" "label" "What changed" "href" ("docs/" | absURL))
   (dict "id" "docs" "label" "Docs" "href" ("docs/" | absURL)) }}
@@ -229,7 +229,7 @@ The import is dynamic and behind the flag, so the marinesensitivity build's stat
 
 ```html
 <script type="module" src="https://cdn.jsdelivr.net/npm/@oceanmetrics/nav@0.1.0/dist/define.js"></script>
-<om-nav current="places" changes-href="https://oceanmetrics.io/indicators/#changes"></om-nav>
+<om-nav current="places" changes-href="https://oceanmetrics.io/dashboards/#changes"></om-nav>
 ```
 
 ## Analytics

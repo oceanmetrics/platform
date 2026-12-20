@@ -304,17 +304,17 @@ export function absenceText(kind: AbsenceKind, placeId: string, opts: AbsenceTex
   const { layerTitle, note, n = 0, shown = 0, appUrl = INDICATORS_APP, erddapUrl = ERDDAP_PLACES_APP } = opts
   switch (kind) {
     case 'nodata':
-      return { kind, text: `No data here: the indicators catalog covers ${layerTitle ?? "this place's layer"}, but none of its indicators has a value for this place.` }
+      return { kind, text: `No data here: the metrics catalog covers ${layerTitle ?? "this place's layer"}, but none of its metrics has a value for this place.` }
     case 'notcomputed':
       return {
-        kind, text: `Not computed yet. Nobody has computed indicators for this place: compute it in ERDDAP Places, or ask for it in Reports.${note ? ` ${note}` : ''}`,
+        kind, text: `Not computed yet. Nobody has computed metrics for this place: compute it in ERDDAP Places, or ask for it in Dashboards.${note ? ` ${note}` : ''}`,
         href: erddapPlacesHref(placeId, erddapUrl), linkText: 'ERDDAP Places',
-        more: [{ href: placeViewHref(placeId, null, null, appUrl), linkText: 'Reports' }],
+        more: [{ href: placeViewHref(placeId, null, null, appUrl), linkText: 'Dashboards' }],
       }
     case 'nostatus':
       return {
         kind, text: `No status rule for ${n} OBIS series${shown ? `, ${shown} of them above` : ''}: counts of records and species track sampling effort, so they are shown as values, not as a status.`,
-        href: placeViewHref(placeId, null, null, appUrl), linkText: `All ${n} in Reports`,
+        href: placeViewHref(placeId, null, null, appUrl), linkText: `All ${n} in Dashboards`,
       }
   }
 }
@@ -385,7 +385,7 @@ export function slotFor(rows: CoverageRow[], manifest: IndicatorsManifest, place
 
 /** the section's footer line */
 export const footerLine = (n: number) =>
-  `${n} indicator${n === 1 ? '' : 's'} · statuses are statistical, relative to each place's own record · from the Ocean Metrics indicators catalog`
+  `${n} metric${n === 1 ? '' : 's'} · statuses are statistical, relative to each place's own record · from the Ocean Metrics catalog`
 
 // ---- rollups: the Matrix summary ----
 

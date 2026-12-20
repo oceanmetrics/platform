@@ -262,7 +262,7 @@ export function feedsFor(rows: ChangeRow[], index: FeedsPlaces, opts: FeedsOptio
     const file = feedFile(kind, id)
     return { kind, id, file, href: `${base}feeds/${file}`, feedId: `tag:oceanmetrics.io,2026:feeds/${file.replace(/\.xml$/, '')}`, title, link, rows: rs }
   }
-  const T = (s: string) => `Ocean Metrics indicators: ${s}`
+  const T = (s: string) => `Ocean Metrics dashboards: ${s}`
   const colls = [...new Set([...index.places.map((p) => p.coll), ...rows.map(group)])]
   const byPlace = new Map<string, ChangeRow[]>()
   for (const r of rows) byPlace.set(r.place_id, [...(byPlace.get(r.place_id) ?? []), r])

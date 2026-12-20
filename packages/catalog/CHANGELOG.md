@@ -1,10 +1,19 @@
 # Changelog
 
-## 0.7.2
+## 0.8.0
 
-- The app that these cards link to is now called Reports (it was Indicators): the absence words "ask for it in Reports" and the
-  link texts `Reports` and `All <n> in Reports` (`absenceText`). The address `/indicators/` and every key are unchanged; the
-  citation clause "Values: Ocean Metrics Indicators" names the values catalog and is unchanged.
+(0.7.2 was merged but never released; its lines are folded in here.)
+
+- The app these cards link to is now called Dashboards, and what it lists are metrics (a metric is one dataset summarised
+  over one place, through time; "indicator" is kept for a measure a group has vetted). The words change: the absence texts
+  ("none of its metrics has a value", "Nobody has computed metrics for this place ... ask for it in Dashboards"), the link
+  texts `Dashboards` and `All <n> in Dashboards` (`absenceText`), the footer line (`footerLine`: "<n> metrics ... from the Ocean
+  Metrics catalog") and the feed titles (`feedsFor`: "Ocean Metrics dashboards: ...").
+- `INDICATORS_APP` (the name stays) is now `https://oceanmetrics.io/dashboards/`: every deep link (`placeViewHref`, card
+  `href`, feed entry links, the feeds' `link`) points there; `/indicators/` forwards, query and hash kept.
+- Unchanged: the config lines and `configHash` (so every job id), the `Values: Ocean Metrics Indicators` clause that
+  `placeCitation` matches and appends (it names the published catalog; the manifest builder writes it), all keys, ids, schema
+  fields and the store folder `indicators/`.
 
 ## 0.7.1
 

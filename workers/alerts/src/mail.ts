@@ -19,7 +19,7 @@ export const unsubscribePageUrl = (env: Env, token: string) => `${site(env)}/ale
 /** the RFC 8058 one-click target: the mail client POSTs `List-Unsubscribe=One-Click` to it */
 export const oneClickUrl = (env: Env, token: string) => `${apiBase(env)}/v1/unsubscribe?t=${token}`
 export const placeUrl = (env: Env, id: string) => `${site(env)}/places/p/${enc(id)}/`
-export const indicatorsApp = (env: Env) => `${site(env)}/indicators/`
+export const indicatorsApp = (env: Env) => `${site(env)}/dashboards/`
 
 /** List-Unsubscribe with the one-click POST (RFC 8058) and the page, on every mail that has a manage token */
 export const unsubscribeHeaders = (env: Env, manage: string): Record<string, string> => ({
@@ -120,7 +120,7 @@ export function digestMail(env: Env, d: DigestInput): Rendered {
   const subject = `Ocean Metrics: ${n} change${n === 1 ? '' : 's'} at ${where} (${when})`
   const app = indicatorsApp(env)
   const text = [
-    `${n} change${n === 1 ? '' : 's'} in the indicators you watch, seen ${when}.`,
+    `${n} change${n === 1 ? '' : 's'} in the metrics you watch, seen ${when}.`,
     '',
     ...places.flatMap((p) => [
       `${p.name}  ${placeUrl(env, p.id)}`,
@@ -131,7 +131,7 @@ export function digestMail(env: Env, d: DigestInput): Rendered {
     footerText(env, d.manage, d.watches),
   ].join('\n')
   const html = page(subject,
-    `<h1 style="font-size:20px">${n} change${n === 1 ? '' : 's'} in the indicators you watch</h1><p style="opacity:.8">Seen ${esc(when)}.</p>` +
+    `<h1 style="font-size:20px">${n} change${n === 1 ? '' : 's'} in the metrics you watch</h1><p style="opacity:.8">Seen ${esc(when)}.</p>` +
     places.map((p) =>
       `<h2 style="font-size:17px;margin:24px 0 8px"><a href="${esc(placeUrl(env, p.id))}">${esc(p.name)}</a></h2><ul style="padding-left:20px">` +
       p.rows.slice(0, MAX_PER_PLACE).map((r) => `<li style="margin:6px 0">${esc(lineOf(r))} <a href="${esc(placeViewHref(r.place_id, r.coll, r.indicator, app))}">View</a></li>`).join('') +

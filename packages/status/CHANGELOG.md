@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.3
+
+- `quadWhy`: the words say "this metric" where they said "this indicator" (a metric is one dataset summarised over one place). No other output changes.
+
 ## 0.1.2 (2026-10-23)
 
 - The first publish with provenance through GitHub Actions (trusted publishing); no code change.

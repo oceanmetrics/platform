@@ -26,7 +26,7 @@ export function quadPoint(r: StatusResult): QuadPoint | null {
 
 /** why a result has no point, in words; '' when it has one */
 export function quadWhy(r: StatusResult): string {
-  if (!METHODS.includes(r.method)) return 'no status method is on for this indicator, so there is no trend or departure to place'
+  if (!METHODS.includes(r.method)) return 'no status method is on for this metric, so there is no trend or departure to place'
   if (quadPoint(r)) return ''
   if (r.ltMean == null || r.ltSd == null) return r.why ?? 'the record is too short for a long-term mean and SD'
   if (!(r.ltSd > 0)) return 'its record does not vary (an SD of 0), so SD units are undefined'

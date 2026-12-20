@@ -47,9 +47,9 @@ describe('the row and the period of a card', () => {
 describe('the deep link', () => {
   it('opens the indicators Place view on the place, its values collection and the indicator', () => {
     expect(placeViewHref('NMS:CINMS', 'places', 'erddap:dhw_5km:CRW_SST:mean'))
-      .toBe('https://oceanmetrics.io/indicators/#view=place&place=NMS:CINMS&coll=places&ind=erddap:dhw_5km:CRW_SST:mean')
-    expect(placeViewHref('MRGID:8439')).toBe('https://oceanmetrics.io/indicators/#view=place&place=MRGID:8439')
-    expect(placeViewHref('X:a b/c', 'mr_eez')).toBe('https://oceanmetrics.io/indicators/#view=place&place=X:a%20b%2Fc&coll=mr_eez')
+      .toBe('https://oceanmetrics.io/dashboards/#view=place&place=NMS:CINMS&coll=places&ind=erddap:dhw_5km:CRW_SST:mean')
+    expect(placeViewHref('MRGID:8439')).toBe('https://oceanmetrics.io/dashboards/#view=place&place=MRGID:8439')
+    expect(placeViewHref('X:a b/c', 'mr_eez')).toBe('https://oceanmetrics.io/dashboards/#view=place&place=X:a%20b%2Fc&coll=mr_eez')
     expect(placeViewHref('NMS:A', null, null, 'http://localhost:5181')).toBe('http://localhost:5181/#view=place&place=NMS:A')
   })
 })
@@ -136,7 +136,7 @@ describe('cards', () => {
       method: 'iea-sd', methodLabel: 'iea-sd: the mean of the last 5 years against 1 SD of the long-term mean (IEA)',
       methodNote: 'The recent mean against the long-term mean ± 1 SD of the place’s own record (CCIEA).',
       citation: 'NOAA Coral Reef Watch. 2018, updated daily. Daily Global 5km Satellite Coral Bleaching Heat Stress Monitoring. Values: Ocean Metrics Indicators, manifest 2026.10.22, erddap:sst, place NMS:A, CC BY 4.0, https://oceanmetrics.io/indicators/',
-      href: 'https://oceanmetrics.io/indicators/#view=place&place=NMS:A&coll=places&ind=erddap:sst',
+      href: 'https://oceanmetrics.io/dashboards/#view=place&place=NMS:A&coll=places&ind=erddap:sst',
       reproduce: reproduceFor(ind('erddap:sst'), 'NMS:A', 'places', '2026.10.22', BASE),
       hasRule: true, obis: false,
     })
@@ -168,7 +168,7 @@ describe('cards', () => {
       ['obis:es50', '45.3', 'species', '2024', 'No status rule: shown as a value', true],
       ['obis:density:fish', '0.50', 'records km⁻²', 'the 2020s', 'No status rule: shown as a value', true],
     ])
-    expect(cards[3].href).toBe('https://oceanmetrics.io/indicators/#view=place&place=MRGID:1&coll=mr_eez&ind=obis:density:fish')
+    expect(cards[3].href).toBe('https://oceanmetrics.io/dashboards/#view=place&place=MRGID:1&coll=mr_eez&ind=obis:density:fish')
   })
 
   it('the base and the app url are the caller\'s', async () => {
@@ -190,17 +190,17 @@ describe('the three absences', () => {
     const nodata = absenceText('nodata', 'NMS:A', { layerTitle: 'National Marine Sanctuaries' })
     const notcomputed = absenceText('notcomputed', 'BOEM:OCS-A 0486')
     const nostatus = absenceText('nostatus', 'MRGID:8439', { n: 63 })
-    expect(nodata).toEqual({ kind: 'nodata', text: 'No data here: the indicators catalog covers National Marine Sanctuaries, but none of its indicators has a value for this place.' })
+    expect(nodata).toEqual({ kind: 'nodata', text: 'No data here: the metrics catalog covers National Marine Sanctuaries, but none of its metrics has a value for this place.' })
     expect(notcomputed).toEqual({
       kind: 'notcomputed',
-      text: 'Not computed yet. Nobody has computed indicators for this place: compute it in ERDDAP Places, or ask for it in Reports.',
+      text: 'Not computed yet. Nobody has computed metrics for this place: compute it in ERDDAP Places, or ask for it in Dashboards.',
       href: 'https://oceanmetrics.io/erddap-places/#place=BOEM:OCS-A 0486', linkText: 'ERDDAP Places',
-      more: [{ href: 'https://oceanmetrics.io/indicators/#view=place&place=BOEM:OCS-A%200486', linkText: 'Reports' }],
+      more: [{ href: 'https://oceanmetrics.io/dashboards/#view=place&place=BOEM:OCS-A%200486', linkText: 'Dashboards' }],
     })
     expect(nostatus).toEqual({
       kind: 'nostatus',
       text: 'No status rule for 63 OBIS series: counts of records and species track sampling effort, so they are shown as values, not as a status.',
-      href: 'https://oceanmetrics.io/indicators/#view=place&place=MRGID:8439', linkText: 'All 63 in Reports',
+      href: 'https://oceanmetrics.io/dashboards/#view=place&place=MRGID:8439', linkText: 'All 63 in Dashboards',
     })
     expect(new Set([nodata.text, notcomputed.text, nostatus.text]).size).toBe(3)
   })
@@ -208,7 +208,7 @@ describe('the three absences', () => {
   it('regression: the dated sentence of "not computed yet" is the caller\'s note, never a constant of the package', () => {
     expect(absenceText('notcomputed', 'NMS:NEW').text).not.toMatch(/week|20\d\d/)
     expect(absenceText('notcomputed', 'NMS:NEW', { note: 'Indicators for every gazetteer place arrive in build week 3, 2026-11-13 to 11-19.' }).text)
-      .toBe('Not computed yet. Nobody has computed indicators for this place: compute it in ERDDAP Places, or ask for it in Reports. Indicators for every gazetteer place arrive in build week 3, 2026-11-13 to 11-19.')
+      .toBe('Not computed yet. Nobody has computed metrics for this place: compute it in ERDDAP Places, or ask for it in Dashboards. Indicators for every gazetteer place arrive in build week 3, 2026-11-13 to 11-19.')
   })
 })
 
@@ -264,8 +264,8 @@ describe('the slot', () => {
   })
 
   it('the footer line', () => {
-    expect(footerLine(44)).toBe("44 indicators · statuses are statistical, relative to each place's own record · from the Ocean Metrics indicators catalog")
-    expect(footerLine(1)).toBe("1 indicator · statuses are statistical, relative to each place's own record · from the Ocean Metrics indicators catalog")
+    expect(footerLine(44)).toBe("44 metrics · statuses are statistical, relative to each place's own record · from the Ocean Metrics catalog")
+    expect(footerLine(1)).toBe("1 metric · statuses are statistical, relative to each place's own record · from the Ocean Metrics catalog")
   })
 })
 

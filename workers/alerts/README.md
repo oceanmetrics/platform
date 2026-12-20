@@ -1,7 +1,7 @@
 # om-alerts Worker
 
-The email alerts of the Ocean Metrics indicators: confirmed opt-in, then at most one mail a day (or a week) per address
-when the indicators catalog's change files hold something the address watches. Week 5 plan step 2 (decisions D1 Resend
+The email alerts of Ocean Metrics Dashboards: confirmed opt-in, then at most one mail a day (or a week) per address
+when the metrics catalog's change files hold something the address watches. Week 5 plan step 2 (decisions D1 Resend
 behind a one-function adapter, D2 a KV namespace of its own with the addresses encrypted, D6 here in platform, D8 kinds
 `status` and `new` and cadence daily, D9 workers.dev until the zone is active).
 

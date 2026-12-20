@@ -101,17 +101,17 @@ describe('what a subscriber may ask for', () => {
   })
 
   it('the watch in words', () => {
-    expect(watchWords({ rules: readRules({}) })).toBe('each series’ lead indicator at the national marine sanctuaries')
+    expect(watchWords({ rules: readRules({}) })).toBe('each series’ lead metric at the national marine sanctuaries')
     expect(watchWords({ title: 'Channel Islands', rules: readRules({}) })).toBe('Channel Islands')
   })
 
   it('the watch in words reads a record stored with the old rules as the same watch', () => {
     const stored = (include: string[], exclude: string[] = []) => ({ rules: { places: { include, exclude }, indicators: { include: ['*'], exclude: [] } } })
     for (const rule of ['coll:places', 'coll:noaa_sanctuaries'])
-      expect(watchWords(stored([rule])), rule).toBe('each series’ lead indicator at the national marine sanctuaries')
-    for (const id of ['NMS:CINMS', 'ONMS:CINMS']) expect(watchWords(stored([id])), id).toBe('each series’ lead indicator at ONMS:CINMS')
+      expect(watchWords(stored([rule])), rule).toBe('each series’ lead metric at the national marine sanctuaries')
+    for (const id of ['NMS:CINMS', 'ONMS:CINMS']) expect(watchWords(stored([id])), id).toBe('each series’ lead metric at ONMS:CINMS')
     expect(watchWords(stored(['coll:places', 'coll:mr_eez', 'set:political', '*'], ['NMS:TBNMS'])))
-      .toBe('each series’ lead indicator at the national marine sanctuaries, collection mr_eez, place set political, every place (except ONMS:TBNMS)')
+      .toBe('each series’ lead metric at the national marine sanctuaries, collection mr_eez, place set political, every place (except ONMS:TBNMS)')
   })
 })
 
@@ -130,11 +130,11 @@ describe('the digest', () => {
     const m = digestMail(ENV, { rows: c21 as never, watches: ['the sanctuaries'], manage: 'm1.tok', cadence: 'daily' })
     expect(m.subject).toBe('Ocean Metrics: 1 change at Papahānaumokuākea Marine National Monument (2026-10-21)')
     expect(m.text.split('\n')).toEqual([
-      '1 change in the indicators you watch, seen 2026-10-21.',
+      '1 change in the metrics you watch, seen 2026-10-21.',
       '',
       'Papahānaumokuākea Marine National Monument  https://oceanmetrics.io/places/p/NMS:PMNM/',
       '  - Sea surface temperature (CRW, 5 km) in Papahānaumokuākea Marine National Monument has its first status: above its own record (2025).',
-      '    https://oceanmetrics.io/indicators/#view=place&place=NMS:PMNM&coll=places&ind=erddap:dhw_5km:CRW_SST:mean',
+      '    https://oceanmetrics.io/dashboards/#view=place&place=NMS:PMNM&coll=places&ind=erddap:dhw_5km:CRW_SST:mean',
       '',
       'You get this because you asked for Ocean Metrics alerts on: the sanctuaries.',
       'Relative to its own record, not better or worse: the place’s recent years against its own earlier years.',
@@ -143,7 +143,7 @@ describe('the digest', () => {
     ])
     expect(m.headers).toEqual({ 'List-Unsubscribe': '<https://alerts.example.org/v1/unsubscribe?t=m1.tok>', 'List-Unsubscribe-Post': 'List-Unsubscribe=One-Click' })
     expect(m.html).toContain('<a href="https://oceanmetrics.io/places/p/NMS:PMNM/">Papahānaumokuākea Marine National Monument</a>')
-    expect(m.html).toContain('href="https://oceanmetrics.io/indicators/#view=place&amp;place=NMS:PMNM&amp;coll=places&amp;ind=erddap:dhw_5km:CRW_SST:mean"')
+    expect(m.html).toContain('href="https://oceanmetrics.io/dashboards/#view=place&amp;place=NMS:PMNM&amp;coll=places&amp;ind=erddap:dhw_5km:CRW_SST:mean"')
   })
 
   it('places in name order, a date range, never better or worse in the lines', () => {
@@ -209,7 +209,7 @@ describe('a long digest', () => {
     const lines = m.text.split('\n').filter((l) => l.startsWith('  - '))
     expect(lines).toHaveLength(11)
     expect(lines.at(-1)).toBe('  - and 3 more changes at this place')
-    expect(m.text).toContain('    https://oceanmetrics.io/indicators/#view=place&place=NMS:PMNM&coll=places\n')
+    expect(m.text).toContain('    https://oceanmetrics.io/dashboards/#view=place&place=NMS:PMNM&coll=places\n')
     expect(m.html.match(/<li /g)).toHaveLength(11)
   })
 })

@@ -118,7 +118,7 @@ describe('the hourly digest', () => {
     await subscribed(r, 'set@example.org', { params: { pi: 'set:political' }, kinds: ['new'] }, at)
     await run(r, '2026-10-24T01:00:00Z')
     // each line's card link names its place and indicator
-    const cells = (text: string) => text.split('\n').filter((l) => l.startsWith('    https://oceanmetrics.io/indicators/#'))
+    const cells = (text: string) => text.split('\n').filter((l) => l.startsWith('    https://oceanmetrics.io/dashboards/#'))
       .map((l) => { const q = new URLSearchParams(l.split('#')[1]); return `${q.get('place')} ${q.get('ind')}` })
     const by = Object.fromEntries(digests(r).map((m) => [m.to, cells(m.text)]))
     const SST = 'erddap:dhw_5km:CRW_SST:mean'
@@ -197,7 +197,7 @@ describe('the one sanctuary collection: old and new rules against old and new ro
   /** a record's rules as they were stored before the change: the Worker itself now writes the canonical form */
   const storedAs = async (id: string, rules: Subscription['rules']) => env.ALERTS.put(`sub:${id}`, JSON.stringify({ ...(await subOf(id)), rules }))
   /** each line's card link: its place and the values collection of its own row */
-  const cells = (text: string) => text.split('\n').filter((l) => l.startsWith('    https://oceanmetrics.io/indicators/#'))
+  const cells = (text: string) => text.split('\n').filter((l) => l.startsWith('    https://oceanmetrics.io/dashboards/#'))
     .map((l) => { const q = new URLSearchParams(l.split('#')[1]); return `${q.get('place')} ${q.get('coll')}` })
   const byAddress = (r: Rig) => Object.fromEntries(digests(r).map((m) => [m.to, cells(m.text)]))
   /** four subscribers of the same two watches, the sanctuaries and Channel Islands: two stored with the old rules, two with the new */
@@ -226,7 +226,7 @@ describe('the one sanctuary collection: old and new rules against old and new ro
     expect(by['new-id@example.org']).toEqual(['ONMS:CINMS noaa_sanctuaries'])
     // the old record is said as the same watch, and is still the old record: only its window moved
     const mail = digests(r).find((m) => m.to === 'old-coll@example.org')!
-    expect(mail.text).toContain('alerts on: each series’ lead indicator at the national marine sanctuaries.')
+    expect(mail.text).toContain('alerts on: each series’ lead metric at the national marine sanctuaries.')
     expect(await subOf(s.oldColl.id)).toMatchObject({ rules: watch('coll:places'), last_sent: DAY })
     expect(await subOf(s.oldId.id)).toMatchObject({ rules: watch('NMS:CINMS'), last_sent: DAY })
     for (const [k, v] of Object.entries(await dump())) if (k.startsWith('sub:')) expect(validate(JSON.parse(v)), k).toBe(true)
