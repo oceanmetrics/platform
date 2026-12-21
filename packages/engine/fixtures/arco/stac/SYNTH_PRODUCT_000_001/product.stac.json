@@ -1,0 +1,29 @@
+{
+ "type": "Collection",
+ "id": "SYNTH_PRODUCT_000_001",
+ "title": "Synthetic Ocean Reanalysis",
+ "sci:doi": "10.0000/synth-00001",
+ "license": "proprietary",
+ "links": [
+  {
+   "rel": "item",
+   "href": "synth_mod_glo_0.25deg_P1M-m_202311/dataset.stac.json",
+   "title": "Monthly, older version"
+  },
+  {
+   "rel": "item",
+   "href": "synth_mod_glo_0.25deg_P1M-m_202411/dataset.stac.json",
+   "title": "Monthly"
+  },
+  {
+   "rel": "item",
+   "href": "synth_mod_glo_0.25deg_P1M-m_202411--ext--coords/dataset.stac.json",
+   "title": "Statics (coordinates)"
+  },
+  {
+   "rel": "item",
+   "href": "synth_mod_glo_0.25deg_P1D-m_202411/dataset.stac.json",
+   "title": "Daily"
+  }
+ ]
+}

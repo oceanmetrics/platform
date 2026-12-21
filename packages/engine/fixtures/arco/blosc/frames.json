@@ -1,0 +1,44 @@
+{
+ "i2_blocks": {
+  "flags": 33,
+  "typesize": 2,
+  "nbytes": 300000,
+  "blocksize": 262144,
+  "dtype": "<i2"
+ },
+ "f4_splits": {
+  "flags": 33,
+  "typesize": 4,
+  "nbytes": 12000,
+  "blocksize": 12000,
+  "dtype": "<f4"
+ },
+ "i4_noshuffle": {
+  "flags": 32,
+  "typesize": 4,
+  "nbytes": 12000,
+  "blocksize": 12000,
+  "dtype": "<i4"
+ },
+ "u1_memcpy": {
+  "flags": 34,
+  "typesize": 1,
+  "nbytes": 1000,
+  "blocksize": 1000,
+  "dtype": "|u1"
+ },
+ "zstd": {
+  "flags": 145,
+  "typesize": 2,
+  "nbytes": 2000,
+  "blocksize": 2000,
+  "dtype": "<i2"
+ },
+ "bitshuffle": {
+  "flags": 36,
+  "typesize": 2,
+  "nbytes": 2000,
+  "blocksize": 2000,
+  "dtype": "<i2"
+ }
+}

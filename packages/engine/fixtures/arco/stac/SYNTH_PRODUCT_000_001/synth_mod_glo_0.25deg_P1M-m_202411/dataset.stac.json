@@ -1,0 +1,14 @@
+{
+ "type": "Feature",
+ "id": "synth_mod_glo_0.25deg_P1M-m_202411",
+ "collection": "SYNTH_PRODUCT_000_001",
+ "assets": {
+  "geoChunked": {
+   "href": "https://store.example.org/arco/SYNTH_PRODUCT_000_001/synth_mod_glo_0.25deg_P1M-m_202411/geoChunked.zarr",
+   "type": "application/vnd+zarr",
+   "roles": [
+    "data"
+   ]
+  }
+ }
+}

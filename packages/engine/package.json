@@ -1,14 +1,16 @@
 {
   "name": "@oceanmetrics/engine",
-  "version": "0.2.0",
-  "description": "the browser engine of Ocean Metrics: the place mask, ERDDAP requests, the SQL shared with the Python engine, DuckDB-WASM statistics and the chunked live preview",
+  "version": "0.3.0",
+  "description": "the browser engine of Ocean Metrics: the place mask, ERDDAP requests, the SQL shared with the Python engine, DuckDB-WASM statistics, the chunked live preview and Copernicus Marine's ARCO stores read in the browser",
   "keywords": [
     "ocean",
     "erddap",
     "griddap",
     "duckdb-wasm",
     "zonal-statistics",
-    "mask"
+    "mask",
+    "copernicus-marine",
+    "zarr"
   ],
   "homepage": "https://github.com/oceanmetrics/platform/tree/main/packages/engine#readme",
   "bugs": {
@@ -30,6 +32,10 @@
     ".": {
       "types": "./dist/index.d.ts",
       "default": "./dist/index.js"
+    },
+    "./cmems-arco": {
+      "types": "./dist/cmemsArco.d.ts",
+      "default": "./dist/cmemsArco.js"
     },
     "./package.json": "./package.json"
   },
@@ -67,6 +73,8 @@
     "@types/geojson": "^7946.0.16",
     "@types/node": "^24.13.3",
     "apache-arrow": "^17.0.0",
+    "hyparquet": "^1.31.5",
+    "hyparquet-compressors": "^1.1.2",
     "typescript": "~5.9.0",
     "vitest": "^5.0.1"
   }

@@ -1,0 +1,8 @@
+{
+  "units": "mg m-3",
+  "_ARRAY_DIMENSIONS": [
+    "time",
+    "latitude",
+    "longitude"
+  ]
+}

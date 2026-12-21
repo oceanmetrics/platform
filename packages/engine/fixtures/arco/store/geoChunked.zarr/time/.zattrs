@@ -1,0 +1,7 @@
+{
+  "units": "hours since 1950-01-01",
+  "calendar": "gregorian",
+  "_ARRAY_DIMENSIONS": [
+    "time"
+  ]
+}

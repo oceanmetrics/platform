@@ -3,7 +3,8 @@
 The browser engine of Ocean Metrics: a live series for any polygon × ERDDAP grid. The place mask (which grid cells a
 polygon covers, with partial-area weights), the lobe split at ±180, the ERDDAP request URLs, the SQL templates shared
 with the Python engine (`om_extract`), DuckDB-WASM as the statistics engine, the chunked live preview and the map's grid
-slice. TypeScript, ESM.
+slice; and, on its own subpath since 0.3.0, a place's series read from Copernicus Marine's ARCO stores
+(`@oceanmetrics/engine/cmems-arco`, below). TypeScript, ESM.
 
 ```ts
 import { Engine, connectBrowser, placeLobes, lobeAxes, runPreview, sliceSource, toDataset } from '@oceanmetrics/engine'
@@ -39,6 +40,7 @@ From `oceanmetrics/erddap-places` on 2026-10-23 (app 0.3.12, commit 3b1868a):
 | `src/sql.ts`, `sql/*.sql` | `app/src/lib/sql.ts`, the repo-root `sql/` | the templates come from `src/sqlTemplates.ts`, generated from `sql/*.sql` by `scripts/sql-templates.mjs` (run by `npm run build`), instead of Vite's `import.meta.glob`; `lit` and `render` unchanged |
 | `src/engine.ts` | `app/src/lib/engine.ts` | the app boots DuckDB, not the package: `new Engine(connect)` with `connect() -> { db, conn }`, and `connectBrowser(duckdb, bundles)` for a browser; no `engine` singleton; `toRows` scales DECIMAL columns (below) |
 | `src/preview.ts` | new: the precompute's `maskLobe` and `computeOne` chunk loop, for the browser | |
+| `src/cmemsArco.ts`, `src/zarrV2.ts`, `src/centres.ts` | new (0.3.0): `om_extract.readers.copernicus`'s rule, for the browser | the subpath `@oceanmetrics/engine/cmems-arco` (below) |
 
 The moved tests came with them (`gridMask`, `wkb`, the lobe cases of `gazetteer`, `erddap`, `tabledap`, `extent`,
 `sql`, `cells`, `catalog`, `maskPerf`, `fetchRetry`, and the precompute's `window`/`chunks`/`chunkDaysFor` cases), with
@@ -85,6 +87,64 @@ void slices.prefetch(t, { before: 1, after: 2 })  // then the steps next to it, 
   flight; a slice of another step aborts the step it is fetching (asked again afterwards), a slice of the same step takes
   its request over. A newer `prefetch`, `cancelPrefetch()` or its `signal` ends it; it never rejects; it fetches at most
   `keep - 1` steps, so the slice on the map stays held. Call it after the slice on the map has drawn.
+
+## Copernicus Marine's stores read in the browser (`/cmems-arco`)
+
+Since 0.3.0, a place's series of a Copernicus Marine variable with no login and no server: the dataset is found in
+Copernicus Marine's STAC (`https://stac.marine.copernicus.eu/metadata/<product>/product.stac.json`, then the dataset's
+versioned item), and its geoChunked Zarr store (the ARCO store the Copernicus Marine Toolbox reads) is read anonymously
+over HTTPS, only the chunks that hold the place's cells. Its own subpath, so an app that never offers it pays nothing:
+
+```ts
+import { cmemsPlaceSeries, seriesCsv, ArcoError } from '@oceanmetrics/engine/cmems-arco'
+
+const s = await cmemsPlaceSeries({
+  product: 'GLOBAL_MULTIYEAR_PHY_001_030', dataset: 'cmems_mod_glo_phy_my_0.083deg_P1M-m', variable: 'thetao',
+  geometry: place.geometry,          // GeoJSON or WKB, split at ±180 as the gazetteer publishes it
+  placeId: 'MRGID:8371',
+  depth: 'surface',                  // or metres down: the level nearest
+  start: '2020', end: '2024-06',     // optional: the whole record when absent
+  onProgress: (p) => bar(p.stage, p.done, p.total, p.bytes),
+  signal,
+})
+s.rows      // [{ period: '1993-01', time: '1993-01-01T00:00:00.000Z', mean: 23.11, sd: 1.44, n: 1849 }, ...]
+s.cells     // 1867: the cells whose centres fall inside
+s.unit      // 'degrees_C'
+s.provenance // product, title, DOI and citation, dataset id, version and part, the item and store urls, the store's
+             // Last-Modified, the read time, the level, the windows, chunks, requests and bytes, the method, the engine
+seriesCsv(s) // place_id,product,dataset_id,dataset_version,variable,unit,depth_m,period,mean,sd,n_cells
+```
+
+**The rule is om-extract's**, the reader of the series published under
+`storage.oceanmetrics.io/indicators/producers/cmems/` (`om_extract.readers.copernicus`), so the two agree to the last bit
+on the same cells: the cells whose **centres** fall inside the polygon or on its boundary (shapely's `intersects_xy`;
+`centreCells` in `src/centres.ts`, a scanline that counts a centre on an edge or a vertex, where the mask's `gridMask`
+leaves the top edge out), a cell counted once; one depth level (the surface: the level nearest 0 m); xarray's CF
+decoding (fill and `missing_value` to NaN, `raw * scale_factor + add_offset` in float64); per step the mean of the cells
+with a value and their sample SD, summed in numpy's pairwise order (`pairwiseSum`). A place across ±180 has its eastern
+lobe's cells first, as om-extract's windows.
+
+**The store reader is ours** (`src/zarrV2.ts`, 1.8 kB gzip bundled): Zarr v2 with consolidated metadata, C order, no
+filters, uncompressed or blosc with LZ4 and the byte shuffle (every geoChunked store of the global physics and
+biogeochemistry products, checked 2026-12-21: `int16` with scale and offset, `float32`, time in hours since 1950).
+Another codec, the bit shuffle or a filter is refused by name, never misread. Zarrita with a blosc WASM was 208 kB gzip
+for the same reads.
+
+- **What is read:** the product's STAC, the item, `.zmetadata` and the axes once a page (memoised; a failure is
+  forgotten), then the chunks of the variable that hold the cells inside: for the Senegal EEZ's surface temperature,
+  the whole record (1993 on, 406 months), 18 chunks and 12.4 MB in 3.7 s from Node. A key the store does not hold
+  answers 403 (S3's AccessDenied: an all-fill chunk is never written), read as fill and counted in
+  `missingChunks`; a store that refuses every chunk is `ArcoError('refused')`, never an empty series. Six chunks at
+  once (the store speaks HTTP/1.1); over `maxChunks` (400) is `too-big` before any chunk is read.
+- **The client tag:** every request carries `x-cop-client=oceanmetrics-engine&x-cop-client-version=<version>`, the
+  query parameters the Copernicus Marine Toolbox adds to its own reads for Copernicus Marine's monitoring (the Toolbox
+  adds `x-cop-user` too, which this never sends). `client: false` sends none.
+- **Errors** are `ArcoError` with a `code`: `no-cells` (om-extract's words: the place is too small for this grid),
+  `no-values` (land), `refused`, `too-big`, `not-found` (no such product, dataset, version or variable). A network error, a
+  429 or a 5xx is asked again (`patientFetch`, four tries).
+- **Terms:** the data are Copernicus Marine Service Information under its licence (the STAC says `proprietary`);
+  the provenance's `citation` is the one om-extract writes. The Toolbox's documentation says a Copernicus Marine account
+  is needed to download data; these reads, like the Toolbox's own, are anonymous at the HTTP level.
 
 ## The SQL contract shared with Python
 
@@ -196,9 +256,15 @@ What an app pays, bundled and minified with its dependencies (rolldown, gzip -9,
 | the preview and the slice (`Engine`, `connectBrowser`, `placeLobes`, `lobeAxes`, `runPreview`, `sliceSource`, `toDataset`) | 12.7 kB |
 | everything | 16.2 kB |
 
+`@oceanmetrics/engine/cmems-arco` (0.3.0) has its own line, `engine/cmems-arco` (`scripts/cmems-arco-size.mjs`): the
+entry bundled alone and minified, 8 819 B gzip on 2026-12-21 (20 728 B minified; the Zarr and blosc reader 1.8 kB, the
+centre rule 0.5 kB, the lobes, the WKB reader and the patient fetch it shares with the root 2.2 kB), budget 13 500 B
+(about 1.5×). Its own dist files (`cmemsArco.js`, `zarrV2.js`, `centres.js`, 12 554 B with comments) are left out of the
+`engine` line, which stays 33 941 B: the root never imports them (`test/cmemsArco.size.test.ts`).
+
 ## Tests
 
-`npm test` from the repo root. One test per rule with synthetic fixtures and no network:
+`npm test` from the repo root. One test per rule with synthetic fixtures and no network (the one live test says so):
 
 - **Parity with Python** (`test/parity.test.ts`): the 15 cases of `extract/tests/fixtures/mask/*.json.gz` (written by
   erddap-places' TypeScript through `make_expected.mjs`, and reproduced by `om_extract.mask`): the same WKB through
@@ -228,6 +294,22 @@ What an app pays, bundled and minified with its dependencies (rolldown, gzip -9,
   giving way to a slice of another step, a slice taking its request over, the three ways it ends, a failed step, the bound.
 - **The retry** (`src/patient.test.ts`): a 404, "Currently unknown datasetID" included, is one request with no pause
   (the regression of 0.2.0).
+- **Copernicus Marine's stores** (`test/cmemsArco.test.ts`, 0.3.0): on `fixtures/arco/` (a synthetic Zarr v2 store as
+  Copernicus Marine lays theirs out, blosc LZ4 with the byte shuffle, an `int16` variable with scale, offset and fill on
+  an elevation axis and a `float32` one, land, a month with no value, an all-fill chunk never written; a MultiPolygon
+  with a hole, edges on a row and a column and a vertex on a centre; a two-version STAC), written by
+  `fixtures/arco/make_fixture.py` with om-extract's own `windows` and `cell_means` over the store as xarray opens it:
+  every step's mean, SD and cell count and the windows are equal with `toEqual` for four cases (the surface, a level, a
+  time range, the `float32` variable). Then the chunks read (only those of the place, a missing one counted), the client
+  tag on every request, the memo, the progress, the CSV, each `ArcoError`, a 503 asked again, an abort, numpy's pairwise
+  sum, `pickItem`, `cfTimes`, the grain and the level. The blosc frames numcodecs wrote (several blocks, splits, no
+  shuffle, a plain copy) decode to their arrays and zstd and the bit shuffle are refused (`src/zarrV2.test.ts`); the
+  centre rule on each boundary case and the fixture place against shapely's cells (`src/centres.test.ts`).
+- **The cross-check, live** (`test/cmemsArcoLive.test.ts`, skipped with `OM_OFFLINE=1`): twelve months (2025) of the
+  Florida Keys (`ONMS:FKNMS`, the polygon the published file names) read from Copernicus Marine's stores against the
+  published series under `storage.oceanmetrics.io/indicators/producers/cmems/`: sea water potential temperature (157
+  cells, `int16`) and chlorophyll (18 cells, `float32`), every month's mean and SD within 1e-9 (equal to the last bit
+  on 2026-12-21: largest difference 0), the cell count and the dataset version the published provenance's.
 - the moved unit tests beside each module in `src/`.
 
 ## Licence
