@@ -533,6 +533,20 @@ export class OmPlacePicker extends Base {
     this.#root?.querySelector<HTMLElement>(`tr[data-id="${css(id)}"]`)?.scrollIntoView?.({ block: 'nearest' })
   }
 
+  /**
+   * Previous or Next: the other page from its first row. the table's own box goes back to its top; on a phone, where the
+   * body scrolls and the pager sticks to its bottom, the body goes back to the filter when it is above the view (0.3.2)
+   */
+  #turn(by: number) {
+    this.#page += by
+    this.#update()
+    const root = this.#root!
+    const body = root.querySelector<HTMLElement>('[data-r=body]')!, list = root.querySelector<HTMLElement>('.list')!
+    root.querySelector<HTMLElement>('[data-r=scroll]')!.scrollTop = 0
+    const above = list.getBoundingClientRect().top - body.getBoundingClientRect().top
+    if (above < 0) body.scrollTop += above
+  }
+
   // ---- the skeleton, built once ----
 
   #build() {
@@ -618,8 +632,8 @@ export class OmPlacePicker extends Base {
         this.#commit([...kept, ...[...r.next].filter((x) => !kept.includes(x))], r.notFit)
         break
       }
-      case 'prev': this.#page--; this.#update(); break
-      case 'next': this.#page++; this.#update(); break
+      case 'prev': this.#turn(-1); break
+      case 'next': this.#turn(1); break
       case 'show': case 'frame': {
         const rows = this.#rows(this.#slug) ?? []
         const row = b.dataset.a === 'show' ? rows.find((r) => r.id === id) : null

@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.8.2 (2026-12-21)
+
+- Takes `@oceanmetrics/places` 0.7.0 (the dependency is now `^0.7.0`, was `^0.6.0`). The catalog uses only
+  `@oceanmetrics/places/alias`, which 0.7.0 left as it was, so nothing here changes. An app that already depends on places
+  0.7.0 (the place picker `@oceanmetrics/places-ui` does) no longer gets a second, nested places 0.6.0 for the catalog,
+  nor a second copy of the alias module in its bundle.
+
 ## 0.8.1
 
 - The citation says `Values: Ocean Metrics Dashboards` (Ben, 2026-12-20) where `placeCitation` writes the clause itself, for a

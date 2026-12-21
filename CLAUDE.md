@@ -39,7 +39,8 @@ Rscript packages/status/fixtures/ecoidx/build_iea_sd_fixtures.R ~/Github/noaa-ie
 - **The one sanctuary collection has one alias, `@oceanmetrics/places/alias`** (places 0.6.0; a module with no imports):
   the sanctuaries are the collection `noaa_sanctuaries` with ids `ONMS:<CODE>`, and the legacy `places` / `NMS:<CODE>`
   are read as them (`canonicalPlaceId`, `canonicalColl`, `samePlaceId`, `sameColl`). `catalog` depends on `places` for
-  that subpath alone and builds its rule form on it (`@oceanmetrics/catalog/report`: `canonicalRule`, `canonicalRules`,
+  that subpath alone (`^0.7.0` since catalog 0.8.2, as `places-ui` and `metric-card`, so an app holds one places) and
+  builds its rule form on it (`@oceanmetrics/catalog/report`: `canonicalRule`, `canonicalRules`,
   `sameRules`, `SANCTUARIES_RULE`, `DEFAULT_RULES` = `coll:noaa_sanctuaries` since 0.7.0); `matchPlaces` compares
   canonical forms on both sides and rewrites nothing, so an old link or stored subscription and a new one select the
   same places from a catalog with either ids. Never write the prefix or the slug rule a second time: import it. The
@@ -66,8 +67,10 @@ Rscript packages/status/fixtures/ecoidx/build_iea_sd_fixtures.R ~/Github/noaa-ie
   imports `maplibre-gl` at run time (the app passes its module to `setupMapLibre`; types only elsewhere), so tests run
   without MapLibre; the COG protocol loads lazily and the h3 tile builder runs in MapLibre's worker
   (`@oceanmetrics/map/h3-worker`). Since 0.4.0 the `cmems` kind (Copernicus Marine's own WMTS tiles, moved in from the
-  Dashboards viewer) is its own entry, `@oceanmetrics/map/cmems`, with its own size line; its catalog (`src/cmemsCatalog.ts`,
-  the layers offered and `GRID_TO_CMEMS`, the tile equivalent of each removed USF IMaRS ERDDAP grid) is generated from the
+  Dashboards viewer) is its own entry, `@oceanmetrics/map/cmems`, with its own size line; the unit words (`unitText`) are a
+  module of their own (`cmemsUnits.ts`, 0.4.1), so a host whose first chunk holds the menu does not take the layer's rules
+  (`cmemsLayer.ts`; `measureCmemsHost` in `scripts/cmems-size.mjs` and `src/cmems.size.test.ts` hold that split); its
+  catalog (`src/cmemsCatalog.ts`, the layers offered and `GRID_TO_CMEMS`, the tile equivalent of each removed USF IMaRS ERDDAP grid) is generated from the
   capabilities and product STAC (`npm run cmems:catalog -w packages/map`), never typed. The spike conditions are tests: geojson-vt `tolerance: 0`, the antimeridian unwrap on
   `fixtures/h3/crossing55.json`, the 3857 guard, legends from STAC only. The basemap tiers come from
   `scripts/basemap/build_gebco.sh`.
@@ -94,7 +97,7 @@ Rscript packages/status/fixtures/ecoidx/build_iea_sd_fixtures.R ~/Github/noaa-ie
   alone; each a button that moves the date with the same `om-timebar-change`), plus the host's bookmarks (`marks`, JSON,
   at most 20; `no-marks` turns off the three defaults only). A new package's first publish is by hand (docs/publishing.md
   "A new package").
-- **`places-ui` is the place picker** (0.3.1): `<om-place-picker>`, framework-free in Shadow DOM like `nav`, lifted from the
+- **`places-ui` is the place picker** (0.3.2): `<om-place-picker>`, framework-free in Shadow DOM like `nav`, lifted from the
   Atlas's place picker (collections by theme, one search folded by place, a collection's table, the 50-place cap, the phone
   sheet). It reads the gazetteer only through `@oceanmetrics/places` (`import()`ed, so the entry stays small; the places index
   on first need) and reads old ids and slugs through `@oceanmetrics/places/alias`. Selection in as `value`, out as
@@ -109,9 +112,10 @@ Rscript packages/status/fixtures/ecoidx/build_iea_sd_fixtures.R ~/Github/noaa-ie
   lights every place of a whole collection (`coll:<slug>`, `litIds`). The layout: the picker is
   `--om-place-picker-height` tall and a collection's places view fills it, the split (map beside table) its `1fr` row, the
   table scrolling in its own box; on a phone the pane scrolls with the map a band (`--om-place-picker-map-height`,
-  `-map-band`). Never size a part by a percentage of a parent with no height (0.3.0's map grew to the table's height);
-  happy-dom cannot lay out, so a layout rule is tested on `STYLE` and checked in a browser at 1280 and 390 px.
-- **`metric-card` is a metric card for other sites** (0.1.0): `<om-metric-card place metric>`, framework-free in Shadow DOM.
+  `-map-band`) and the pager sticks to the pane's bottom while the table is in view (0.3.2); Previous and Next show the other
+  page from its first row. Never size a part by a percentage of a parent with no height (0.3.0's map grew to the table's
+  height); happy-dom cannot lay out, so a layout rule is tested on `STYLE` and checked in a browser at 1280 and 390 px.
+- **`metric-card` is a metric card for other sites** (0.1.1): `<om-metric-card place metric>`, framework-free in Shadow DOM.
   It reads the published Dashboards catalog through `@oceanmetrics/catalog/indicators` (`import()`ed, once per base for every
   card of a page) and shows the catalog's own card (`cardsFor`, `pickRow`, `absenceText` of `/cards`) with
   `@oceanmetrics/status`'s words: it never computes a status. The status glyphs come from the brand kit's sprite

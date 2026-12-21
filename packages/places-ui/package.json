@@ -1,6 +1,6 @@
 {
   "name": "@oceanmetrics/places-ui",
-  "version": "0.3.1",
+  "version": "0.3.2",
   "description": "the place picker of the Ocean Metrics apps: a framework-free <om-place-picker> custom element (gazetteer collections by theme, one search folded by place, choose all or a whole collection, a cap, a phone sheet) over @oceanmetrics/places, with an optional map binding",
   "keywords": [
     "ocean",

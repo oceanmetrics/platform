@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.1.1 (2026-12-21)
+
+- Takes `@oceanmetrics/places` 0.7.0 (the dependency is now `^0.7.0`, was `^0.6.0`) and `@oceanmetrics/catalog` 0.8.2 (now
+  `^0.8.2`, the catalog that takes places 0.7.0 too). The card uses only `@oceanmetrics/places/alias`, which 0.7.0 left as it
+  was, so nothing on the card changes. A page that also loads the place picker (places 0.7.0) no longer installs a second,
+  nested places 0.6.0, nor bundles a second copy of the alias module.
+
 ## 0.1.0 (2026-12-21)
 
 A metric card for other sites: one Ocean Metrics metric for one place, read from the published Dashboards catalog.

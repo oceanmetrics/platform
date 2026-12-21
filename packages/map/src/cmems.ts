@@ -8,9 +8,11 @@ export {
 export type { CmemsProduct, CmemsVariable, LayerChoice } from './cmemsChoices.js'
 export {
   clickLine, CMEMS_VIA, cmemsCredit, cmemsLegendLine, cmemsTitle, datasetRole, datasetsOf, interimOf, levelOf, levelText, monthOf, monthWords, moveLine,
-  nearestElevation, pickDataset, scaleText, stepOf, TILE_OPACITY, tileMaxZoom, unitText, wmtsTime,
+  nearestElevation, pickDataset, scaleText, stepOf, TILE_OPACITY, tileMaxZoom, wmtsTime,
 } from './cmemsLayer.js'
 export type { DatasetRecord, MonthPick } from './cmemsLayer.js'
+// the units in words: a module of their own (0.4.1), so a host that imports them with the menu does not load the layer's rules
+export { unitText } from './cmemsUnits.js'
 export {
   allLayers, capabilitiesUrl, CMEMS_MISSING, cmemsProblem, exceptionText, familyOf, featureInfoUrl, featureValue, layersOf, legendRamp, legendUrl, monthsOf,
   tilePixel, tileTemplate, WMTS_HOST, WMTS_URL,

@@ -10,9 +10,10 @@ import type { ErrorEvent, Map as MlMap } from 'maplibre-gl'
 import { CMEMS_KIND, cmemsLayerOf } from './cmemsChoices.js'
 import {
   clickLine, CMEMS_VIA, cmemsCredit, cmemsLegendLine, cmemsTitle, datasetsOf, levelText, monthOf, monthWords, moveLine, nearestElevation, pickDataset,
-  scaleText, stepOf, TILE_OPACITY, tileMaxZoom, unitText, wmtsTime,
+  scaleText, stepOf, TILE_OPACITY, tileMaxZoom, wmtsTime,
 } from './cmemsLayer.js'
 import type { MonthPick } from './cmemsLayer.js'
+import { unitText } from './cmemsUnits.js'
 import { capabilitiesUrl, CMEMS_MISSING, cmemsProblem, exceptionText, featureInfoUrl, featureValue, layersOf, legendRamp, legendUrl, tileTemplate, WMTS_HOST } from './cmemsWmts.js'
 import type { WmtsLayer } from './cmemsWmts.js'
 import type { LayerSlot, SlotFactory, SlotOptions } from './slot.js'

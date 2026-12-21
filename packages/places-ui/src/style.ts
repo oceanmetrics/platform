@@ -3,7 +3,10 @@
 // the element from its own width; `.full` the full-height sheet it takes on a phone while the search is in use.
 // a collection's places (`.places`) fill the body: the split (the map beside the table) is its `1fr` row, so the map is as
 // tall as the pane and the table scrolls in its own box (`.scroll`). on a phone the body scrolls, the map a band above the
-// table. 0.3.0 and before sized the split `calc(100% - 44px)` of a parent with no height: the map grew to the table's height.
+// table, and the pager (`.pager`) sticks to the bottom of the body while the table is in view (0.3.2; at 0.3.1 it came only
+// after the page's 100 rows). it sticks at -2px, the body's padding: a sticky box stops at the scroller's padding, and the
+// rows showed through those 2 px below it. 0.3.0 and before sized the split `calc(100% - 44px)` of a parent with no
+// height: the map grew to the table's height.
 import { OVERLAY_SHADOW, TOKEN_CSS } from './tokens.js'
 
 export const STYLE = `
@@ -97,6 +100,7 @@ thead th.area{text-align:right}
 .narrow .places{display:block;height:auto}
 .narrow.with-map .split{grid-template-columns:minmax(0,1fr)}
 .narrow .map{height:var(--om-place-picker-map-band,clamp(8rem,25dvh,12rem))}
+.narrow .pager:not(:empty){position:sticky;bottom:-2px;z-index:2;padding:6px 0;background:var(--_bg);border-top:1px solid var(--_border)}
 .narrow .area,.narrow .id,.narrow .hint{display:none}
 .narrow .under{display:block}
 .narrow input[type=checkbox]{width:22px;height:22px}

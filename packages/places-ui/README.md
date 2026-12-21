@@ -214,8 +214,9 @@ phone sheet in both themes, the focus ring at 3:1 (tested). Other properties: `-
 
 The layout of a collection's places: the picker is `--om-place-picker-height` tall, and its places view fills it. Beside the
 table the map is the height of the pane (at least 16rem; a shorter picker scrolls the rest) and the table scrolls in its own
-box, its header and the pager in view. On a phone the pane scrolls, the map a band above the table. Two properties tune the
-map:
+box, its header and the pager in view. On a phone the pane scrolls, the map a band above the table, and the pager sticks to
+the bottom of the pane while the table is in view (since 0.3.2). Previous and Next show the other page from its first row.
+Two properties tune the map:
 
 | property | | default |
 | --- | --- | --- |
@@ -229,12 +230,12 @@ and bold words (both say it in words too).
 
 ## Size
 
-What a page fetches at once, bundled and minified (`scripts/places-ui-size.mjs`): 14.5 kB gzip (budget 17 kB) for the
+What a page fetches at once, bundled and minified (`scripts/places-ui-size.mjs`): 14.6 kB gzip (budget 17 kB) for the
 element, its stylesheet, the theme file, the rules and the alias (12.8 kB at 0.1.0; 0.2.0 adds the start entry, the drawn
-marks, the fallback and whole collections, 14.3 kB; 0.3.0 the search's total; 0.3.1 the split's layout, 14.5 kB). The
-gazetteer client is a chunk of its own (99 kB gzip with hyparquet and its compressors, `@oceanmetrics/places`' own size),
-loaded on first need. The map binding is 2.8 kB (budget 3.5 kB). The package's `dist` totals 31.0 kB with comments (budget
-36 kB). No budget was raised for 0.2.0, 0.3.0 or 0.3.1.
+marks, the fallback and whole collections, 14.3 kB; 0.3.0 the search's total; 0.3.1 the split's layout, 14.5 kB; 0.3.2 the
+pager on a phone, 14.6 kB). The gazetteer client is a chunk of its own (99 kB gzip with hyparquet and its compressors,
+`@oceanmetrics/places`' own size), loaded on first need. The map binding is 2.8 kB (budget 3.5 kB). The package's `dist`
+totals 31.4 kB with comments (budget 36 kB). No budget was raised for 0.2.0, 0.3.0, 0.3.1 or 0.3.2.
 
 ## Develop
 
