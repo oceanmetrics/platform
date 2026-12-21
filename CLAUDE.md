@@ -90,36 +90,27 @@ Rscript packages/status/fixtures/ecoidx/build_iea_sd_fixtures.R ~/Github/noaa-ie
   places page's `TimeBar.svelte` (the record as a chart, ◀ Play ▶, Step, Latest, Record high and low, the controls over
   the map through `onmap`). It holds no reader: the host sets `record` (or `steps`) and answers `om-timebar-change`
   (cancelable; else the element sets its own `t`). The rules are pure in `rules.ts`, colours only in `tokens.ts`; the element
-<<<<<<< HEAD
-  tests run in happy-dom. A new package's first publish is by hand (docs/publishing.md "A new package").
-- **`places-ui` is the place picker** (0.3.1): `<om-place-picker>`, framework-free in Shadow DOM like `nav`, lifted from the
-=======
   tests run in happy-dom. Since 0.2.0 the strip marks the record high, record low and latest value (shapes, never colour
   alone; each a button that moves the date with the same `om-timebar-change`), plus the host's bookmarks (`marks`, JSON,
   at most 20; `no-marks` turns off the three defaults only). A new package's first publish is by hand (docs/publishing.md
   "A new package").
-- **`places-ui` is the place picker** (0.3.0): `<om-place-picker>`, framework-free in Shadow DOM like `nav`, lifted from the
->>>>>>> origin/main
+- **`places-ui` is the place picker** (0.3.1): `<om-place-picker>`, framework-free in Shadow DOM like `nav`, lifted from the
   Atlas's place picker (collections by theme, one search folded by place, a collection's table, the 50-place cap, the phone
   sheet). It reads the gazetteer only through `@oceanmetrics/places` (`import()`ed, so the entry stays small; the places index
   on first need) and reads old ids and slugs through `@oceanmetrics/places/alias`. Selection in as `value`, out as
   `om-place-picker-change` (cancelable). The map is optional: a `map` slot, and `/map` `bindPickerMap` on a MapLibre map the
   host passes in (MapLibre never imported). The rules are pure in `rules.ts`, colours only in `tokens.ts`; the element tests
-<<<<<<< HEAD
-  run in happy-dom, with the real places client over `packages/places/test/fixtures/fx_alias`. The layout: the picker is
-  `--om-place-picker-height` tall and a collection's places view fills it, the split (map beside table) its `1fr` row, the
-  table scrolling in its own box; on a phone the pane scrolls with the map a band (`--om-place-picker-map-height`,
-  `-map-band`). Never size a part by a percentage of a parent with no height (0.3.0's map grew to the table's height);
-  happy-dom cannot lay out, so a layout rule is tested on `STYLE` and checked in a browser at 1280 and 390 px.
-=======
   run in happy-dom, with the real places client over `packages/places/test/fixtures/fx_alias`. Since 0.2.0, for hosts
   (the Atlas met each as a gap): `focus-slug`/`focus()`, `drawn` and `fallback`, `choose-all="collection"` (one
   `coll:<slug>` entry and one chip; `selectionByCollection`, `byCollection` on the change event), `bindPickerMap` options
   `addLayers: false` (the host adds the layers from `onstyle`) and `fit: false`, and the chips before the `actions` slot
   (parts `chips`, `chip`). Its plain rules (`hitWords`, `collectionOf`, `authorityGroups`, `filterChooser`) are also used
   by Places without the element. Since 0.3.0 its search says "N of total" through `searchWithTotal`, and `bindPickerMap`
-  lights every place of a whole collection (`coll:<slug>`, `litIds`).
->>>>>>> origin/main
+  lights every place of a whole collection (`coll:<slug>`, `litIds`). The layout: the picker is
+  `--om-place-picker-height` tall and a collection's places view fills it, the split (map beside table) its `1fr` row, the
+  table scrolling in its own box; on a phone the pane scrolls with the map a band (`--om-place-picker-map-height`,
+  `-map-band`). Never size a part by a percentage of a parent with no height (0.3.0's map grew to the table's height);
+  happy-dom cannot lay out, so a layout rule is tested on `STYLE` and checked in a browser at 1280 and 390 px.
 - **`metric-card` is a metric card for other sites** (0.1.0): `<om-metric-card place metric>`, framework-free in Shadow DOM.
   It reads the published Dashboards catalog through `@oceanmetrics/catalog/indicators` (`import()`ed, once per base for every
   card of a page) and shows the catalog's own card (`cardsFor`, `pickRow`, `absenceText` of `/cards`) with
