@@ -7,6 +7,7 @@ import { H3_WORKER_BUDGET, measureH3Worker } from './h3-worker-size.mjs'
 import { NAV_BUNDLE_BUDGET, measureNav } from './nav-size.mjs'
 import { TIMEBAR_BUNDLE_BUDGET, measureTimebar } from './timebar-size.mjs'
 import { PLACES_UI_BUNDLE_BUDGET, PLACES_UI_MAP_BUDGET, measurePlacesUi, measurePlacesUiMap } from './places-ui-size.mjs'
+import { METRIC_CARD_BUNDLE_BUDGET, measureMetricCard } from './metric-card-size.mjs'
 
 const ROOT = new URL('../packages/', import.meta.url).pathname
 // bytes, gzip. measured on 2026-10-22 (places 11_708, status 7_997), set at about 1.5 times the measurement, rounded up.
@@ -37,7 +38,9 @@ const ROOT = new URL('../packages/', import.meta.url).pathname
 // places-ui: 25_876 on 2026-12-21 (0.1.0: the element, its stylesheet, the theme file, the rules lifted from the Atlas and the
 // map binding, comments counted; @oceanmetrics/places is a dependency and not counted), so 36_000; what a page fetches is the bundled
 // lines below (packages/places-ui/README.md "Size").
-const BUDGET = { places: 18_000, status: 12_000, map: 48_000, catalog: 15_000, engine: 40_000, nav: 12_000, timebar: 30_000, 'places-ui': 36_000 }
+// metric-card: 8_623 on 2026-12-21 (0.1.0: the element, its stylesheet, the theme file, the glyphs and the rules; the catalog and
+// status packages are dependencies and not counted), so 12_000; what a page fetches is the bundled line below.
+const BUDGET = { places: 18_000, status: 12_000, map: 48_000, catalog: 15_000, engine: 40_000, nav: 12_000, timebar: 30_000, 'places-ui': 36_000, 'metric-card': 12_000 }
 
 // files a browser never loads, left out of a package's measure: catalog's validator (ajv) and CLI are Node only,
 // reached through the @oceanmetrics/catalog/validate subpath and the om-catalog bin, never from the package index
@@ -86,6 +89,12 @@ const pm = await measurePlacesUiMap()
 const pmok = pm.gzip <= PLACES_UI_MAP_BUDGET
 over ||= !pmok
 console.log(`${pmok ? 'ok  ' : 'OVER'} ${'places-ui/map'.padEnd(8)} ${String(pm.gzip).padStart(6)} B gzip (budget ${PLACES_UI_MAP_BUDGET} B, one chunk bundled and minified)`)
+
+// a metric card, bundled (define.ts, minified): the entry and the catalog reader chunk together, since a card always needs both
+const mc = await measureMetricCard()
+const mcok = mc.gzip <= METRIC_CARD_BUNDLE_BUDGET
+over ||= !mcok
+console.log(`${mcok ? 'ok  ' : 'OVER'} ${'metric-card/define'.padEnd(8)} ${String(mc.gzip).padStart(6)} B gzip (budget ${METRIC_CARD_BUNDLE_BUDGET} B, the entry ${mc.entry} B and the catalog reader ${mc.lazy} B, bundled and minified)`)
 
 // the alerts Worker (workers/alerts, not a package): its deployed bundle (wrangler's dry-run, minified), budget 30 kB gzip
 // from the week 5 plan (12_330 on 2026-10-23, 0.1.0)
