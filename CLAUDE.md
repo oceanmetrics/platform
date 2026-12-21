@@ -1,7 +1,7 @@
 # CLAUDE.md
 
 Guidance for Claude Code in `oceanmetrics/platform`: the shared TypeScript packages of the Ocean Metrics platform
-(`@oceanmetrics/places`, `status`, `map`, `catalog`, `engine`, `nav`, `timebar`) as npm workspaces under `packages/`. Apps import these packages
+(`@oceanmetrics/places`, `status`, `map`, `catalog`, `engine`, `nav`, `timebar`, `places-ui`) as npm workspaces under `packages/`. Apps import these packages
 and never each other. Until the first publish on Day 5 (2026-10-26) the apps link to this checkout as
 `file:../platform/packages/<name>`; the packages export from `dist/`, so run `npm run build` before an app uses them.
 Publishing is the `publish` workflow (npm trusted publishing, `docs/publishing.md`); the token route,
@@ -83,6 +83,13 @@ Rscript packages/status/fixtures/ecoidx/build_iea_sd_fixtures.R ~/Github/noaa-ie
   the map through `onmap`). It holds no reader: the host sets `record` (or `steps`) and answers `om-timebar-change`
   (cancelable; else the element sets its own `t`). The rules are pure in `rules.ts`, colours only in `tokens.ts`; the element
   tests run in happy-dom. A new package's first publish is by hand (docs/publishing.md "A new package").
+- **`places-ui` is the place picker** (0.1.0): `<om-place-picker>`, framework-free in Shadow DOM like `nav`, lifted from the
+  Atlas's place picker (collections by theme, one search folded by place, a collection's table, the 50-place cap, the phone
+  sheet). It reads the gazetteer only through `@oceanmetrics/places` (`import()`ed, so the entry stays small; the places index
+  on first need) and reads old ids and slugs through `@oceanmetrics/places/alias`. Selection in as `value`, out as
+  `om-place-picker-change` (cancelable). The map is optional: a `map` slot, and `/map` `bindPickerMap` on a MapLibre map the
+  host passes in (MapLibre never imported). The rules are pure in `rules.ts`, colours only in `tokens.ts`; the element tests
+  run in happy-dom, with the real places client over `packages/places/test/fixtures/fx_alias`.
 - **`workers/alerts/` is the `om-alerts` Worker** (a workspace, not a package: private, never published): the email
   alerts over the indicators change files, filtered by `@oceanmetrics/catalog/report` (the rules the Report view
   expands). Its tests run in workerd (`@cloudflare/vitest-plugin`) from its own `npm test`, which the root `npm test`

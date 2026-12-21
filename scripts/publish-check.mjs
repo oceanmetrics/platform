@@ -5,14 +5,15 @@
 //
 //   node scripts/publish-check.mjs [changed|<name>] [--names]
 //     changed (default)  list them all; exit 1 only if one is older than the registry
-//     <name>             that package alone (status, places, map, catalog, engine, nav, timebar); exit 1 unless it would publish
+//     <name>             that package alone (status, places, map, catalog, engine, nav, timebar, places-ui); exit 1 unless it would publish
 //     --names            print only the names that would publish, one per line, in publish order (the table goes to stderr)
 import { execFileSync } from 'node:child_process'
 import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 
-// publish order: dependency-light first (catalog depends on status and, since 0.7.0, on places); timebar depends on none
-export const PACKAGES = ['status', 'places', 'map', 'catalog', 'engine', 'nav', 'timebar']
+// publish order: dependency-light first (catalog depends on status and, since 0.7.0, on places); timebar depends on none;
+// places-ui depends on places
+export const PACKAGES = ['status', 'places', 'map', 'catalog', 'engine', 'nav', 'timebar', 'places-ui']
 const ROOT = new URL('../', import.meta.url)
 
 // -- semver (x.y.z with an optional -prerelease; build metadata ignored) ----
@@ -105,7 +106,7 @@ export function plan(request, rows) {
 export function main(argv, io = { out: s => console.log(s), err: s => console.error(s) }, opts = {}) {
   const names = argv.includes('--names')
   const rest = argv.filter(a => a !== '--names')
-  if (rest.length > 1) { io.err('usage: publish-check.mjs [changed|status|places|map|catalog|engine|nav|timebar] [--names]'); return 2 }
+  if (rest.length > 1) { io.err('usage: publish-check.mjs [changed|status|places|map|catalog|engine|nav|timebar|places-ui] [--names]'); return 2 }
   const request = (rest[0] ?? 'changed').replace(/^@oceanmetrics\//, '')
   if (request !== 'changed' && !PACKAGES.includes(request)) {
     io.err(`unknown package ${JSON.stringify(request)}: one of ${PACKAGES.join(', ')} or changed`)

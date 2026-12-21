@@ -6,6 +6,7 @@ import { gzipSync } from 'node:zlib'
 import { H3_WORKER_BUDGET, measureH3Worker } from './h3-worker-size.mjs'
 import { NAV_BUNDLE_BUDGET, measureNav } from './nav-size.mjs'
 import { TIMEBAR_BUNDLE_BUDGET, measureTimebar } from './timebar-size.mjs'
+import { PLACES_UI_BUNDLE_BUDGET, PLACES_UI_MAP_BUDGET, measurePlacesUi, measurePlacesUiMap } from './places-ui-size.mjs'
 
 const ROOT = new URL('../packages/', import.meta.url).pathname
 // bytes, gzip. measured on 2026-10-22 (places 11_708, status 7_997), set at about 1.5 times the measurement, rounded up.
@@ -33,7 +34,10 @@ const ROOT = new URL('../packages/', import.meta.url).pathname
 // nav 0.2.0: 9_367 on 2026-10-23 (the analytics loader ga.js lands; define 5_793), budget unchanged.
 // timebar: 20_246 on 2026-12-20 (0.1.0: the element, its two stylesheets, the theme file and the rules lifted from the places
 // page, comments counted), so 30_000; what a page fetches is the bundled line below (11_556).
-const BUDGET = { places: 18_000, status: 12_000, map: 48_000, catalog: 15_000, engine: 40_000, nav: 12_000, timebar: 30_000 }
+// places-ui: 25_876 on 2026-12-21 (0.1.0: the element, its stylesheet, the theme file, the rules lifted from the Atlas and the
+// map binding, comments counted; @oceanmetrics/places is a dependency and not counted), so 36_000; what a page fetches is the bundled
+// lines below (packages/places-ui/README.md "Size").
+const BUDGET = { places: 18_000, status: 12_000, map: 48_000, catalog: 15_000, engine: 40_000, nav: 12_000, timebar: 30_000, 'places-ui': 36_000 }
 
 // files a browser never loads, left out of a package's measure: catalog's validator (ajv) and CLI are Node only,
 // reached through the @oceanmetrics/catalog/validate subpath and the om-catalog bin, never from the package index
@@ -71,6 +75,17 @@ const tb = await measureTimebar()
 const tbok = tb.gzip <= TIMEBAR_BUNDLE_BUDGET
 over ||= !tbok
 console.log(`${tbok ? 'ok  ' : 'OVER'} ${'timebar/define'.padEnd(8)} ${String(tb.gzip).padStart(6)} B gzip (budget ${TIMEBAR_BUNDLE_BUDGET} B, one chunk bundled and minified)`)
+
+// the place picker, bundled (define.ts, minified): what a page fetches for <om-place-picker> at once (the gazetteer client
+// is a lazy chunk of @oceanmetrics/places, not counted), and the map binding (map.ts) on its own line
+const pu = await measurePlacesUi()
+const puok = pu.gzip <= PLACES_UI_BUNDLE_BUDGET
+over ||= !puok
+console.log(`${puok ? 'ok  ' : 'OVER'} ${'places-ui/define'.padEnd(8)} ${String(pu.gzip).padStart(6)} B gzip (budget ${PLACES_UI_BUNDLE_BUDGET} B, the entry bundled and minified; the client chunk ${pu.lazy} B is lazy)`)
+const pm = await measurePlacesUiMap()
+const pmok = pm.gzip <= PLACES_UI_MAP_BUDGET
+over ||= !pmok
+console.log(`${pmok ? 'ok  ' : 'OVER'} ${'places-ui/map'.padEnd(8)} ${String(pm.gzip).padStart(6)} B gzip (budget ${PLACES_UI_MAP_BUDGET} B, one chunk bundled and minified)`)
 
 // the alerts Worker (workers/alerts, not a package): its deployed bundle (wrangler's dry-run, minified), budget 30 kB gzip
 // from the week 5 plan (12_330 on 2026-10-23, 0.1.0)
