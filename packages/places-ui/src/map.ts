@@ -7,6 +7,7 @@
 // functions; `bindPickerMap` wires them to a picker and a map.
 import type { PlacePickerHoverDetail, PlacePickerShowDetail, PlacePickerViewDetail } from './element.js'
 import type { PickBounds, PickerCollection, PlaceKind } from './rules.js'
+import { WHOLE_PREFIX, wholeEntry } from './rules.js'
 import { MAP_COLORS } from './tokens.js'
 
 /** the collection a map draws */
@@ -120,7 +121,6 @@ export function placeOfFeatures(features: readonly { properties?: Record<string,
   return null
 }
 
-/** the feature-state changes that take the map from one selection to the next */
 /** what a host that adds the layers itself (`addLayers: false`) puts in its style: the source by its id, and the layers in draw order */
 export interface PickerStyle { sourceId: string; source: Record<string, unknown>; layers: Record<string, unknown>[] }
 
@@ -130,6 +130,19 @@ export function pickerStyle(c: PickerCollection | null, scheme: 'light' | 'dark'
   return spec ? { sourceId: PICKER_SOURCE_ID, source: pickerSource(spec), layers: pickerLayers(spec, paintOf(c, scheme, colors)) } : null
 }
 
+/**
+ * the places a map lights for a selection: every place id of `value`, and, when `value` holds the shown collection whole
+ * (`coll:<slug>`, `choose-all="collection"`), every place of it (`idsOf`: the picker's `placeIds`, null until its places are
+ * read). A whole entry of another collection lights nothing: its places are not the ones drawn.
+ */
+export function litIds(value: readonly string[], shown: string | null, idsOf: (slug: string) => readonly string[] | null | undefined): Set<string> {
+  const out = new Set<string>()
+  for (const v of value) if (!v.startsWith(WHOLE_PREFIX)) out.add(v)
+  if (shown && value.includes(wholeEntry(shown))) for (const id of idsOf(shown) ?? []) out.add(id)
+  return out
+}
+
+/** the feature-state changes that take the map from one selection to the next */
 export function stateChanges(before: ReadonlySet<string>, after: ReadonlySet<string>): { on: string[]; off: string[] } {
   const on: string[] = [], off: string[] = []
   for (const id of after) if (!before.has(id)) on.push(id)
@@ -160,6 +173,8 @@ export interface PickerMapLike {
 export interface PickerLike extends EventTarget {
   readonly value: string[]
   readonly collection: PickerCollection | null
+  /** the ids of a collection's places, null until they are read: with it a whole collection (`coll:<slug>`) is lit place by place */
+  placeIds?(slug: string): string[] | null
   toggle(id: string, opts?: { name?: string; collection?: string | null; listed?: boolean }): boolean
   hover(id: string | null): void
   toggleAttribute(name: string, force?: boolean): boolean
@@ -259,7 +274,7 @@ export function bindPickerMap(picker: PickerLike, map: PickerMapLike, opts: Bind
 
   function sync() {
     if (!live || !source()) return
-    const next = new Set(picker.value)
+    const next = litIds(picker.value, shown?.slug ?? null, (slug) => picker.placeIds?.(slug))
     const { on, off } = stateChanges(applied, next)
     for (const id of off) map.setFeatureState(at(id), { on: false })
     for (const id of on) map.setFeatureState(at(id), { on: true })
@@ -289,6 +304,7 @@ export function bindPickerMap(picker: PickerLike, map: PickerMapLike, opts: Bind
     const d = (e as CustomEvent<PlacePickerViewDetail>).detail
     const c = d.view === 'places' ? d.collection : null
     if ((c?.slug ?? null) !== (shown?.slug ?? null)) draw(c)
+    else sync()                              // its places read (the view says their box): a whole collection is lit now
     if (!c) fitted = null
     else if (fit && d.bounds && fitted !== c.slug) { fitted = c.slug; map.fitBounds!(d.bounds, { padding }) }
     // a map in the picker's slot was hidden on the chooser: it takes its size again

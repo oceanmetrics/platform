@@ -44,6 +44,18 @@ export function stubClient(layers: Layer[], rows: IndexPlace[], calls: string[] 
   }
 }
 
+/** the stub with `searchWithTotal` (@oceanmetrics/places 0.7.0): `keep` judges each hit after grouping, `total` counts those kept */
+export function countingClient(layers: Layer[], rows: IndexPlace[], calls: string[] = []): PlacesClient & Required<Pick<PlacesClient, 'searchWithTotal'>> {
+  const c = stubClient(layers, rows, calls)
+  return {
+    ...c,
+    async searchWithTotal(q: string, opts: SearchOptions = {}) {
+      const kept = (await c.search(q, { ...opts, limit: Infinity })).filter((h) => !opts.keep || opts.keep(h))
+      return { hits: kept.slice(0, opts.limit ?? 20), total: kept.length }
+    },
+  }
+}
+
 // node:path, not URL: under happy-dom the global URL does not resolve a file: URL as Node does
 const PLACES_FIXTURES = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../places/test/fixtures') + path.sep
 

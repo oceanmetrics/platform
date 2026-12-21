@@ -13,12 +13,13 @@
 // first collection opened or the first focus in the search box. every rule is in rules.ts; this file renders them and
 // wires the keys, the pointer and the timers.
 import { canonicalColl, canonicalPlaceId } from '@oceanmetrics/places/alias'
-import type { IndexPlace, Layer, SearchOptions } from '@oceanmetrics/places'
+import type { IndexPlace, Layer, SearchOptions, SearchResult } from '@oceanmetrics/places'
 import {
   DRAWN_LABEL, NARROW_AT, areaWords, authorityGroups, bulkWords, byCollection, canChoose, canonicalEntry, capWords, chooseWhole, chooserOrder,
   collectionOf, cssColor, drawnSet, entryWords, expandWhole, filterChooser, filterPickRows, foldHits, foundWords, hitWords, idsAttr, matchWords,
-  notFitWords, offeredCollections, overFetch, pageHolding, pageOf, pageWords, parseIds, parseKinds, parseMax, parseSlugs, pickRowsOf, preferFor,
-  rowBounds, schemeOf, selectionWords, setMany, splitWords, stepIn, themeGroups, unionBounds, wholeEntry, wholeSlug, wholeWords, withFallback,
+  notFitWords, offeredCollections, offersHit, overFetch, pageHolding, pageOf, pageWords, parseIds, parseKinds, parseMax, parseSlugs, pickRowsOf,
+  preferFor, rowBounds, schemeOf, searchTotal, selectionWords, setMany, splitWords, stepIn, themeGroups, unionBounds, wholeEntry, wholeSlug,
+  wholeWords, withFallback,
 } from './rules.js'
 import type { CollectionChoice, LayerLike, PickBounds, PickRow, PickerCollection, PickerGroup, PlaceHit } from './rules.js'
 import { STYLE } from './style.js'
@@ -28,6 +29,8 @@ export interface PlacesClient {
   listLayers(opts?: { refresh?: boolean }): Promise<Layer[]>
   loadIndex(): Promise<IndexPlace[]>
   search(q: string, opts?: SearchOptions): Promise<IndexPlace[]>
+  /** optional (@oceanmetrics/places 0.7.0): the hits and how many places match in all, so the search says "8 of 250 places" */
+  searchWithTotal?(q: string, opts?: SearchOptions): Promise<SearchResult>
 }
 
 /**
@@ -65,7 +68,7 @@ const clients = new Map<string, Promise<PlacesClient>>()
 function clientFor(base: string): Promise<PlacesClient> {
   let p = clients.get(base)
   if (!p) {
-    p = import('@oceanmetrics/places').then((m): PlacesClient => (base ? m.createClient({ base }) : { listLayers: m.listLayers, loadIndex: m.loadIndex, search: m.search }))
+    p = import('@oceanmetrics/places').then((m): PlacesClient => (base ? m.createClient({ base }) : { listLayers: m.listLayers, loadIndex: m.loadIndex, search: m.search, searchWithTotal: m.searchWithTotal }))
     p.catch(() => clients.delete(base))
     clients.set(base, p)
   }
@@ -114,6 +117,7 @@ export class OmPlacePicker extends Base {
   // the search
   #q = ''
   #hits: PlaceHit[] = []
+  #total: number | null = null                // every place the search found, null when the client does not count them
   #searchPhase: Phase = 'idle'
   #searchError = ''
   #searchTimer: ReturnType<typeof setTimeout> | undefined
@@ -199,6 +203,14 @@ export class OmPlacePicker extends Base {
 
   /** the collections on offer (after `collections` and `kinds`), in manifest order; [] until the manifest is read */
   get offered(): PickerCollection[] { return this.#offered() }
+
+  /**
+   * the ids of a collection's places as its table lists them (of the kinds offered; an old slug read as its new one), null
+   * until the places index is read. The map binding lights them all when the collection is chosen whole (`coll:<slug>`).
+   */
+  placeIds(slug: string): string[] | null {
+    return this.#rows(canonicalColl(slug))?.map((r) => r.id) ?? null
+  }
 
   /** the collection whose places are shown, null on the chooser */
   get collection(): PickerCollection | null { return this.#view === 'places' && this.#slug ? this.#offered().find((c) => c.slug === this.#slug) ?? null : null }
@@ -397,14 +409,19 @@ export class OmPlacePicker extends Base {
     const limit = Math.max(1, Number(this.getAttribute('limit')) || DEFAULT_LIMIT)
     try {
       const c = await this.#getClient()
-      const raw = await c.search(q, { group: true, prefer: preferFor(offered), limit: overFetch(limit) })
+      const set = new Set(offered), kinds = this.#kinds()
+      const opts: SearchOptions = { group: true, prefer: preferFor(offered), limit: overFetch(limit) }
+      // a client that counts: only the hits the picker offers, so the total is the places it would show
+      const r = c.searchWithTotal ? await c.searchWithTotal(q, { ...opts, keep: (h) => offersHit(h, set, kinds) }) : { hits: await c.search(q, opts), total: null }
       if (mine !== this.#searchToken || gen !== this.#gen) return
-      this.#hits = foldHits(raw, { limit, offered: new Set(offered), kinds: this.#kinds() })
+      this.#hits = foldHits(r.hits, { limit, offered: set, kinds })
+      this.#total = searchTotal(this.#hits.length, limit, r.total)
       this.#searchPhase = 'ready'
       this.#focusHit = null
     } catch (e) {
       if (mine !== this.#searchToken || gen !== this.#gen) return
       this.#hits = []
+      this.#total = null
       this.#searchPhase = 'failed'
       this.#searchError = errText(e)
     }
@@ -871,7 +888,7 @@ export class OmPlacePicker extends Base {
     const colls = filterChooser(this.#groups(), this.#q).flatMap((g) => g.collections)
     const sel = new Set(this.#sel), full = sel.size >= this.#max()
     const collOf = new Map(this.#hits.map((h) => [h.id, h.collection]))
-    say.textContent = this.#searchPhase === 'loading' ? 'Searching…' : this.#searchPhase === 'failed' ? '' : foundWords(this.#hits.length, colls.length)
+    say.textContent = this.#searchPhase === 'loading' ? 'Searching…' : this.#searchPhase === 'failed' ? '' : foundWords(this.#hits.length, colls.length, this.#total)
     const hitsBox = root.querySelector<HTMLElement>('[data-r=hits]')!
     if (this.#set('hits', JSON.stringify([this.#searchPhase, this.#hits.map((h) => h.id), this.#ready()]))) {
       hitsBox.innerHTML = this.#searchPhase === 'failed'

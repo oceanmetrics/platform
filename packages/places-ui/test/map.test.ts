@@ -4,7 +4,7 @@
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { OmPlacePicker, collectionOf, definePlacePicker } from '../src/index.js'
 import {
-  PICKER_CIRCLE_ID, PICKER_FILL_ID, PICKER_LINE_ID, PICKER_SOURCE_ID, bindPickerMap, hitQueries, paintOf, pickerHitLayerId, pickerLayers,
+  PICKER_CIRCLE_ID, PICKER_FILL_ID, PICKER_LINE_ID, PICKER_SOURCE_ID, bindPickerMap, hitQueries, litIds, paintOf, pickerHitLayerId, pickerLayers,
   pickerSource, pickerStyle, placeOfFeatures, specOf, stateChanges,
 } from '../src/map.js'
 import type { PickerMapLike, PickerStyle } from '../src/map.js'
@@ -60,6 +60,14 @@ describe('the style rules', () => {
     expect(placeOfFeatures([{ properties: {} }, { properties: { place_id: 'A:1', name: 'Alpha' } }])).toEqual({ id: 'A:1', name: 'Alpha' })
     expect(placeOfFeatures([{ properties: { place_id: 'B:2' } }])).toEqual({ id: 'B:2', name: '' })
     expect(placeOfFeatures([{ properties: null }])).toBeNull()
+  })
+  it('litIds: the place ids chosen, and every place of the shown collection when it is chosen whole; another whole collection lights nothing', () => {
+    const idsOf = (slug: string) => (slug === 's' ? ['S:1', 'S:2'] : null)
+    expect([...litIds(['A:1', 'coll:s'], 's', idsOf)]).toEqual(['A:1', 'S:1', 'S:2'])
+    expect([...litIds(['A:1', 'coll:t'], 's', idsOf)]).toEqual(['A:1'])
+    expect([...litIds(['coll:s'], null, idsOf)]).toEqual([])
+    expect([...litIds(['coll:s'], 's', () => null)]).toEqual([])                       // its places not read yet
+    expect([...litIds(['coll:noaa_sanctuaries'], 'places', () => ['ONMS:A'])]).toEqual(['ONMS:A'])   // a legacy slug shown is the canonical one
   })
   it('stateChanges: what to switch on and off', () => {
     expect(stateChanges(new Set(['A', 'B']), new Set(['B', 'C']))).toEqual({ on: ['C'], off: ['A'] })
@@ -188,6 +196,47 @@ describe('bindPickerMap', () => {
     el.showChooser()
     expect(got.at(-1)).toBeNull()
     b.destroy()
+  })
+  it('regression (Atlas): a whole collection (`coll:<slug>`) lights every place of it, as ids do; a place dropped from it goes dark', async () => {
+    const el = await picker({ collection: 'noaa_sanctuaries', value: 'coll:noaa_sanctuaries', 'choose-all': 'collection' })
+    const f = fakeMap()
+    bindPickerMap(el, f.map)
+    await flush()
+    expect(el.placeIds('noaa_sanctuaries')).toEqual(['ONMS:CINMS', 'ONMS:FKNMS'])
+    expect([f.states.get('ONMS:FKNMS'), f.states.get('ONMS:CINMS')]).toEqual([{ on: true }, { on: true }])
+    expect(f.states.has('coll:noaa_sanctuaries')).toBe(false)
+    el.toggle('ONMS:FKNMS')                     // the collection is set place by place again, all but this one
+    await flush()
+    expect(el.value).toEqual(['ONMS:CINMS'])
+    expect([f.states.get('ONMS:FKNMS'), f.states.get('ONMS:CINMS')]).toEqual([{ on: false }, { on: true }])
+  })
+  it('regression (Atlas): a whole collection is lit once its places are read, when the map was bound before the index', async () => {
+    const el = document.createElement('om-place-picker') as OmPlacePicker
+    el.setAttribute('value', 'coll:noaa_sanctuaries')
+    el.client = stubClient(LAYERS, ROWS)
+    const f = fakeMap()
+    bindPickerMap(el, f.map)
+    document.body.append(el)
+    await flush()
+    expect(f.states.size).toBe(0)
+    el.open('noaa_sanctuaries')
+    await flush()
+    expect([f.states.get('ONMS:FKNMS'), f.states.get('ONMS:CINMS')]).toEqual([{ on: true }, { on: true }])
+  })
+  it('regression (Atlas): addLayers: false lights a whole collection too, once the host\'s style holds the source', async () => {
+    const el = await picker({ collection: 'noaa_sanctuaries', value: 'coll:noaa_sanctuaries', theme: 'light' })
+    const f = fakeMap()
+    const map = { ...f.map, addSource: undefined, addLayer: undefined, removeSource: undefined, removeLayer: undefined }
+    const got: (PickerStyle | null)[] = []
+    bindPickerMap(el, map, { addLayers: false, onstyle: (s) => got.push(s) })
+    await flush()
+    expect(f.states.size).toBe(0)
+    f.sources.set(PICKER_SOURCE_ID, got[0]!.source)
+    f.map.fire('styledata')
+    expect([f.states.get('ONMS:FKNMS'), f.states.get('ONMS:CINMS')]).toEqual([{ on: true }, { on: true }])
+    el.value = []
+    await flush()
+    expect([f.states.get('ONMS:FKNMS'), f.states.get('ONMS:CINMS')]).toEqual([{ on: false }, { on: false }])
   })
   it('fit: false: the map is never moved, neither when a collection is shown nor on "Show on the map"', async () => {
     const el = await picker({ theme: 'light' })

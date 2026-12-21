@@ -5,9 +5,9 @@ import { groupHits } from '@oceanmetrics/places'
 import {
   DEFAULT_KINDS, DEFAULT_MAX, DRAWN_LABEL, MIN_ROW_SPAN, NO_AUTHORITY_LABEL, PICK_PAGE_SIZE, THEMES, areaWords, authorityGroups, authorityLabel, bulkWords,
   canChoose, capWords, chooserOrder, chosenWords, collectionOf, cssColor, entryWords, filterChooser, filterPickRows, fold, foldHits, foundWords,
-  hitWords, idsAttr, kindOf, matchWords, notFitWords, offeredCollections, overFetch, pageHolding, pageOf, pageWords, parseIds, parseKinds,
+  hitWords, idsAttr, kindOf, matchWords, notFitWords, offeredCollections, offersHit, overFetch, pageHolding, pageOf, pageWords, parseIds, parseKinds,
   parseMax, parseSlugs, pickRowsOf, placeTypeWords, preferFor, rowBounds, schemeOf, setMany, sortPickRows, stepIn, themeGroups, themeOf,
-  toggleId, unionBounds,
+  searchTotal, toggleId, unionBounds,
   WHOLE_PREFIX, byCollection, canonicalEntry, chooseWhole, drawnSet, expandWhole, selectionWords, splitWords, wholeEntry, wholeSlug, wholeWords,
   withFallback,
 } from '../src/rules.js'
@@ -393,5 +393,24 @@ describe('the search', () => {
   })
   it('foundWords: places and collections found, or none', () => {
     expect([foundWords(4, 2), foundWords(1, 0), foundWords(0, 1), foundWords(0, 0)]).toEqual(['4 places · 2 collections', '1 place', '1 collection', 'No place or collection matches.'])
+  })
+  it('foundWords: "N of total" when the total is more than the places shown; a total no larger, or none, says the count alone', () => {
+    expect([foundWords(8, 1, 250), foundWords(8, 0, 1340), foundWords(3, 0, 3), foundWords(1, 0, 1), foundWords(4, 2, null)])
+      .toEqual(['8 of 250 places · 1 collection', '8 of 1,340 places', '3 places', '1 place', '4 places · 2 collections'])
+    expect(foundWords(0, 0, 5)).toBe('No place or collection matches.')
+  })
+  it('searchTotal: the client\'s total when the hits fill the limit; fewer shown than the limit are all of them; no total from a client that does not count', () => {
+    expect([searchTotal(8, 8, 250), searchTotal(3, 8, 4), searchTotal(8, 8, 7), searchTotal(8, 8, null), searchTotal(8, 8, undefined)]).toEqual([250, 3, 8, null, null])
+  })
+  it('offersHit: the copy shown is in an offered collection (the legacy sanctuary copy read as canonical) and of a kind asked; no geometry type passes', () => {
+    const offered = new Set(['noaa_sanctuaries', 'boem_wind_leases'])
+    expect([
+      offersHit(row('ONMS:A', 'A', 'noaa_sanctuaries'), offered),
+      offersHit(row('NMS:A', 'A', 'places'), offered),
+      offersHit(row('X:1', 'X', 'mpa_inventory'), offered),
+      offersHit(row('L:1', 'L', 'boem_wind_leases', { geom_type: 'LineString' }), offered),
+      offersHit(row('L:1', 'L', 'boem_wind_leases', { geom_type: 'LineString' }), offered, ['line']),
+      offersHit(row('N:1', 'N', 'boem_wind_leases', { geom_type: null }), offered),
+    ]).toEqual([true, true, false, false, true, true])
   })
 })

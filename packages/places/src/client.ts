@@ -3,11 +3,13 @@ import type { AsyncBuffer, FileMetaData } from 'hyparquet'
 import { compressors } from 'hyparquet-compressors'
 import { canonicalColl, canonicalPlaceId } from './alias.js'
 import { addLayerSpec, derivedDisplay, isDerived, removeLayerSpec } from './map.js'
+import { groupHits, norm, rankRows, searchQuery } from './search.js'
 import { geometryBBox, unwrapAntimeridian } from './unwrap.js'
 import { wkbToGeometry } from './wkb.js'
 import type { Geometry } from 'geojson'
 import type {
   AddLayerOptions, BBox, ClientConfig, CreditRef, DisplaySource, GetPlaceOptions, IndexPlace, Layer, MapLike, PlaceFeature, SearchOptions,
+  SearchResult,
 } from './types.js'
 
 export const DEFAULT_BASE = 'https://storage.oceanmetrics.io/gazetteer/'
@@ -26,9 +28,15 @@ const SUFFIX = /\s*Processed by Ocean Metrics\.?\s*$/i
 
 // helpers ----
 const slash = (b: string) => (b.endsWith('/') ? b : b + '/')
-const norm = (s: string) => s.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().trim()
 const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
 const arr = <T>(x: T | T[] | undefined): T[] => (x === undefined ? [] : Array.isArray(x) ? x : [x])
+// the collections a loaded index holds rows of, once per index
+const heldColls = new WeakMap<object, Set<string>>()
+const collectionsOf = (rows: readonly IndexPlace[]): Set<string> => {
+  let c = heldColls.get(rows)
+  if (!c) heldColls.set(rows, (c = new Set(rows.map((r) => r.collection))))
+  return c
+}
 
 /** hyparquet returns BigInt for int64 and Date for timestamps; make a value JSON-friendly. */
 function plain(v: unknown): unknown {
@@ -67,27 +75,6 @@ export function layerLabel(layer: Pick<Layer, 'title'> & { status_label?: string
   return layer.status_label ? `${layer.title} (${layer.status_label})` : layer.title
 }
 
-/** the credit line for attribution strings: deduped; the shared "Processed by Ocean Metrics." said once at the end. */
-/**
- * collapse copies of one place (same `group_id`) into one hit at the position of its first copy: the copy with the
- * lowest `rank` is shown (ties keep the search order) and the others go to its `also`, in rank order.
- * hits without a group_id pass through. the input rows are not modified.
- */
-export function groupHits(hits: IndexPlace[], rank: (p: IndexPlace) => number = () => 0): IndexPlace[] {
-  const groups = new Map<string, IndexPlace[]>()
-  const order: Array<IndexPlace | string> = []
-  for (const h of hits) {
-    if (!h.group_id) { order.push(h); continue }
-    if (!groups.has(h.group_id)) { groups.set(h.group_id, []); order.push(h.group_id) }
-    groups.get(h.group_id)!.push(h)
-  }
-  return order.map((o) => {
-    if (typeof o !== 'string') return o
-    const [best, ...rest] = groups.get(o)!.map((h, i) => [h, i] as const).sort((a, b) => rank(a[0]) - rank(b[0]) || a[1] - b[1]).map((x) => x[0])
-    return rest.length ? { ...best, also: rest } : best
-  })
-}
-
 /** one geometry from several features of a place (a publisher may split it): polygons merge into a MultiPolygon. */
 export function mergeGeometries(gs: Geometry[]): Geometry {
   if (gs.length === 1) return gs[0]
@@ -97,6 +84,7 @@ export function mergeGeometries(gs: Geometry[]): Geometry {
   return { type: 'GeometryCollection', geometries: gs }
 }
 
+/** the credit line for attribution strings: deduped; the shared "Processed by Ocean Metrics." said once at the end. */
 export function creditLine(parts: string[]): string {
   const seen = new Set<string>(), cores: string[] = []
   let processed = false
@@ -242,9 +230,10 @@ export function createClient(initial: ClientConfig = {}) {
   }
 
   /**
-   * search places_index.parquet by name, place_id or keywords (e.g. country, territory). Every whitespace-separated word
-   * of `q` must occur (case and accent insensitive); results rank exact name, then name prefix or a keyword equal to the
-   * query, word prefix, substring, then other keyword-only matches, larger areas first.
+   * search places_index.parquet by name, place_id or keywords (e.g. country, territory), with the rules of `matchScore`
+   * (search.ts): every word of `q` in the name or the id, else in the keywords, else one typo from a word of the name or
+   * the id; ranked exact name or id, name prefix or a keyword equal to the query, every word a word start, substring,
+   * keyword only, one typo; equal matches the larger place first. The rows' text is normalised once per loaded index.
    * a place_id is unique within a collection, not across them (`BOEM:OCS-P 0562` is in two collections): every
    * (collection, place_id) is its own hit; pass the hit's `collection` to `getPlace` as `slug`.
    * `geomType` keeps places of those geometry types before `limit` cuts the list (a hit with no geom_type matches none).
@@ -252,35 +241,36 @@ export function createClient(initial: ClientConfig = {}) {
    * an old id as `q` (`NMS:FKNMS`) finds its new row, since every word matches as a substring of the id.
    */
   async function search(q: string, opts: SearchOptions = {}): Promise<IndexPlace[]> {
-    const { bbox, limit = 20 } = opts
+    return (await ranked(q, opts)).slice(0, opts.limit ?? 20)
+  }
+
+  /**
+   * `search`, and how many hits there are before `limit` cuts them: `total` counts the hits `search` would return with no
+   * limit, so with `group: true` one per place (the copies of a place count once), after every filter and `keep`. A page
+   * says "8 of 1,340 places" with it.
+   */
+  async function searchWithTotal(q: string, opts: SearchOptions = {}): Promise<SearchResult> {
+    const all = await ranked(q, opts)
+    return { hits: all.slice(0, opts.limit ?? 20), total: all.length }
+  }
+
+  // every hit of a search, in order: the filters, the match (search.ts `rankRows`), the copies grouped, then `keep`
+  async function ranked(q: string, opts: SearchOptions): Promise<IndexPlace[]> {
+    const { bbox } = opts
     const rows = await loadIndex()
+    // the filters' values are few (a type, an authority, a geometry type): each normalised once a search
+    const seen = new Map<string, string>()
+    const nv = (s: string) => { let v = seen.get(s); if (v === undefined) seen.set(s, (v = norm(s))); return v }
     const types = arr(opts.type).map(norm), auths = arr(opts.authority).map(norm)
-    const colls = new Set(arr(opts.collection).map((c) => (canonicalColl(c) === c || rows.some((p) => p.collection === c) ? c : canonicalColl(c))))
+    const held = collectionsOf(rows)
+    const colls = new Set(arr(opts.collection).map((c) => (canonicalColl(c) === c || held.has(c) ? c : canonicalColl(c))))
     const geoms = arr(opts.geomType).map(norm)
-    const query = norm(q ?? ''), words = query.split(/\s+/).filter(Boolean)
-    const scored: Array<[number, IndexPlace]> = []
-    for (const p of rows) {
-      if (types.length && !types.includes(norm(p.place_type))) continue
-      if (auths.length && !auths.includes(norm(p.authority))) continue
-      if (colls.size && !colls.has(p.collection)) continue
-      if (geoms.length && !geoms.includes(norm(p.geom_type ?? ''))) continue
-      if (bbox && p.bbox && !bboxIntersects(bbox, p.bbox)) continue
-      let score = 0
-      if (words.length) {
-        const name = norm(p.name), id = norm(p.place_id), hay = `${name} ${id}`, kw = norm(p.keywords ?? '')
-        const inName = words.every((w) => hay.includes(w))
-        if (!inName && !(kw && words.every((w) => hay.includes(w) || kw.includes(w)))) continue
-        // a keyword equal to the whole query (territory "Belgium") ranks with name prefixes; area then orders them
-        const kwExact = !!kw && kw.split(' · ').includes(query)
-        score = !inName ? (kwExact ? 1 : 4) : id === query ? 0 : name === query ? 0 : name.startsWith(query) ? 1
-          : name.split(/[\s\-_/,()]+/).some((w) => w.startsWith(words[0])) ? 2 : 3
-      }
-      scored.push([score, p])
-    }
-    scored.sort((a, b) => a[0] - b[0] || (b[1].area_km2 ?? 0) - (a[1].area_km2 ?? 0) || a[1].name.localeCompare(b[1].name)
-      || a[1].collection.localeCompare(b[1].collection))
-    const hits = scored.map((s) => s[1])
-    return (opts.group ? groupHits(hits, await copyRank(opts.prefer)) : hits).slice(0, limit)
+    const hits = rankRows(rows, searchQuery(q), (p) =>
+      (!types.length || types.includes(nv(p.place_type))) && (!auths.length || auths.includes(nv(p.authority)))
+      && (!colls.size || colls.has(p.collection)) && (!geoms.length || geoms.includes(nv(p.geom_type ?? '')))
+      && !(bbox && p.bbox && !bboxIntersects(bbox, p.bbox)))
+    const out = opts.group ? groupHits(hits, await copyRank(opts.prefer)) : hits
+    return opts.keep ? out.filter((h) => opts.keep!(h)) : out
   }
 
   /**
@@ -478,7 +468,7 @@ export function createClient(initial: ClientConfig = {}) {
     return creditLine(parts)
   }
 
-  return { configure, listLayers, getLayer, displaySource, addLayer, removeLayer, loadIndex, search, samePlace, getPlace, identify, creditsFor }
+  return { configure, listLayers, getLayer, displaySource, addLayer, removeLayer, loadIndex, search, searchWithTotal, samePlace, getPlace, identify, creditsFor }
 }
 
 // the default client ----
@@ -491,6 +481,7 @@ export const addLayer = def.addLayer
 export const removeLayer = def.removeLayer
 export const loadIndex = def.loadIndex
 export const search = def.search
+export const searchWithTotal = def.searchWithTotal
 export const samePlace = def.samePlace
 export const getPlace = def.getPlace
 export const identify = def.identify
