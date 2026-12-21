@@ -303,7 +303,6 @@ export function gridSlot(spec: LayerSpec, source: SliceSource, opts: GridSlotOpt
     mount(m, beforeId, t0) {
       map = m
       t = t0
-      // tolerance 0: never drop a cell (CHANGELOG 0.4.2)
       m.addSource(ids.source, { type: 'geojson', tolerance: 0, data: { type: 'FeatureCollection', features: [] } })
       m.addLayer({ id: ids.layer, type: 'fill', source: ids.source,
         paint: { 'fill-color': gridFillColor({ range: domainNow() ?? [0, 1], ramp, classes }), 'fill-opacity': opts.opacity ?? 0.8,
