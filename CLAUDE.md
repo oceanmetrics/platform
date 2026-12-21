@@ -30,7 +30,12 @@ Rscript packages/status/fixtures/ecoidx/build_iea_sd_fixtures.R ~/Github/noaa-ie
 - **`iea-sd` is ported from ecoidx `PlotTimeSeries()`, not `plot_ts()`.** The recent window is the last `recent` rows
   (NA rows count), the SD is the sample SD, a change of exactly 1 SD is not a change.
 - **`places` is the gazetteer client** (moved from `oceanmetrics/places` `client/`); its tests serve `test/fixtures/`
-  over a local HTTP server.
+  over a local HTTP server. **The place search is one rule for every app** (places 0.7.0, `@oceanmetrics/places/search`,
+  no imports): `matchScore` tiers 0 exact id or name, 1 name prefix or a keyword equal to the query, 2 every word starts a
+  word, 3 substring, 4 keyword only, 5 one typo per word (`oneEdit`, `nearWord`), the larger place first within a tier;
+  the rows normalised once per loaded index. `client.search()` ranks by it, `searchWithTotal()` adds the count (after
+  grouping and `keep`, before `limit`); Places reads its rows by range and calls `rankRows` itself. A ranking change is
+  made here, never in an app.
 - **The one sanctuary collection has one alias, `@oceanmetrics/places/alias`** (places 0.6.0; a module with no imports):
   the sanctuaries are the collection `noaa_sanctuaries` with ids `ONMS:<CODE>`, and the legacy `places` / `NMS:<CODE>`
   are read as them (`canonicalPlaceId`, `canonicalColl`, `samePlaceId`, `sameColl`). `catalog` depends on `places` for
@@ -89,7 +94,7 @@ Rscript packages/status/fixtures/ecoidx/build_iea_sd_fixtures.R ~/Github/noaa-ie
   alone; each a button that moves the date with the same `om-timebar-change`), plus the host's bookmarks (`marks`, JSON,
   at most 20; `no-marks` turns off the three defaults only). A new package's first publish is by hand (docs/publishing.md
   "A new package").
-- **`places-ui` is the place picker** (0.2.0): `<om-place-picker>`, framework-free in Shadow DOM like `nav`, lifted from the
+- **`places-ui` is the place picker** (0.3.0): `<om-place-picker>`, framework-free in Shadow DOM like `nav`, lifted from the
   Atlas's place picker (collections by theme, one search folded by place, a collection's table, the 50-place cap, the phone
   sheet). It reads the gazetteer only through `@oceanmetrics/places` (`import()`ed, so the entry stays small; the places index
   on first need) and reads old ids and slugs through `@oceanmetrics/places/alias`. Selection in as `value`, out as
@@ -100,7 +105,8 @@ Rscript packages/status/fixtures/ecoidx/build_iea_sd_fixtures.R ~/Github/noaa-ie
   `coll:<slug>` entry and one chip; `selectionByCollection`, `byCollection` on the change event), `bindPickerMap` options
   `addLayers: false` (the host adds the layers from `onstyle`) and `fit: false`, and the chips before the `actions` slot
   (parts `chips`, `chip`). Its plain rules (`hitWords`, `collectionOf`, `authorityGroups`, `filterChooser`) are also used
-  by Places without the element.
+  by Places without the element. Since 0.3.0 its search says "N of total" through `searchWithTotal`, and `bindPickerMap`
+  lights every place of a whole collection (`coll:<slug>`, `litIds`).
 - **`metric-card` is a metric card for other sites** (0.1.0): `<om-metric-card place metric>`, framework-free in Shadow DOM.
   It reads the published Dashboards catalog through `@oceanmetrics/catalog/indicators` (`import()`ed, once per base for every
   card of a page) and shows the catalog's own card (`cardsFor`, `pickRow`, `absenceText` of `/cards`) with
