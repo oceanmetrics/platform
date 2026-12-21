@@ -1,7 +1,7 @@
 # CLAUDE.md
 
 Guidance for Claude Code in `oceanmetrics/platform`: the shared TypeScript packages of the Ocean Metrics platform
-(`@oceanmetrics/places`, `status`, `map`, `catalog`, `engine`, `nav`, `timebar`, `places-ui`) as npm workspaces under `packages/`. Apps import these packages
+(`@oceanmetrics/places`, `status`, `map`, `catalog`, `engine`, `nav`, `timebar`, `places-ui`, `metric-card`) as npm workspaces under `packages/`. Apps import these packages
 and never each other. Until the first publish on Day 5 (2026-10-26) the apps link to this checkout as
 `file:../platform/packages/<name>`; the packages export from `dist/`, so run `npm run build` before an app uses them.
 Publishing is the `publish` workflow (npm trusted publishing, `docs/publishing.md`); the token route,
@@ -90,6 +90,12 @@ Rscript packages/status/fixtures/ecoidx/build_iea_sd_fixtures.R ~/Github/noaa-ie
   `om-place-picker-change` (cancelable). The map is optional: a `map` slot, and `/map` `bindPickerMap` on a MapLibre map the
   host passes in (MapLibre never imported). The rules are pure in `rules.ts`, colours only in `tokens.ts`; the element tests
   run in happy-dom, with the real places client over `packages/places/test/fixtures/fx_alias`.
+- **`metric-card` is a metric card for other sites** (0.1.0): `<om-metric-card place metric>`, framework-free in Shadow DOM.
+  It reads the published Dashboards catalog through `@oceanmetrics/catalog/indicators` (`import()`ed, once per base for every
+  card of a page) and shows the catalog's own card (`cardsFor`, `pickRow`, `absenceText` of `/cards`) with
+  `@oceanmetrics/status`'s words: it never computes a status. The status glyphs come from the brand kit's sprite
+  (`packages/metric-card/scripts/glyphs.mjs`, as nav's), never typed by hand. A package, not a catalog subpath: catalog stays
+  DOM-free and at its budget.
 - **`workers/alerts/` is the `om-alerts` Worker** (a workspace, not a package: private, never published): the email
   alerts over the indicators change files, filtered by `@oceanmetrics/catalog/report` (the rules the Report view
   expands). Its tests run in workerd (`@cloudflare/vitest-plugin`) from its own `npm test`, which the root `npm test`

@@ -1,0 +1,69 @@
+{
+  "name": "@oceanmetrics/metric-card",
+  "version": "0.1.0",
+  "description": "one Ocean Metrics metric for one place, for any web page: a framework-free <om-metric-card> custom element with the last value, its status relative to the place's own record, a sparkline, the data-through date, the citation and a link back to Dashboards, read from the published catalog",
+  "keywords": [
+    "ocean",
+    "metrics",
+    "custom-element",
+    "web-component",
+    "embed"
+  ],
+  "homepage": "https://github.com/oceanmetrics/platform/tree/main/packages/metric-card#readme",
+  "bugs": {
+    "url": "https://github.com/oceanmetrics/platform/issues"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/oceanmetrics/platform.git",
+    "directory": "packages/metric-card"
+  },
+  "license": "MIT",
+  "publishConfig": {
+    "access": "public"
+  },
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./define": {
+      "types": "./dist/define.d.ts",
+      "default": "./dist/define.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "dist",
+    "src",
+    "!src/**/*.test.ts",
+    "README.md",
+    "CHANGELOG.md",
+    "LICENSE"
+  ],
+  "sideEffects": [
+    "./dist/define.js",
+    "./src/define.ts"
+  ],
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "prepack": "npm run build",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run --root ../.. packages/metric-card",
+    "glyphs": "node scripts/glyphs.mjs"
+  },
+  "dependencies": {
+    "@oceanmetrics/catalog": "^0.8.0",
+    "@oceanmetrics/places": "^0.6.0",
+    "@oceanmetrics/status": "^0.1.1"
+  },
+  "devDependencies": {
+    "happy-dom": "20.14.6"
+  }
+}
