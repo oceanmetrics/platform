@@ -1,0 +1,157 @@
+// @vitest-environment happy-dom
+// the map binding (`@oceanmetrics/places-ui/map`): the style rules (lifted from the Atlas's mapStyle.ts with their tests)
+// and bindPickerMap over a fake map that records what it is told, wired to a real <om-place-picker>
+import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import { OmPlacePicker, collectionOf, definePlacePicker } from '../src/index.js'
+import {
+  PICKER_CIRCLE_ID, PICKER_FILL_ID, PICKER_LINE_ID, PICKER_SOURCE_ID, bindPickerMap, hitQueries, paintOf, pickerHitLayerId, pickerLayers,
+  pickerSource, placeOfFeatures, specOf, stateChanges,
+} from '../src/map.js'
+import type { PickerMapLike } from '../src/map.js'
+import { MAP_COLORS } from '../src/tokens.js'
+import { layer, row, stubClient } from './fixtures.js'
+
+beforeAll(() => { vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} }); definePlacePicker() })
+beforeEach(() => { document.body.innerHTML = '' })
+const flush = async () => { for (let i = 0; i < 20; i++) await Promise.resolve() }
+
+describe('the style rules', () => {
+  const spec = { pmtiles: 'https://fx.test/s/places.pmtiles', sourceLayer: 's', kind: 'polygon' as const }
+  const paint = { line: '#111111', fill: '#222222', chosen: '#333333', hover: '#444444' }
+  it('specOf: a vector collection\'s tiles; a raster or derived layer draws nothing of ours', () => {
+    expect(specOf(collectionOf(layer('s')))).toEqual({ pmtiles: 'https://fx.test/s/places.pmtiles', sourceLayer: 's', kind: 'polygon' })
+    expect(specOf(collectionOf(layer('mr_eez', { kind: 'raster', pmtiles: null, source_layer: null })))).toBeNull()
+    expect(specOf(null)).toBeNull()
+  })
+  it('paintOf: the collection\'s own colours at rest, else the brand\'s; the scheme\'s chosen and hover; the host\'s overrides last', () => {
+    expect(paintOf({ paint: { line: '#a85f00', fill: '#e08a1e' } }, 'light')).toEqual({ line: '#a85f00', fill: '#e08a1e', chosen: MAP_COLORS.light.chosen, hover: MAP_COLORS.light.hover })
+    expect(paintOf({ paint: null }, 'dark', { chosen: '#ff0000' })).toEqual({ ...MAP_COLORS.dark, chosen: '#ff0000' })
+  })
+  it('pickerSource: the PMTiles through pmtiles://, a feature\'s place_id its id', () => {
+    expect(pickerSource(spec)).toEqual({ type: 'vector', url: 'pmtiles://https://fx.test/s/places.pmtiles', promoteId: { s: 'place_id' } })
+  })
+  it('pickerLayers: a fill under a line for areas, a line for lines, circles for points; colours by feature state', () => {
+    expect(pickerLayers(spec, paint).map((l) => l.id)).toEqual([PICKER_FILL_ID, PICKER_LINE_ID])
+    expect(pickerLayers({ ...spec, kind: 'line' }, paint).map((l) => l.id)).toEqual([PICKER_LINE_ID])
+    expect(pickerLayers({ ...spec, kind: 'point' }, paint).map((l) => l.id)).toEqual([PICKER_CIRCLE_ID])
+    const fill = pickerLayers(spec, paint)[0] as { paint: Record<string, unknown> }
+    expect(fill.paint['fill-color']).toEqual(['case', ['boolean', ['feature-state', 'on'], false], '#333333', '#222222'])
+  })
+  it('pickerHitLayerId: the fill of an area, the line of a line, the circle of a point', () => {
+    expect(['polygon', 'line', 'point'].map((k) => pickerHitLayerId(k as 'polygon'))).toEqual([PICKER_FILL_ID, PICKER_LINE_ID, PICKER_CIRCLE_ID])
+  })
+  it('hitQueries: the point, then a box of slack about it; a line starts with the box; always arrays', () => {
+    expect(hitQueries({ x: 10, y: 20 }, 'polygon')).toEqual([[10, 20], [[5, 15], [15, 25]]])
+    expect(hitQueries({ x: 10, y: 20 }, 'line')).toEqual([[[5, 15], [15, 25]]])
+    expect(hitQueries({ x: 10, y: 20 }, 'point', 0)).toEqual([[10, 20]])
+  })
+  it('placeOfFeatures: the first feature with a place_id', () => {
+    expect(placeOfFeatures([{ properties: {} }, { properties: { place_id: 'A:1', name: 'Alpha' } }])).toEqual({ id: 'A:1', name: 'Alpha' })
+    expect(placeOfFeatures([{ properties: { place_id: 'B:2' } }])).toEqual({ id: 'B:2', name: '' })
+    expect(placeOfFeatures([{ properties: null }])).toBeNull()
+  })
+  it('stateChanges: what to switch on and off', () => {
+    expect(stateChanges(new Set(['A', 'B']), new Set(['B', 'C']))).toEqual({ on: ['C'], off: ['A'] })
+  })
+})
+
+// a map that keeps its sources, layers and feature states, and lets a test fire its events
+function fakeMap(hits: Record<string, unknown>[] = []) {
+  const sources = new Map<string, unknown>(), layers: string[] = [], states = new Map<string, Record<string, unknown>>()
+  const handlers = new Map<string, Set<(e: any) => void>>()
+  const fits: unknown[] = []
+  const map: PickerMapLike & { fire(t: string, e?: unknown): void } = {
+    getSource: (id) => sources.get(id),
+    addSource: (id, spec) => sources.set(id, spec),
+    removeSource: (id) => sources.delete(id),
+    getLayer: (id) => (layers.includes(id) ? { id } : undefined),
+    addLayer: (spec) => layers.push(spec.id),
+    removeLayer: (id) => layers.splice(layers.indexOf(id), 1),
+    setFeatureState: (t, s) => states.set(String(t.id), { ...states.get(String(t.id)), ...s }),
+    queryRenderedFeatures: () => hits.map((properties) => ({ properties })),
+    on: (t, fn) => { if (!handlers.has(t)) handlers.set(t, new Set()); handlers.get(t)!.add(fn) },
+    off: (t, fn) => handlers.get(t)?.delete(fn),
+    fitBounds: (b) => fits.push(b),
+    getCanvas: () => ({ style: { cursor: '' } }),
+    fire: (t, e = {}) => { for (const fn of handlers.get(t) ?? []) fn(e) },
+  }
+  return { map, sources, layers, states, handlers, fits }
+}
+
+const LAYERS = [layer('noaa_sanctuaries', { title: 'Sanctuaries', place_type: 'protected_area', n: 2 })]
+const ROWS = [
+  row('ONMS:FKNMS', 'Florida Keys', 'noaa_sanctuaries', { bbox: [-83, 24, -80, 26] }),
+  row('ONMS:CINMS', 'Channel Islands', 'noaa_sanctuaries', { bbox: [-121, 33, -119, 35] }),
+]
+async function picker(attrs: Record<string, string> = {}): Promise<OmPlacePicker> {
+  const el = document.createElement('om-place-picker') as OmPlacePicker
+  for (const [k, v] of Object.entries(attrs)) el.setAttribute(k, v)
+  el.client = stubClient(LAYERS, ROWS)
+  document.body.append(el)
+  await flush()
+  return el
+}
+
+describe('bindPickerMap', () => {
+  it('draws the collection shown, frames its places once, and marks the picker `mapped` until destroy()', async () => {
+    const el = await picker({ theme: 'light' })
+    const f = fakeMap()
+    const b = bindPickerMap(el, f.map)
+    expect(el.hasAttribute('mapped')).toBe(true)
+    expect(f.layers).toEqual([])
+    el.open('noaa_sanctuaries')
+    await flush()
+    expect(f.layers).toEqual([PICKER_FILL_ID, PICKER_LINE_ID])
+    expect(f.sources.get(PICKER_SOURCE_ID)).toEqual(pickerSource({ pmtiles: 'https://fx.test/noaa_sanctuaries/places.pmtiles', sourceLayer: 'noaa_sanctuaries', kind: 'polygon' }))
+    expect(f.fits).toEqual([[[-121, 24], [-80, 35]]])
+    el.showChooser()
+    expect(f.layers).toEqual([])
+    b.destroy()
+    expect(el.hasAttribute('mapped')).toBe(false)
+    expect([...f.handlers.values()].every((s) => s.size === 0)).toBe(true)
+  })
+  it('the selection is lit by feature state, whoever changed it (a tick, or the host\'s `value`)', async () => {
+    const el = await picker({ collection: 'noaa_sanctuaries' })
+    const f = fakeMap()
+    bindPickerMap(el, f.map)
+    await flush()
+    el.toggle('ONMS:FKNMS')
+    await flush()
+    expect(f.states.get('ONMS:FKNMS')).toEqual({ on: true })
+    el.setAttribute('value', 'ONMS:CINMS')
+    await flush()
+    expect([f.states.get('ONMS:FKNMS'), f.states.get('ONMS:CINMS')]).toEqual([{ on: false }, { on: true }])
+  })
+  it('a click on a place chooses it; the place under the pointer lights its row and its feature', async () => {
+    const el = await picker({ collection: 'noaa_sanctuaries' })
+    const f = fakeMap([{ place_id: 'ONMS:CINMS', name: 'Channel Islands' }])
+    bindPickerMap(el, f.map)
+    await flush()
+    f.map.fire('mousemove', { point: { x: 5, y: 5 } })
+    expect(f.states.get('ONMS:CINMS')).toEqual({ hover: true })
+    expect((el.shadowRoot!.querySelector('tr.hov') as HTMLElement).dataset.id).toBe('ONMS:CINMS')
+    f.map.fire('click', { point: { x: 5, y: 5 } })
+    expect(el.value).toEqual(['ONMS:CINMS'])
+    f.map.fire('mouseout')
+    expect(f.states.get('ONMS:CINMS')).toMatchObject({ hover: false })
+  })
+  it('a click on a place of the tiles the list does not hold is not chosen', async () => {
+    const el = await picker({ collection: 'noaa_sanctuaries' })
+    const f = fakeMap([{ place_id: 'ONMS:ELSEWHERE' }])
+    bindPickerMap(el, f.map)
+    await flush()
+    f.map.fire('click', { point: { x: 5, y: 5 } })
+    expect(el.value).toEqual([])
+  })
+  it('"Show on the map" frames a row\'s place; a new style gets the picker\'s layers back', async () => {
+    const el = await picker({ collection: 'noaa_sanctuaries' })
+    const f = fakeMap()
+    bindPickerMap(el, f.map)
+    await flush()
+    ;(el.shadowRoot!.querySelector('[data-a=show][data-id="ONMS:FKNMS"]') as HTMLElement).click()
+    expect(f.fits.at(-1)).toEqual([[-83, 24], [-80, 26]])
+    f.sources.clear(); f.layers.length = 0
+    f.map.fire('styledata')
+    expect(f.layers).toEqual([PICKER_FILL_ID, PICKER_LINE_ID])
+  })
+})
