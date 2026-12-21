@@ -100,14 +100,26 @@ hand, as the six did with their `0.0.0-stage` placeholders, then the workflow pu
    `npm whoami` does not say your user):
    ```sh
    cd packages/timebar                               # and again with packages/places-ui, packages/metric-card
-   npm version 0.0.0-stage --no-git-tag-version      # the placeholder only: do not commit this change
-   npm publish --access public --tag stage --otp <code>
-   git checkout package.json
+   npm version 0.0.1-stage --no-git-tag-version      # the placeholder only: do not commit this change
+   npm publish --access public --tag stage           # npm prints an "Authenticate your account at" link
+   git checkout -- . && cd ../..                     # package.json and the root package-lock.json
    ```
-   `--tag stage` keeps `latest` free for 0.1.0. `scripts/publish-check.mjs` reads `0.0.0-stage` as below every release.
-2. npmjs.com -> `@oceanmetrics/timebar` (then `places-ui`, `metric-card`) -> Settings -> Publishing access: add the trusted publisher with the four fields of
-   step 2 above (`oceanmetrics`, `platform`, `publish.yml`, `npm`), and set "Require two-factor authentication and
-   disallow tokens" as on the others.
+   **`0.0.1-stage`, not `0.0.0-stage`:** since 2026-12-21 npm refuses `0.0.0-stage` on a new package (403 "You cannot
+   publish using the version"); the six older packages keep theirs. `--tag stage` is kept, but npm tags the first
+   version of a package `latest` too, until 0.1.0 takes it. `scripts/publish-check.mjs` compares versions, so any
+   `0.0.x-stage` is below every release.
+   **The 2FA link lasts about 18 s:** with a passkey or security key (no authenticator code), npm prints a link and polls
+   it about 95 times, then fails with 404 on `/-/v1/done`. Cmd-click the link as soon as it prints (never ENTER on the
+   mini: that opens a browser there) and approve at once; on a 404, run the step again. With an authenticator, pass
+   `--otp <code>` instead.
+2. The trusted publisher and the 2FA rule, from the same login (npm 11.10 or later; each prints a 2FA link):
+   ```sh
+   npm trust github @oceanmetrics/timebar --file publish.yml --repo oceanmetrics/platform --env npm --allow-publish --yes
+   npm access set mfa=publish @oceanmetrics/timebar  # "Require two-factor authentication and disallow tokens"
+   ```
+   or on npmjs.com -> the package -> Settings -> Publishing access, with the four fields of step 2 above. A second
+   `npm trust github` on a package that has one answers 409. Then `npm logout`, so no token stays in `~/.npmrc`.
+   Done 2026-12-21 for `timebar`, `places-ui` and `metric-card` (`0.0.1-stage`).
 3. Run `publish` with `package: timebar` (then `places-ui`, `metric-card`), `dry-run` true, then false, and approve: 0.1.0
    goes out with provenance. `places-ui` depends on `@oceanmetrics/places` `^0.6.0` and `metric-card` on `@oceanmetrics/catalog`
    `^0.8.0`, `places` `^0.6.0` and `status` `^0.1.1`, all on npm already (`changed` publishes in dependency order).
