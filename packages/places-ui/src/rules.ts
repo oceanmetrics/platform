@@ -601,19 +601,27 @@ const canonicalRow = <T extends { place_id: string; collection: string }>(r: T):
   r.collection === LEGACY_SANCTUARIES_COLL ? { ...r, place_id: canonicalPlaceId(r.place_id), collection: SANCTUARIES_COLL } : r
 
 /**
+ * whether the picker offers a hit (the copy the client shows): its collection is offered (a legacy sanctuary row read as its
+ * canonical one) and its kind of place is one of `kinds` (a row of no geometry type passes). `foldHits` keeps these, and the
+ * picker passes it to the client's `searchWithTotal` as `keep`, so the total counts the places the picker would show.
+ */
+export function offersHit(h: Pick<IndexPlace, 'collection' | 'geom_type'>, offered: ReadonlySet<string>, kinds?: readonly PlaceKind[]): boolean {
+  const k = kinds?.length ? kinds : DEFAULT_KINDS
+  return offered.has(canonicalColl(h.collection)) && (h.geom_type === null || k.includes(kindOf(h.geom_type)))
+}
+
+/**
  * Index hits (grouped by the client: `search(q, { group: true, prefer: preferFor(offered) })`, so a place's offered copy
  * leads its group and the others are in `also`) -> one hit per place: a legacy sanctuary row is read as its canonical row,
  * so the same sanctuary is never offered twice nor under its old id; a hit whose copy is not offered, or not of one of
  * `kinds`, is left out; one hit per place id; at most `limit`.
  */
 export function foldHits(rows: readonly IndexPlace[], opts: { limit: number; offered: ReadonlySet<string>; kinds?: readonly PlaceKind[] }): PlaceHit[] {
-  const kinds = opts.kinds?.length ? opts.kinds : DEFAULT_KINDS
   const seen = new Set<string>()
   const out: PlaceHit[] = []
   for (const raw of rows) {
+    if (!offersHit(raw, opts.offered, opts.kinds)) continue
     const h = canonicalRow(raw)
-    if (!opts.offered.has(h.collection)) continue
-    if (h.geom_type !== null && !kinds.includes(kindOf(h.geom_type))) continue
     if (seen.has(h.place_id)) continue
     seen.add(h.place_id)
     const also = new Map<string, { id: string; collection: string }>()
@@ -660,10 +668,21 @@ export function hitWords(hit: Pick<PlaceHit, 'placeType' | 'collection' | 'areaK
   }
 }
 
-/** what the search says: "4 places · 2 collections", "No place or collection matches." */
-export function foundWords(places: number, collections: number): string {
+/**
+ * how many places a search found in all, for "8 of 250 places": the client's `total` (a client without `searchWithTotal`
+ * gives null) when the hits shown fill `limit`; when they do not, every hit is shown and the shown are the total.
+ */
+export const searchTotal = (shown: number, limit: number, total: number | null | undefined): number | null =>
+  total == null ? null : shown < limit ? shown : Math.max(shown, total)
+
+/**
+ * what the search says: "4 places · 2 collections", "8 of 250 places · 1 collection" when `total` (searchTotal) is more
+ * than the places shown, "No place or collection matches."
+ */
+export function foundWords(places: number, collections: number, total: number | null = null): string {
   if (!places && !collections) return 'No place or collection matches.'
-  const p = `${n(places)} ${places === 1 ? 'place' : 'places'}`
+  const all = total !== null && total > places ? total : places
+  const p = `${all > places ? `${n(places)} of ${n(all)}` : n(places)} ${all === 1 ? 'place' : 'places'}`
   const c = `${n(collections)} ${collections === 1 ? 'collection' : 'collections'}`
   return places && collections ? `${p} · ${c}` : places ? p : c
 }

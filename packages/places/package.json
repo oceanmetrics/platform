@@ -1,6 +1,6 @@
 {
   "name": "@oceanmetrics/places",
-  "version": "0.6.0",
+  "version": "0.7.0",
   "description": "client for the Ocean Metrics places gazetteer: layers manifest, MapLibre layers from PMTiles, parquet search and lookups, credits",
   "keywords": [
     "ocean",
@@ -34,6 +34,10 @@
     "./alias": {
       "types": "./dist/alias.d.ts",
       "default": "./dist/alias.js"
+    },
+    "./search": {
+      "types": "./dist/search.d.ts",
+      "default": "./dist/search.js"
     }
   },
   "dependencies": {

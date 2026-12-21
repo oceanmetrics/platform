@@ -31,6 +31,7 @@ const ROOT = new URL('../packages/', import.meta.url).pathname
 // catalog 0.7.0: 14_738 on 2026-12-19: /report compares rules, ids and slugs in canonical form (the one sanctuary collection;
 // the alias itself is @oceanmetrics/places/alias, a dependency and not counted), budget unchanged, 262 B left.
 // places 0.6.0: 14_000 on 2026-12-19 (12_492 at 0.5.2): dist/alias.js and the client's fallback to a canonical id or slug, budget unchanged.
+// places 0.7.0: 15_867 on 2026-12-21: dist/search.js (the places page's search rules, one typo, the total), budget unchanged.
 // nav: 7_776 on 2026-10-23 (0.1.0: the element, its stylesheet, the theme file, the rules, the mark and three glyphs,
 // comments counted), so 12_000; what a page fetches is the bundled line below (4_947, the 6 kB target).
 // nav 0.2.0: 9_367 on 2026-10-23 (the analytics loader ga.js lands; define 5_793), budget unchanged.
@@ -42,6 +43,7 @@ const ROOT = new URL('../packages/', import.meta.url).pathname
 // lines below (packages/places-ui/README.md "Size").
 // places-ui 0.2.0: 29_928 on 2026-12-21 (the start entry, the drawn marks, the fallback, whole collections, the map binding's
 // addLayers and fit; define 14_307, map 2_671), budgets unchanged.
+// places-ui 0.3.0: 30_849 on 2026-12-21 (the search's total, a whole collection lit on the map; define 14_480, map 2_788), budgets unchanged.
 // metric-card: 8_623 on 2026-12-21 (0.1.0: the element, its stylesheet, the theme file, the glyphs and the rules; the catalog and
 // status packages are dependencies and not counted), so 12_000; what a page fetches is the bundled line below.
 const BUDGET = { places: 18_000, status: 12_000, map: 48_000, catalog: 15_000, engine: 40_000, nav: 12_000, timebar: 30_000, 'places-ui': 36_000, 'metric-card': 12_000 }

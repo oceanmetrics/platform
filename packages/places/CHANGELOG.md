@@ -1,5 +1,37 @@
 # Changelog
 
+## 0.7.0 (2026-12-21)
+
+One place search for every app. The places page ranked its search by its own rules (match quality first, one typo
+allowed, audit PLC-08); this client, which the place picker `@oceanmetrics/places-ui` uses, ranked by older ones. The
+page's rules move here, with their tests, and `search()` uses them. Nothing is removed and the return types are kept.
+
+- **`search()` ranks by the places page's rules** (`src/search.ts`): 0 exact name or id; 1 name prefix, or a keyword that
+  is the whole query; 2 every word starts a word of the name; 3 substring; 4 keyword only; 5 **one typo** per word (a
+  word of 4 letters or more one edit from a word of the name or id, or from its start). Equal matches: the larger place
+  first, then the name. A word is split at `. ' ’ :` too. Every filter and option stays (`type`, `authority`,
+  `collection` with its legacy alias, `geomType`, `bbox`, `group`/`prefer`, `limit`).
+- **What a picker user notices:** a misspelt word now finds its place (`montery` finds Monterey Bay; 0.6.0 found
+  nothing); a word of 4 letters or more also brings near-misses at the end of the list, after every true match
+  (`reef` then lists a "Reed Point"); tier 2 now needs **every** word to start a word of the name, not the first word
+  alone, so `bay ter` ranks "Monterey Bay" as a substring match (3), after "Bay Point Terrace" (2), where 0.6.0 put the
+  larger "Monterey Bay" first; a word after an apostrophe or a dot starts a word (`neill` in "O'Neill Reef" is tier 2).
+- **Faster:** each row's text is normalised once per loaded index (a cache kept against the row objects, so `configure`
+  and a reloaded index normalise again), not again on every search; the query once per search; the typo test reads the
+  words in place. Over 50,000 rows a search takes 15 to 30 ms where it took 33 to 38 (README "search"); the first
+  search after the index loads pays for the cache (about 150 ms).
+- New **`searchWithTotal(q, opts)`** (default client and `createClient`): `{ hits, total }` (new type `SearchResult`),
+  `total` every hit `search` would return with no limit, one per place with `group: true`. For "8 of 1,340 places".
+- New **`SearchOptions.keep(hit)`**: a last filter, after grouping (it sees the copy shown, with the others in `also`)
+  and before `limit` and the total. The place picker counts only the places it offers with it.
+- New exports, the rules as plain functions with no network: `norm`, `oneEdit`, `nearWord`, `matchScore`, `searchQuery`,
+  `rankRows`, `byScore`, `WORD_SPLIT`, from the index and from the new subpath **`@oceanmetrics/places/search`** (no
+  imports). `groupHits` moves there too and is still exported from the index.
+- Tests: `test/search.test.ts`, the places page's `searchIndex.test.ts` rule and ranking tests as they were, run through
+  `client.search()` and `searchWithTotal()`, the regression "montery finds Monterey Bay", and the deliberate tier 2
+  change named. `test/searchBench.test.ts` times a search over 50,000 synthetic rows (skipped unless `OM_BENCH=1`).
+  No test of 0.6.0 changed.
+
 ## 0.6.0
 
 The gazetteer gets one sanctuary collection: `noaa_sanctuaries`, 18 places with ids `ONMS:<CODE>` (`ONMS:FKNMS`). It

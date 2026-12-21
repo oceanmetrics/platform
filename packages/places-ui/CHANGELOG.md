@@ -1,5 +1,29 @@
 # Changelog
 
+## 0.3.0 (2026-12-21)
+
+Takes `@oceanmetrics/places` 0.7.0 (the dependency is now `^0.7.0`): the one place search of every app, and its total.
+
+- The search hits are **ranked by the client's new rules**, the places page's: the best match first and one typo forgiven,
+  so `montery` finds Monterey Bay; a near-miss (`reef` and a "Reed Point") comes after every true match; a query whose
+  first word starts a word but whose other words do not now ranks below a place where every word starts a word (the
+  places package's CHANGELOG, 0.7.0, lists each change).
+- The search says **how many places match in all**: "8 of 250 places · 1 collection" (`foundWords(places, collections,
+  total)`), when the client has `searchWithTotal` (`@oceanmetrics/places` 0.7.0). It counts only the places the picker
+  would show (the collections it offers, the kinds it asks for: new rule `offersHit`, the client's `keep`), each once
+  however many collections hold it. A client without it (a host's own, or an older one) says "8 places", as before. The
+  picker has no "show more"; `limit` still sets how many hits it shows. New rule `searchTotal(shown, limit, total)`.
+  `PlacesClient.searchWithTotal` is optional.
+- Fix (the Atlas): **a whole collection is lit on the map.** `bindPickerMap` lit only the place ids of `value`, so a
+  collection chosen whole (`coll:<slug>`, `choose-all="collection"`) showed none of its places as chosen while every row
+  of the table was ticked. It now lights every place of the shown collection when `value` holds it whole, the same way
+  as ids (feature state `on`), in `addLayers: false` mode too, and a place dropped from it goes dark. New element method
+  `placeIds(slug)` (the ids of a collection's places, null until the index is read), optional in `PickerLike`; new rule
+  `litIds(value, shown, idsOf)`. The binding draws the states again when the picker's view says the collection's places
+  are read. An Atlas that sets `max` high to choose every place one by one can use `choose-all="collection"` instead.
+- Sizes: the entry 14,480 B gzip (14,307 at 0.2.0, budget 17,000), the map binding 2,788 (2,671, budget 3,500), the
+  package 30,849 (29,928, budget 36,000). No budget raised.
+
 ## 0.2.0 (2026-12-21)
 
 The five gaps the Atlas worked around when it adopted the element (atlas #17, Atlas 0.14.0), closed in the package so the
