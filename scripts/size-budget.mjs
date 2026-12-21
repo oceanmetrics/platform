@@ -8,6 +8,7 @@ import { NAV_BUNDLE_BUDGET, measureNav } from './nav-size.mjs'
 import { TIMEBAR_BUNDLE_BUDGET, measureTimebar } from './timebar-size.mjs'
 import { PLACES_UI_BUNDLE_BUDGET, PLACES_UI_MAP_BUDGET, measurePlacesUi, measurePlacesUiMap } from './places-ui-size.mjs'
 import { METRIC_CARD_BUNDLE_BUDGET, measureMetricCard } from './metric-card-size.mjs'
+import { CMEMS_BUNDLE_BUDGET, CMEMS_FILES, CMEMS_NODE_ONLY, measureCmems } from './cmems-size.mjs'
 
 const ROOT = new URL('../packages/', import.meta.url).pathname
 // bytes, gzip. measured on 2026-10-22 (places 11_708, status 7_997), set at about 1.5 times the measurement, rounded up.
@@ -43,8 +44,12 @@ const ROOT = new URL('../packages/', import.meta.url).pathname
 const BUDGET = { places: 18_000, status: 12_000, map: 48_000, catalog: 15_000, engine: 40_000, nav: 12_000, timebar: 30_000, 'places-ui': 36_000, 'metric-card': 12_000 }
 
 // files a browser never loads, left out of a package's measure: catalog's validator (ajv) and CLI are Node only,
-// reached through the @oceanmetrics/catalog/validate subpath and the om-catalog bin, never from the package index
-const NODE_ONLY = { catalog: /^(validate|cli)[^/]*\.js$/ }
+// reached through the @oceanmetrics/catalog/validate subpath and the om-catalog bin, never from the package index;
+// map's cmemsBuild.js is the generator of its catalog (scripts/cmems-catalog.mjs)
+const NODE_ONLY = { catalog: /^(validate|cli)[^/]*\.js$/, map: CMEMS_NODE_ONLY }
+// files of a subpath measured on its own line below, left out of the package's: map's `./cmems` (0.4.0), never
+// imported by the package index
+const OWN_LINE = { map: CMEMS_FILES }
 
 const jsFiles = dir => readdirSync(dir, { withFileTypes: true }).flatMap(e =>
   e.isDirectory() ? jsFiles(join(dir, e.name)) : e.name.endsWith('.js') ? [join(dir, e.name)] : [])
@@ -53,8 +58,8 @@ let over = false
 for (const [name, max] of Object.entries(BUDGET)) {
   const dist = join(ROOT, name, 'dist')
   if (!existsSync(dist)) throw new Error(`size budget: ${dist} not found; run npm run build first`)
-  const skip = NODE_ONLY[name]
-  const files = jsFiles(dist).filter(f => !(skip && skip.test(f.slice(dist.length + 1)))).sort()
+  const skips = [NODE_ONLY[name], OWN_LINE[name]].filter(Boolean)
+  const files = jsFiles(dist).filter(f => !skips.some(skip => skip.test(f.slice(dist.length + 1)))).sort()
   const got = gzipSync(Buffer.concat(files.map(f => readFileSync(f))), { level: 9 }).length
   const ok = got <= max
   over ||= !ok
@@ -66,6 +71,12 @@ const w = await measureH3Worker()
 const wok = w.gzip <= H3_WORKER_BUDGET
 over ||= !wok
 console.log(`${wok ? 'ok  ' : 'OVER'} ${'map/h3-worker'.padEnd(8)} ${String(w.gzip).padStart(6)} B gzip (budget ${H3_WORKER_BUDGET} B, one chunk bundled and minified)`)
+
+// the Copernicus Marine kind, bundled (src/cmems.ts alone, minified): what an app fetches for `@oceanmetrics/map/cmems`
+const cm = await measureCmems()
+const cmok = cm.gzip <= CMEMS_BUNDLE_BUDGET
+over ||= !cmok
+console.log(`${cmok ? 'ok  ' : 'OVER'} ${'map/cmems'.padEnd(8)} ${String(cm.gzip).padStart(6)} B gzip (budget ${CMEMS_BUNDLE_BUDGET} B, the entry bundled and minified; its ${cm.files} dist files ${cm.distGzip} B, left out of the map line)`)
 
 // the bar, bundled (define.ts alone, minified): what a page fetches for <om-nav>
 const n = await measureNav()

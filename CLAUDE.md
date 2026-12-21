@@ -60,7 +60,10 @@ Rscript packages/status/fixtures/ecoidx/build_iea_sd_fixtures.R ~/Github/noaa-ie
   its own size line). It never
   imports `maplibre-gl` at run time (the app passes its module to `setupMapLibre`; types only elsewhere), so tests run
   without MapLibre; the COG protocol loads lazily and the h3 tile builder runs in MapLibre's worker
-  (`@oceanmetrics/map/h3-worker`). The spike conditions are tests: geojson-vt `tolerance: 0`, the antimeridian unwrap on
+  (`@oceanmetrics/map/h3-worker`). Since 0.4.0 the `cmems` kind (Copernicus Marine's own WMTS tiles, moved in from the
+  Dashboards viewer) is its own entry, `@oceanmetrics/map/cmems`, with its own size line; its catalog (`src/cmemsCatalog.ts`,
+  the layers offered and `GRID_TO_CMEMS`, the tile equivalent of each removed USF IMaRS ERDDAP grid) is generated from the
+  capabilities and product STAC (`npm run cmems:catalog -w packages/map`), never typed. The spike conditions are tests: geojson-vt `tolerance: 0`, the antimeridian unwrap on
   `fixtures/h3/crossing55.json`, the 3857 guard, legends from STAC only. The basemap tiers come from
   `scripts/basemap/build_gebco.sh`.
 - **`engine` is the browser engine** (0.1.1): erddap-places' `gridMask`, `wkb`, `placeLobes`, `erddap`, `extent`, `fetchRetry`,

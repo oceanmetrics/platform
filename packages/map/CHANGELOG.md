@@ -1,5 +1,40 @@
 # Changelog
 
+## 0.4.0 (2026-12-21)
+
+Copernicus Marine's own WMTS tiles become a kind of the package, and replace the ten grids USF IMaRS's ERDDAP re-served
+from Copernicus Marine until it removed every `cmems_*` dataset (each now answers ERDDAP's 404 "Currently unknown
+datasetID"). README "Copernicus Marine tiles".
+
+- New entry `@oceanmetrics/map/cmems`: the `cmems` kind moved in from the Dashboards viewer (`cmemsKind.ts`,
+  `cmemsLayer.ts`, `cmemsWmts.ts`, `cmemsChoices.ts`, 2026-12-20), framework-free and without a run-time maplibre-gl
+  import: `cmemsKind` (the `SlotFactory`) and `cmemsSlot(spec, opts)`, the rules (`pickDataset`, `monthOf`, `moveLine`,
+  `tileMaxZoom`, `scaleText`, `cmemsLegendLine`, `clickLine`, `cmemsCredit` ...), the requests (`capabilitiesUrl`,
+  `layersOf`, `tileTemplate`, `legendUrl`, `legendRamp`, `featureInfoUrl`, `featureValue`, `cmemsProblem`) and the choices
+  (`cmemsChoices`, `withCmemsChoices`, `cmemsLayerOf`, `cmemsKey`, `isCmemsLayer`, `SERVER_DRAWN_LINE`). No rule dropped.
+- New: 30 layers (11 before) of four global products: the multi-year Physics Reanalysis and Biogeochemistry Hindcast, and
+  the Physics and Biogeochemistry Analysis and Forecast (`CMEMS_PRODUCTS`, `CMEMS_VARIABLES`). Added: sea ice
+  concentration, thickness, velocity, albedo, age, speed, surface temperature and snow thickness, silicate, iron,
+  phytoplankton carbon, surface CO2, dissolved inorganic carbon, alkalinity, zooplankton, Kd, sea floor pressure and
+  salinity.
+- New: `GRID_TO_CMEMS` (`grid:<removed dataset>:<variable>` -> `cmems:<dataset>:<variable>`, all 30 variables of the ten
+  grids, none without an equivalent) and `gridToCmems(key)` (an `erddap:` key reads as `grid:`; a key without a variable
+  opens the grid's only one), so an old link or menu entry opens the tile equivalent.
+- New: depths. `cmemsSlot(spec, { depth })` and `update({ t, depth })` draw a 3-D variable at the listed level nearest a
+  depth (`ELEVATION=`), `depths()` lists them, `level()` says "at 1062 m depth"; `nearestElevation`, `levelOf`.
+- New: titles, units, standard names and levels come from the capabilities (`VariableInformation`), the product titles
+  and DOIs from Copernicus Marine's product STAC: `src/cmemsCatalog.ts` is generated (`npm run cmems:catalog`,
+  `scripts/cmems-catalog.mjs`, `cmemsBuild.ts`), the units said by `unitText`.
+- Changed: `SlotKind` and `SLOT_KINDS` include `cmems`, so `parseLayerKey('cmems:<dataset>:<variable>')` parses (the
+  Dashboards viewer parsed it itself). `datasetRole` names an analysis-forecast dataset `anfc` (it was null). The
+  picker's labels are the capabilities' names with their units in words ("Temperature (°C)", was "Sea water temperature
+  (°C)"), grouped by product title; the slot's ids, its legend and its credit are as before.
+- Tests: every viewer test of the four modules, adapted; the capabilities reader on the real slice
+  (`fixtures/cmems/`, trimmed from the capabilities read 2026-12-21), the level and depth rules, the units, the
+  equivalence rule, `GRID_TO_CMEMS` in full, and the generated catalog against the slice.
+- Size: package 47 741 B (47 735 B at 0.3.5; the `./cmems` files left out of this line), the new `map/cmems` line
+  7 280 B bundled and minified (budget 11 000 B), the worker chunk unchanged.
+
 ## 0.3.5 (2026-10-23)
 
 The basemap archives are read from versioned keys the storage Worker can cache at the edge: a `v<digits>/` folder below a

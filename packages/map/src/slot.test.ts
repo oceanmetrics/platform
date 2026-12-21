@@ -13,6 +13,8 @@ describe('the layer key (layer=<kind>:<id>[:<variable>])', () => {
   })
   it('reads erddap: (indicators Day 6 links) as a deprecated alias of grid:, and writes it back as grid:', () => {
     expect(parseLayerKey('erddap:dhw_5km:CRW_SST')).toEqual({ kind: 'grid', id: 'dhw_5km', variable: 'CRW_SST' })
+    // 0.4.0: Copernicus Marine's WMTS tiles are a kind of the package (`@oceanmetrics/map/cmems`)
+    expect(parseLayerKey('cmems:cmems_mod_glo_phy_my_0.083deg_P1M-m:so')).toEqual({ kind: 'cmems', id: 'cmems_mod_glo_phy_my_0.083deg_P1M-m', variable: 'so' })
     expect(formatLayerKey(parseLayerKey('erddap:jplMURSST41mday') as LayerSpec)).toBe('grid:jplMURSST41mday')
   })
   it('refuses an unknown kind, a missing id, too many parts and odd characters', () => {
