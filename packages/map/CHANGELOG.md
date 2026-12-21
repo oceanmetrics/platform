@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.4.2 (2026-12-21)
+
+- **A grid slot's cells are never simplified away** (`gridSlot`: the GeoJSON source has `tolerance: 0`). MapLibre's
+  default tolerance (0.375 px) dropped every 0.05 degree cell of a place far from the frame at a national zoom, so
+  Papahanaumokuakea's slice was missing from the Dashboards' national map at zoom 2.6 and appeared one step in. Named
+  regression test in `grid.test.ts`.
+
 ## 0.4.1 (2026-12-21)
 
 - **`unitText` has a module of its own** (`src/cmemsUnits.ts`, no imports), still exported from `@oceanmetrics/map/cmems`;

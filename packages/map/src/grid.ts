@@ -303,7 +303,7 @@ export function gridSlot(spec: LayerSpec, source: SliceSource, opts: GridSlotOpt
     mount(m, beforeId, t0) {
       map = m
       t = t0
-      m.addSource(ids.source, { type: 'geojson', data: { type: 'FeatureCollection', features: [] } })
+      m.addSource(ids.source, { type: 'geojson', tolerance: 0, data: { type: 'FeatureCollection', features: [] } })
       m.addLayer({ id: ids.layer, type: 'fill', source: ids.source,
         paint: { 'fill-color': gridFillColor({ range: domainNow() ?? [0, 1], ramp, classes }), 'fill-opacity': opts.opacity ?? 0.8,
           ...(typeof opts.outline === 'string' ? { 'fill-outline-color': opts.outline } : {}) } },
