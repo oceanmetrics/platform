@@ -29,7 +29,7 @@ It reads the gazetteer through [`@oceanmetrics/places`](../places/) and holds no
 Lifted from the Atlas's place picker (`oceanmetrics/atlas` `src/lib/placePicker/` and its hosts, atlas #9 and #16), its
 rules with their tests. The Atlas uses it since Atlas 0.14.0 (atlas #17); 0.2.0 closes the five gaps it worked around there.
 
-MIT. ESM and TypeScript. Version 0.3.0 (see [CHANGELOG.md](CHANGELOG.md)).
+MIT. ESM and TypeScript. Version 0.3.1 (see [CHANGELOG.md](CHANGELOG.md)).
 
 ## Use
 
@@ -112,7 +112,7 @@ All bubble and cross the shadow boundary (`composed`).
 
 | slot | |
 | --- | --- |
-| `map` | a map element, laid out beside the table (above it on a phone) while a collection's places are shown |
+| `map` | a map element, laid out beside the table (above it on a phone) while a collection's places are shown: the height of the pane, the table scrolling beside it; on a phone a band above the table. Give it `width:100%;height:100%`; `--om-place-picker-map-height` and `--om-place-picker-map-band` set its height (Theming). |
 | `actions` | the host's own buttons in the footer (Apply, Cancel) |
 
 ## Whole collections
@@ -210,17 +210,31 @@ same role (`--bg-card`, `--text-muted`, `--link`, `--focus`, ...), then the bran
 with no tokens still reads right in both themes. Words read at 4.5:1 on the picker, the search box, a hovered row and the
 phone sheet in both themes, the focus ring at 3:1 (tested). Other properties: `--om-place-picker-height` (32rem),
 `--om-place-picker-font`, `--om-place-picker-z` (the sheet's z-index, 1000); `part`s: `picker`, `head`, `map`, `footer`,
-`chips`, `chip`. The drawn mark is the brand colour's words in a dashed outline; a whole collection's chip has a double outline
+`chips`, `chip`.
+
+The layout of a collection's places: the picker is `--om-place-picker-height` tall, and its places view fills it. Beside the
+table the map is the height of the pane (at least 16rem; a shorter picker scrolls the rest) and the table scrolls in its own
+box, its header and the pager in view. On a phone the pane scrolls, the map a band above the table. Two properties tune the
+map:
+
+| property | | default |
+| --- | --- | --- |
+| `--om-place-picker-map-height` | the map's height beside the table, at the top of the pane; never taller than the pane | the pane's height |
+| `--om-place-picker-map-band` | the band's height above the table on a phone | `clamp(8rem, 25dvh, 12rem)` |
+
+```css
+om-place-picker { --om-place-picker-height: min(36rem, 62dvh); --om-place-picker-map-height: 22rem; --om-place-picker-map-band: 10rem }
+``` The drawn mark is the brand colour's words in a dashed outline; a whole collection's chip has a double outline
 and bold words (both say it in words too).
 
 ## Size
 
 What a page fetches at once, bundled and minified (`scripts/places-ui-size.mjs`): 14.5 kB gzip (budget 17 kB) for the
 element, its stylesheet, the theme file, the rules and the alias (12.8 kB at 0.1.0; 0.2.0 adds the start entry, the drawn
-marks, the fallback and whole collections, 14.3 kB; 0.3.0 the search's total). The gazetteer client is a chunk of its own
-(99 kB gzip with hyparquet and its compressors, `@oceanmetrics/places`' own size), loaded on first need. The map binding is
-2.8 kB (budget 3.5 kB). The package's `dist` totals 30.8 kB with comments (budget 36 kB). No budget was raised for 0.2.0 or
-0.3.0.
+marks, the fallback and whole collections, 14.3 kB; 0.3.0 the search's total; 0.3.1 the split's layout, 14.5 kB). The
+gazetteer client is a chunk of its own (99 kB gzip with hyparquet and its compressors, `@oceanmetrics/places`' own size),
+loaded on first need. The map binding is 2.8 kB (budget 3.5 kB). The package's `dist` totals 31.0 kB with comments (budget
+36 kB). No budget was raised for 0.2.0, 0.3.0 or 0.3.1.
 
 ## Develop
 

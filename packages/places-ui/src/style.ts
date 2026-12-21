@@ -1,6 +1,9 @@
 // the picker's stylesheet (its shadow root). colours only through the --_<role> tokens of tokens.ts; no font is loaded (the
 // host's `--display` and `--mono` stacks when it has them, the system's otherwise). `.narrow` is the phone layout, set by
 // the element from its own width; `.full` the full-height sheet it takes on a phone while the search is in use.
+// a collection's places (`.places`) fill the body: the split (the map beside the table) is its `1fr` row, so the map is as
+// tall as the pane and the table scrolls in its own box (`.scroll`). on a phone the body scrolls, the map a band above the
+// table. 0.3.0 and before sized the split `calc(100% - 44px)` of a parent with no height: the map grew to the table's height.
 import { OVERLAY_SHADOW, TOKEN_CSS } from './tokens.js'
 
 export const STYLE = `
@@ -46,12 +49,13 @@ ul{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:2px
 .hname{font-weight:600;overflow-wrap:anywhere}
 .also{padding:0 8px 6px 32px;font-size:12px;color:var(--_muted)}
 .also summary{cursor:pointer;width:max-content;max-width:100%}
+.places{display:grid;grid-template-rows:auto minmax(16rem,1fr);height:100%}
 .top{display:flex;flex-wrap:wrap;align-items:center;gap:6px 12px;margin-bottom:8px}
 .coll{font-weight:600;color:var(--_strong)}
 .coll span{font-weight:400;color:var(--_muted)}
-.split{display:grid;grid-template-columns:minmax(0,1fr);gap:10px;min-height:0;height:calc(100% - 44px)}
+.split{display:grid;grid-template-columns:minmax(0,1fr);gap:10px;min-height:0}
 .with-map .split{grid-template-columns:minmax(0,1fr) minmax(0,1.1fr)}
-.map{position:relative;min-height:0;border:1px solid var(--_edge);border-radius:6px;overflow:hidden}
+.map{position:relative;min-height:0;height:var(--om-place-picker-map-height,auto);max-height:100%;border:1px solid var(--_edge);border-radius:6px;overflow:hidden}
 .map ::slotted(*){display:block;width:100%;height:100%}
 .list{display:grid;grid-template-rows:auto auto minmax(0,1fr) auto;gap:6px;min-height:0;min-width:0}
 .filt{display:flex;align-items:center;gap:10px}
@@ -90,7 +94,9 @@ thead th.area{text-align:right}
 .narrow button{min-height:40px}
 .narrow .chip button{min-width:40px}
 .narrow .chips{max-height:6.6rem}
-.narrow .with-map .split,.narrow.with-map .split{grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(8rem,30%) minmax(0,1fr)}
+.narrow .places{display:block;height:auto}
+.narrow.with-map .split{grid-template-columns:minmax(0,1fr)}
+.narrow .map{height:var(--om-place-picker-map-band,clamp(8rem,25dvh,12rem))}
 .narrow .area,.narrow .id,.narrow .hint{display:none}
 .narrow .under{display:block}
 .narrow input[type=checkbox]{width:22px;height:22px}

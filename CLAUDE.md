@@ -94,7 +94,7 @@ Rscript packages/status/fixtures/ecoidx/build_iea_sd_fixtures.R ~/Github/noaa-ie
   alone; each a button that moves the date with the same `om-timebar-change`), plus the host's bookmarks (`marks`, JSON,
   at most 20; `no-marks` turns off the three defaults only). A new package's first publish is by hand (docs/publishing.md
   "A new package").
-- **`places-ui` is the place picker** (0.3.0): `<om-place-picker>`, framework-free in Shadow DOM like `nav`, lifted from the
+- **`places-ui` is the place picker** (0.3.1): `<om-place-picker>`, framework-free in Shadow DOM like `nav`, lifted from the
   Atlas's place picker (collections by theme, one search folded by place, a collection's table, the 50-place cap, the phone
   sheet). It reads the gazetteer only through `@oceanmetrics/places` (`import()`ed, so the entry stays small; the places index
   on first need) and reads old ids and slugs through `@oceanmetrics/places/alias`. Selection in as `value`, out as
@@ -106,7 +106,11 @@ Rscript packages/status/fixtures/ecoidx/build_iea_sd_fixtures.R ~/Github/noaa-ie
   `addLayers: false` (the host adds the layers from `onstyle`) and `fit: false`, and the chips before the `actions` slot
   (parts `chips`, `chip`). Its plain rules (`hitWords`, `collectionOf`, `authorityGroups`, `filterChooser`) are also used
   by Places without the element. Since 0.3.0 its search says "N of total" through `searchWithTotal`, and `bindPickerMap`
-  lights every place of a whole collection (`coll:<slug>`, `litIds`).
+  lights every place of a whole collection (`coll:<slug>`, `litIds`). The layout: the picker is
+  `--om-place-picker-height` tall and a collection's places view fills it, the split (map beside table) its `1fr` row, the
+  table scrolling in its own box; on a phone the pane scrolls with the map a band (`--om-place-picker-map-height`,
+  `-map-band`). Never size a part by a percentage of a parent with no height (0.3.0's map grew to the table's height);
+  happy-dom cannot lay out, so a layout rule is tested on `STYLE` and checked in a browser at 1280 and 390 px.
 - **`metric-card` is a metric card for other sites** (0.1.0): `<om-metric-card place metric>`, framework-free in Shadow DOM.
   It reads the published Dashboards catalog through `@oceanmetrics/catalog/indicators` (`import()`ed, once per base for every
   card of a page) and shows the catalog's own card (`cardsFor`, `pickRow`, `absenceText` of `/cards`) with
