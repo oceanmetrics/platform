@@ -6,6 +6,7 @@
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { OmPlacePicker, SEARCH_MS, definePlacePicker } from '../src/index.js'
 import type { PlacePickerChangeDetail, PlacePickerHoverDetail, PlacePickerShowDetail, PlacePickerViewDetail, PlacesClient } from '../src/index.js'
+import { STYLE } from '../src/style.js'
 import { aliasClient, countingClient, layer, row, stubClient } from './fixtures.js'
 
 // a ResizeObserver the test drives: resize(el, width) calls the observer of `el` as a browser would
@@ -393,6 +394,43 @@ describe('a map', () => {
     expect(got).toEqual([{ id: 'ONMS:CINMS', collection: 'noaa_sanctuaries' }])
     el.hover('NMS:FKNMS')
     expect($(el, 'tr.hov')?.dataset.id).toBe('ONMS:FKNMS')
+  })
+})
+
+// happy-dom lays nothing out, so these read the stylesheet's rules (one rule a line in STYLE) and the shadow tree's nesting.
+// a browser check of the same: 1280x900 and 390x844, in a box with no height and in a fixed-height dialog (places-ui 0.3.1).
+const rule = (sel: string): Record<string, string> | undefined => {
+  const line = STYLE.split('\n').find((l) => l.startsWith(`${sel}{`))
+  return line === undefined ? undefined : Object.fromEntries(line.slice(sel.length + 1, -1).split(';').filter(Boolean).map((d) => [d.slice(0, d.indexOf(':')), d.slice(d.indexOf(':') + 1)]))
+}
+
+describe('the split: the map beside the table', () => {
+  it('regression (0.3.0, the map as tall as the table): the split is the 1fr row of the places view, which fills the body; no height of a parent with none', async () => {
+    const el = await mount({}, undefined, '<div slot="map"></div>')
+    await openColl(el, 'boem_wind_leases')
+    // 0.3.0 sized the split calc(100% - 44px) of this view, a div with no height: the split took the table's height, and the
+    // map pane grew with it (100 rows a page)
+    expect([...$(el, '.places').children].map((c) => c.className)).toEqual(['top', 'split'])
+    expect($(el, '.places').dataset.r).toBe('places')
+    expect(rule('.places')).toEqual({ display: 'grid', 'grid-template-rows': 'auto minmax(16rem,1fr)', height: '100%' })
+    expect(rule('.split')).toEqual({ display: 'grid', 'grid-template-columns': 'minmax(0,1fr)', gap: '10px', 'min-height': '0' })
+    expect(STYLE).not.toContain('calc(100% - 44px)')
+    // the body is a row of the picker's own fixed height (--om-place-picker-height), so 100% of it is a height
+    expect(rule('.pp')?.height).toBe('var(--om-place-picker-height,32rem)')
+  })
+  it('beside the table the map is the pane\'s height, or --om-place-picker-map-height capped at the pane; the table scrolls in its own box', () => {
+    expect(rule('.map')).toMatchObject({ height: 'var(--om-place-picker-map-height,auto)', 'max-height': '100%', 'min-height': '0' })
+    expect(rule('.list')?.['grid-template-rows']).toBe('auto auto minmax(0,1fr) auto')
+    expect(rule('.scroll')).toMatchObject({ 'min-height': '0', overflow: 'auto' })
+  })
+  it('on a phone the body scrolls and the map is a band above the table: --om-place-picker-map-band, 8rem to 12rem', async () => {
+    const el = await mount({}, undefined, '<div slot="map"></div>', 390)
+    await openColl(el, 'boem_wind_leases')
+    expect(['narrow', 'with-map'].map((c) => $(el, '.pp').classList.contains(c))).toEqual([true, true])
+    expect(rule('.narrow .places')).toEqual({ display: 'block', height: 'auto' })
+    // no row a percentage of the split: 0.3.0's minmax(8rem,30%) of a split as tall as the table made a band of 30% of the table
+    expect(rule('.narrow.with-map .split')).toEqual({ 'grid-template-columns': 'minmax(0,1fr)' })
+    expect(rule('.narrow .map')).toEqual({ height: 'var(--om-place-picker-map-band,clamp(8rem,25dvh,12rem))' })
   })
 })
 

@@ -549,7 +549,7 @@ export class OmPlacePicker extends Base {
       `<div class="found" data-r="found" hidden><section data-r="fp"><h3 id="hp">Places</h3><ul data-r="hits" aria-labelledby="hp"></ul></section>` +
       `<section data-r="fc"><h3 id="hc">Collections</h3><ul data-r="fcolls" aria-labelledby="hc"></ul></section></div>` +
       `<div class="cols" data-r="chooser" hidden></div>` +
-      `<div data-r="places" hidden>` +
+      `<div class="places" data-r="places" hidden>` +
       `<div class="top"><button type="button" data-a="back"><span aria-hidden="true">←</span> All collections</button>` +
       `<p class="coll" data-r="coll"></p><button type="button" data-a="frame" hidden>Show all on the map</button><p class="cap hint" data-r="hint"></p></div>` +
       `<div class="split"><div class="map" data-r="map" part="map" hidden><slot name="map"></slot></div>` +

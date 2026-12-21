@@ -1,5 +1,23 @@
 # Changelog
 
+## 0.3.1 (2026-12-21)
+
+- Fix (the Dashboards): **the map beside the table is no longer as tall as the table.** A collection's places split the
+  pane into the map and the table, and the split was sized `calc(100% - 44px)` of a parent with no height, so it took the
+  table's own height: with 100 rows a page the map pane grew to about 3,800 px and the whole pane scrolled, the map, the
+  filter and the pager with it. On a phone the band above the table was 30% of that (about 1,500 px). Now the places view
+  fills the picker's height (`--om-place-picker-height`, as before): beside the table the map is the height of the pane, the
+  table scrolls in its own box with its header and the pager in view, and the pane keeps at least 16rem (a shorter picker
+  scrolls the rest). On a phone the pane scrolls as before, the map a band of 8rem to 12rem above the table (25% of the
+  screen's height). A host with a fixed height (the Atlas's dialog) looks the same at rest; the map and the pager now stay
+  in view. The Dashboards' own rule on `::part(map)` (a sticky map with its own height) still works and is no longer
+  needed. Regression tests on the stylesheet's rules (happy-dom lays nothing out); checked in Chrome at 1280×900 and
+  390×844.
+- New properties: `--om-place-picker-map-height`, the map's height beside the table (default: the pane's, never more), and
+  `--om-place-picker-map-band`, the band's height on a phone (default `clamp(8rem, 25dvh, 12rem)`).
+- Sizes: the entry 14,513 B gzip (14,480 at 0.3.0, budget 17,000), the map binding 2,788 (unchanged, budget 3,500), the
+  package 31,026 (30,849, budget 36,000). No budget raised.
+
 ## 0.3.0 (2026-12-21)
 
 Takes `@oceanmetrics/places` 0.7.0 (the dependency is now `^0.7.0`): the one place search of every app, and its total.
