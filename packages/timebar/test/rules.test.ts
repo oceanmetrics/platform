@@ -4,8 +4,8 @@
 import { describe, expect, it } from 'vitest'
 import {
   addMonths, areaPath, periodEnd, chartAlt, chartKey, clampWin, columns, cursorOf, dateLabel, dayAt, dayOf, defaultPreset, dragWin, extentIndex, extentReach, extentSeries, extentStep,
-  extremes, followWin, fullYears, isDrawn, isoOf, isoStepDays, jumpChoices, linePath, mapDay, move, moveLabel, niceTicks, presetChoices, presetWin, PRESETS, reachRange, readouts,
-  snap, stepDate, stepDays, stepsSeries, stepWord, timeTicks, tOf, toSeries, usual, usualKey, usualOf, valueAxis, valueLabel, winRange, xOf, yearsLabel, type Series,
+  extremes, followWin, fullYears, isDrawn, isoOf, isoStepDays, jumpChoices, lastValue, linePath, mapDay, MARK_CHARS, markLabel, MAX_MARKS, move, moveLabel, niceTicks, parseMarks,
+  presetChoices, presetWin, PRESETS, reachRange, readouts, recordMarks, snap, spreadMarks, stepDate, stepDays, stepsSeries, stepWord, timeTicks, tOf, toSeries, usual, usualKey, usualOf, valueAxis, valueLabel, winRange, xOf, yearsLabel, type Series,
 } from '../src/rules.js'
 
 const D = dayOf
@@ -146,6 +146,67 @@ describe('the record high and low', () => {
   it('are null for a record with no value', () => {
     expect(extremes(series([['2026-01-01', null]]))).toBeNull()
     expect(extremes(series([]))).toBeNull()
+  })
+})
+
+describe('the marks on the chart', () => {
+  // a week: the high on the 3rd, the low on the 4th, the 7th has no value, so the latest value is the 6th's
+  const week = series([['2026-01-01', 5], ['2026-01-02', 3], ['2026-01-03', 9], ['2026-01-04', 1], ['2026-01-05', 4], ['2026-01-06', 6], ['2026-01-07', null]])
+  it('the latest value is the last step that has one', () => {
+    expect(lastValue(week)).toBe(5)
+    expect(lastValue(series([['2026-01-01', null]]))).toBe(-1)
+  })
+  it('reads the host\'s bookmarks from JSON or an array, the words trimmed', () => {
+    expect(parseMarks('[{"t":"2016-08","label":" 2016 bleaching "}]')).toEqual([{ t: '2016-08', label: '2016 bleaching' }])
+    expect(parseMarks([{ t: '2026-01-03', label: 'survey' }, { t: '2026', label: 'a year' }, { t: '2026-01-05T12:00:00Z', label: 'an instant' }]).map((b) => b.t))
+      .toEqual(['2026-01-03', '2026', '2026-01-05T12:00:00Z'])
+  })
+  it('a bad value gives no bookmark: not JSON, not an array, nothing', () => {
+    for (const v of ['[{"t":"2016-08"', '{"t":"2016-08","label":"x"}', '"2016"', 'null', '', null, undefined, 42, { t: '2016', label: 'x' }]) expect(parseMarks(v), String(v)).toEqual([])
+  })
+  it('an entry without a date the map can read, or without words, is left out; at most MAX_MARKS, a label at most MARK_CHARS', () => {
+    expect(parseMarks([{ t: '2016-13', label: 'no month 13' }, { t: 'August', label: 'no year' }, { t: 2016, label: 'a number' }, { t: '2016', label: '  ' },
+      { t: '2016', label: 7 }, null, 'x', { t: '2017', label: 'kept' }])).toEqual([{ t: '2017', label: 'kept' }])
+    expect(parseMarks(Array.from({ length: 30 }, (_, i) => ({ t: `${2000 + i}`, label: `y${i}` })))).toHaveLength(MAX_MARKS)
+    expect(parseMarks([{ t: '2016', label: 'x'.repeat(200) }])[0].label).toHaveLength(MARK_CHARS)
+  })
+  it('the record high and low and the latest value, by step', () => {
+    expect(recordMarks(week)).toEqual([
+      { kind: 'high', i: 2, name: 'Record high' }, { kind: 'low', i: 3, name: 'Record low' }, { kind: 'latest', i: 5, name: 'Latest value' }])
+  })
+  it('on one step: high, low, latest, then the bookmarks as given', () => {
+    const s = series([['2026-01-01', 1], ['2026-01-02', 9]])
+    expect(recordMarks(s, [{ t: '2026-01-02', label: 'b' }, { t: '2026-01-02', label: 'a' }]).map((k) => `${k.i}${k.kind}${k.kind === 'mark' ? k.name : ''}`))
+      .toEqual(['0low', '1high', '1latest', '1markb', '1marka'])
+  })
+  it('no record high or low when the record holds one value throughout; nothing for an empty record', () => {
+    expect(recordMarks(series([['2026-01-01', 4], ['2026-01-02', 4]])).map((k) => k.kind)).toEqual(['latest'])
+    expect(recordMarks(series([]), [{ t: '2026', label: 'x' }])).toEqual([])
+  })
+  it('without its own marks (`no-marks`) only the bookmarks are drawn', () => {
+    expect(recordMarks(week, [{ t: '2026-01-04', label: 'survey' }], false)).toEqual([{ kind: 'mark', i: 3, name: 'survey' }])
+  })
+  it('a bookmark stands where the map would: a month on the first step inside it; one outside the record is left out', () => {
+    const monthly = series([['2016-06-16', 1], ['2016-07-16', 2], ['2016-08-16', 3], ['2016-09-16', 4]])
+    const got = recordMarks(monthly, [{ t: '2016-08', label: 'bleaching' }, { t: '2015-01', label: 'before' }, { t: '2017-05-01', label: 'after' }, { t: '2016', label: 'the year' }], false)
+    expect(got).toEqual([{ kind: 'mark', i: 0, name: 'the year' }, { kind: 'mark', i: 2, name: 'bleaching' }])
+  })
+  it('moves marks that would cover each other apart, up or down only, the record\'s own marks staying put', () => {
+    // a bookmark two px from the record high, both set above their values: the bookmark moves; a mark far off stays
+    expect(spreadMarks([{ x: 100, y: 40, up: true, own: false }, { x: 102, y: 38, up: true, own: true }, { x: 300, y: 40, up: true, own: true }])).toEqual([24, 38, 40])
+    // no room above (`min` 8): it goes below instead; a mark set under its value (the low) moves down
+    expect(spreadMarks([{ x: 0, y: 10, up: true, own: true }, { x: 0, y: 12, up: true, own: false }])).toEqual([10, 24])
+    expect(spreadMarks([{ x: 0, y: 100, up: true, own: true }, { x: 5, y: 100, up: false, own: true }])).toEqual([100, 114])
+    // a mark's own `min` (under the cursor's flag): no room above, so below
+    expect(spreadMarks([{ x: 0, y: 30, up: true, own: true }, { x: 0, y: 30, up: true, own: false, min: 20 }])).toEqual([30, 44])
+    // a third mark on the same spot steps past both
+    expect(spreadMarks([{ x: 0, y: 100, up: true, own: true }, { x: 0, y: 100, up: true, own: true }, { x: 0, y: 100, up: true, own: true }])).toEqual([100, 86, 72])
+  })
+  it('says a mark\'s name, value and day, and the side of the window it is on when outside', () => {
+    expect(markLabel('Record high', 30.123, D('2023-08-03'), '°C')).toBe('Record high: 30.12 °C on 3 Aug 2023')
+    expect(markLabel('2016 bleaching', NaN, D('2016-08-01'), '°C')).toBe('2016 bleaching: 1 Aug 2016')
+    expect(markLabel('Record low', 1, D('2020-02-02'), null, -1)).toBe('Record low: 1.00 on 2 Feb 2020 (before the window)')
+    expect(markLabel('Latest value', 1, D('2026-02-02'), null, 1)).toBe('Latest value: 1.00 on 2 Feb 2026 (after the window)')
   })
 })
 

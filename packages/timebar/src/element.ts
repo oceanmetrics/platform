@@ -7,14 +7,16 @@
 // its own `t` unless a listener cancels it (a host with a router cancels and sets `t` from its route). a drag is shown at
 // once and sent on release, a run of key presses after a short pause, so each step is one request for the map. Play
 // steps on once the host says the map has drawn the step before (`drawn`). without a record the controls still walk the
-// dataset's own steps (`steps`, or `first`/`last`/`step`) and the bar says so. the rules are rules.ts; this file renders
-// them and wires the pointer, the keys and the timers.
+// dataset's own steps (`steps`, or `first`/`last`/`step`) and the bar says so. marks on the chart (0.2.0): the record high
+// and low and the latest value (off with `no-marks`) and the host's bookmarks (`marks`), each a button after the chart that
+// moves the date there as any move does. the rules are rules.ts; this file renders them and wires the pointer, the keys and
+// the timers.
 import {
   areaPath, chartAlt, chartKey, columns, cursorOf, dateLabel, dayAt, dayOf, defaultPreset, dragWin, extentSeries, extremes, followWin, fullYears,
-  isDrawn, isMonthly, isoOf, isoStepDays, jumpChoices, linePath, mapDay, move, moveLabel, presetChoices, presetWin, PRESETS, reachRange, readouts, snap,
-  stepDays, stepsSeries, stepWord, timeTicks, toSeries, usual, valueAxis, valueLabel, winRange, xOf, yearsLabel,
+  isDrawn, isMonthly, isoOf, isoStepDays, jumpChoices, linePath, mapDay, MARK_WORDS, markLabel, move, moveLabel, parseMarks, presetChoices, presetWin, PRESETS,
+  reachRange, readouts, recordMarks, snap, spreadMarks, stepDays, stepsSeries, stepWord, timeTicks, toSeries, usual, valueAxis, valueLabel, winRange, xOf, yearsLabel,
 } from './rules.js'
-import type { Jump, PresetId, Readouts, Series, Win } from './rules.js'
+import type { Bookmark, Jump, Mark, MarkKind, PresetId, Readouts, Series, Win } from './rules.js'
 import { ONMAP_STYLE, STYLE } from './style.js'
 
 /** the detail of `om-timebar-change`: the date chosen (yyyy-mm-dd), or null for the latest step */
@@ -40,6 +42,16 @@ const esc = (s: unknown) => String(s).replace(/[&<>"']/g, (c) => ESC[c])
 const dayOrNull = (v: string | null) => { if (!v) return null; const d = dayOf(v); return Number.isFinite(d) ? d : null }
 /** the chart's margins and heights (px) */
 const ML = 40, MR = 8, MT = 18, PH = 150, MB = 18, OH = 40
+/** the marks' glyphs on a 16 px grid, told apart by shape (never by colour alone, never as better or worse): ⊤ the record
+ * high, set above its value; ⊥ the record low, below it; a ring round the latest value; a bookmark's ribbon, above */
+const SHAPES: Record<MarkKind, string> = {
+  high: '<path d="M3 3h10M8 3v9"/>',
+  low: '<path d="M8 4v9M3 13h10"/>',
+  latest: '<circle cx="8" cy="8" r="6"/>',
+  mark: '<path d="M4.5 2h7v12L8 11l-3.5 3z"/>',
+}
+const MARK_DY: Record<MarkKind, number> = { high: -7, low: 7, latest: 0, mark: -9 }
+const glyph = (k: MarkKind) => `<svg class="g-${k}" viewBox="0 0 16 16" aria-hidden="true"><g class="h">${SHAPES[k]}</g>${SHAPES[k]}</svg>`
 
 /** `light`, `dark` or `auto` (follow the OS) from the `theme` attribute, else the page's <html data-theme> */
 export function schemeOf(theme: string | null, page: string | null): 'light' | 'dark' | 'auto' {
@@ -68,7 +80,7 @@ interface Model {
 }
 
 export class OmTimebar extends Base {
-  static observedAttributes = ['t', 'latest', 'first', 'last', 'step', 'unit', 'label', 'place', 'status', 'message', 'drawn', 'problem', 'theme', 'onmap', 'carried-from', 'narrow-at']
+  static observedAttributes = ['t', 'latest', 'first', 'last', 'step', 'unit', 'label', 'place', 'status', 'message', 'drawn', 'problem', 'theme', 'onmap', 'carried-from', 'narrow-at', 'marks', 'no-marks']
 
   #record: Series | null = null
   #steps: Series | null = null
@@ -107,6 +119,18 @@ export class OmTimebar extends Base {
   set steps(v: readonly string[] | null | undefined) {
     this.#steps = v?.length ? stepsSeries(v) : null
     this.#restart()
+  }
+
+  /**
+   * the host's bookmarks on the chart (`[{ t, label }]`), drawn as the record's marks are. it reflects the `marks`
+   * attribute (JSON): reading it gives what the bar draws (`parseMarks`); null removes them
+   */
+  get marks(): Bookmark[] { return parseMarks(this.getAttribute('marks')) }
+  set marks(v: readonly Bookmark[] | string | null | undefined) {
+    if (v == null) { this.removeAttribute('marks'); return }
+    let json = '[]'
+    try { json = typeof v === 'string' ? v : JSON.stringify(v) } catch { /* not JSON: no marks */ }
+    this.setAttribute('marks', json)
   }
 
   /** whether Play is on */
@@ -279,8 +303,9 @@ export class OmTimebar extends Base {
       `<button type="button" data-a="high">Record high</button><button type="button" data-a="low">Record low</button></div>` +
       `<div data-r="msg"></div>` +
       `<div data-r="chart"><p class="cap" aria-live="polite" data-r="window"></p>` +
-      `<div class="chart" role="slider" tabindex="0" aria-label="Map date, along the place's record" aria-describedby="alt"><svg data-r="svg" aria-hidden="true"></svg></div>` +
-      `<p class="sr" id="alt" data-r="alt"></p><p class="cap" data-r="key"></p><p class="cap" data-r="whole"></p>` +
+      `<div class="plot"><div class="chart" role="slider" tabindex="0" aria-label="Map date, along the place's record" aria-describedby="alt"><svg data-r="svg" aria-hidden="true"></svg></div>` +
+      `<div class="marks" role="group" aria-label="Marks on the record" data-r="marks"></div></div>` +
+      `<p class="sr" id="alt" data-r="alt"></p><p class="sr" aria-live="polite" data-r="said"></p><p class="cap" data-r="key"></p><p class="cap" data-r="mkey"></p><p class="cap" data-r="whole"></p>` +
       `<div class="over" role="slider" tabindex="0" aria-label="Window of the chart, along the whole record"><svg data-r="osvg" aria-hidden="true"></svg></div>` +
       `<div class="ctl" data-r="presets"><span class="cap">Window</span></div></div>` +
       `</section>`
@@ -297,6 +322,10 @@ export class OmTimebar extends Base {
     over.addEventListener('pointerup', () => { this.#grab = null })
     over.addEventListener('pointercancel', () => { this.#grab = null })
     over.addEventListener('keydown', (e) => this.#overKeys(e))
+    // Escape hides a focused mark's label until focus leaves it
+    const marks = root.querySelector<HTMLElement>('[data-r=marks]')!
+    marks.addEventListener('keydown', (e) => { if (e.key === 'Escape') (e.target as Element).closest('.mk')?.classList.add('quiet') })
+    marks.addEventListener('focusout', (e) => (e.target as Element).classList?.remove('quiet'))
   }
 
   /** the controls over the map: their own shadow root, put in the frame `onmap` names */
@@ -336,6 +365,14 @@ export class OmTimebar extends Base {
       case 'high': case 'low':
         if (m.s && m.peak) { this.#stop(false); this.#go(m.s.day[b.dataset.a === 'high' ? m.peak.hi : m.peak.lo], true) }
         break
+      case 'mark': {
+        // a mark moves the date to its step at once, as Record high does: the same om-timebar-change
+        const d = Number(b.dataset.d)
+        this.#stop(false)
+        this.#root!.querySelector('[data-r=said]')!.textContent = `Map date ${dateLabel(d)}: ${b.dataset.n}`
+        this.#go(d, true)
+        break
+      }
       case 'retry': this.dispatchEvent(new CustomEvent('om-timebar-retry', { bubbles: true, composed: true })); break
       case 'preset': this.#pick(b.dataset.id as PresetId); this.#update(); break
       case 'to': this.scrollIntoView?.({ block: 'nearest' }); (this.#root!.querySelector<HTMLElement>('[data-r=chart]:not([hidden]) .chart') ?? this.#root!.querySelector<HTMLElement>('[data-a=back]'))?.focus(); break
@@ -526,6 +563,8 @@ export class OmTimebar extends Base {
     const y = (v: number) => PH - ((v - axis.min) / (axis.max - axis.min)) * PH
     const xTicks = timeTicks(win, Math.max(3, Math.floor(pw / 70)))
     const cx = ci >= 0 && s.day[ci] >= win[0] && s.day[ci] <= win[1] ? xOf(s.day[ci], win, pw) : null
+    const marks = recordMarks(s, parseMarks(this.getAttribute('marks')), !this.hasAttribute('no-marks'), m.step)
+    const here = marks.filter((k) => k.i === ci).map((k) => k.name)
     const svg = $('[data-r=svg]')
     svg.setAttribute('width', String(width)); svg.setAttribute('height', String(MT + PH + MB))
     svg.innerHTML = `<g transform="translate(${ML} ${MT})">` +
@@ -540,7 +579,8 @@ export class OmTimebar extends Base {
       `</g>`
     const chart = $('.chart')
     chart.setAttribute('aria-valuemin', '0'); chart.setAttribute('aria-valuemax', String(m.n - 1)); chart.setAttribute('aria-valuenow', String(ci))
-    chart.setAttribute('aria-valuetext', `${dateLabel(s.day[ci])}${m.read ? `: ${m.read.mean}` : ''}`)
+    chart.setAttribute('aria-valuetext', `${dateLabel(s.day[ci])}${m.read ? `: ${m.read.mean}` : ''}${here.length ? ` · ${here.join(', ')}` : ''}`)
+    this.#drawMarks(m, win, pw, y, marks, cx)
     $('[data-r=window]').textContent = `Window: ${dateLabel(win[0])} to ${dateLabel(win[1])}${m.unit ? ` · ${m.unit}` : ''}`
     const los = cols.lo.filter((v) => !Number.isNaN(v)), his = cols.hi.filter((v) => !Number.isNaN(v))
     $('[data-r=alt]').textContent = cols.x.length
@@ -576,6 +616,45 @@ export class OmTimebar extends Base {
       box.innerHTML = `<span class="cap">Window</span>` + choices.map((p) => `<button type="button" data-a="preset" data-id="${p.id}" aria-pressed="false">${p.label}</button>`).join('')
     }
     for (const b of box.querySelectorAll<HTMLButtonElement>('button')) b.setAttribute('aria-pressed', String(b.dataset.id === this.#preset))
+  }
+
+  /**
+   * the marks over the chart: a button each, after the chart in tab order, at its step and value (a mark outside the
+   * window waits at the window's edge). rebuilt only when the marks change, so a focused mark keeps its focus as it moves
+   */
+  #drawMarks(m: Model, win: Win, pw: number, y: (v: number) => number, marks: Mark[], cx: number | null) {
+    const root = this.#root!, s = m.s!
+    const box = root.querySelector<HTMLElement>('[data-r=marks]')!
+    const key = marks.map((k) => `${k.kind}${s.day[k.i]} ${k.name}`).join('\n')
+    if (box.dataset.key !== key) {
+      box.dataset.key = key
+      box.innerHTML = marks.map((k) => `<button type="button" class="mk" data-a="mark" data-k="${k.kind}" data-d="${s.day[k.i]}">${glyph(k.kind)}<span class="tip" aria-hidden="true"></span></button>`).join('')
+      const kinds = (Object.keys(MARK_WORDS) as MarkKind[]).filter((kind) => marks.some((k) => k.kind === kind))
+      root.querySelector('[data-r=mkey]')!.innerHTML = kinds.length ? 'Marks: ' + kinds.map((kind) => `<span class="kg">${glyph(kind)} ${MARK_WORDS[kind]}</span>`).join(' · ') : ''
+    }
+    box.hidden = !marks.length
+    // the cursor's flag ("map: 1 Jun 2025", about 130 px wide beside the cursor) keeps the marks under it inside the plot
+    const flag = cx === null ? null : cx > pw - 120 ? [cx - 136, cx + 8] : [cx - 8, cx + 136]
+    const at = marks.map((k) => {
+      const d = s.day[k.i], v = s.value[k.i]
+      const side: -1 | 0 | 1 = d < win[0] ? -1 : d > win[1] ? 1 : 0
+      const py = Number.isNaN(v) ? 0 : Math.min(Math.max(y(v), 0), PH)
+      const x = side < 0 ? 0 : side > 0 ? pw : xOf(d, win, pw)
+      return { side, x, y: MT + (side ? Math.min(Math.max(py, 8), PH - 8) : py + MARK_DY[k.kind]), up: k.kind !== 'low', own: k.kind !== 'mark', min: flag && x >= flag[0] && x <= flag[1] ? MT + 2 : 8 }
+    })
+    const tops = spreadMarks(at)
+    marks.forEach((k, j) => {
+      const b = box.children[j] as HTMLButtonElement, d = s.day[k.i], { side, x } = at[j], top = tops[j]
+      const label = markLabel(k.name, s.value[k.i], d, m.unit, side)
+      b.style.left = `${ML + x}px`; b.style.top = `${top}px`
+      b.classList.toggle('out', side !== 0)
+      b.dataset.h = x < pw / 4 ? 'l' : x > (3 * pw) / 4 ? 'r' : 'c'
+      b.dataset.v = top < 44 ? 'd' : 'u'
+      b.dataset.n = k.name
+      b.setAttribute('aria-label', label)
+      b.lastElementChild!.textContent = label
+      if (k.i === m.ci) b.setAttribute('aria-current', 'true'); else b.removeAttribute('aria-current')
+    })
   }
 
   #drawFloat(r: ShadowRoot, m: Model, scheme: string, dayText: string) {

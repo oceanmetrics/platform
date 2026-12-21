@@ -1,5 +1,32 @@
 # Changelog
 
+## 0.2.0 (2026-12-21)
+
+Marks on the chart (the audit's "Bookmarks on the time bar").
+
+- New: marks on the chart at the record high (⊤), the record low (⊥) and the latest value (a ring). They are on by
+  default; `no-marks` turns them off. They differ in shape, not in colour, and say where a value stands in the place's
+  own record, never better or worse. A line under the chart names the shapes drawn.
+- New: the `marks` attribute (JSON) and the `marks` property (an array) add the app's own bookmarks, drawn the same way
+  as a ribbon: `marks='[{"t":"2016-08","label":"2016 bleaching"}]'`. A bookmark's `t` is read as the map reads a date.
+  The value is read defensively: anything that is not a JSON array draws no bookmark, and an entry without a readable
+  date or without words is left out. At most 20 are drawn, labels are cut to 80 characters and set as text. `no-marks`
+  leaves the app's bookmarks drawn.
+- Each mark is a native button, in a group named "Marks on the record", in date order, after the chart in tab order.
+  - Its name and its label on hover and focus give the value and the day ("Record high: 30.62 °C on 3 Aug 2025"); Escape
+    hides the label.
+  - A click, Enter or Space moves the date to its step at once and fires the same cancelable `om-timebar-change`
+    (`{ t }`) a move fires, stopping Play. A polite live line says the new date and the mark.
+  - The mark at the cursor has `aria-current`, and the chart's value text names it.
+- A mark outside the chart's window waits at its edge in the muted colour and says "(before the window)" or "(after the
+  window)". Marks that would cover each other move apart up or down, never sideways, and none covers the cursor's flag.
+- New rules, exported: `lastValue`, `parseMarks`, `recordMarks`, `spreadMarks`, `markLabel`, `MARK_WORDS`, `MAX_MARKS`,
+  `MARK_CHARS`, and the types `Bookmark`, `Mark` and `MarkKind`.
+- Unchanged for an app that sets nothing new, apart from the three marks: the attributes, the events and the keys of
+  0.1.0 work as they did.
+- 13.5 kB gzip bundled and minified (`define`, budget 15 kB unchanged; 11.6 kB at 0.1.0). The package's `dist` totals
+  23.8 kB (budget 30 kB).
+
 ## 0.1.0 (2026-12-20)
 
 The time bar of the places page (`oceanmetrics/places` `web/src/lib/TimeBar.svelte` and `timeBar.ts`), lifted into a

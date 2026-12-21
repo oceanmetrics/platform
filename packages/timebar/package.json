@@ -1,6 +1,6 @@
 {
   "name": "@oceanmetrics/timebar",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "the time bar of an Ocean Metrics map: a framework-free <om-timebar> custom element with the place's record as a chart, the scrubber, Play, Latest and the record high and low, tied to the map's date",
   "keywords": [
     "ocean",

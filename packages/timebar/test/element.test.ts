@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 // the element (element.ts) in a DOM: the record drawn, the date sent and its pause, a cancelled change, Latest, the record
-// high and low, the chart by keyboard, Play and the drawn step, the steps without a record, the host's states, the
-// controls over the map, the theme, the 390 px layout, the escaping, the registration
+// high and low, the chart by keyboard, the marks on the chart, Play and the drawn step, the steps without a record, the
+// host's states, the controls over the map, the theme, the 390 px layout, the escaping, the registration
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { OmTimebar, PLAY_MS, SEND_MS, defineTimebar, isoOf, dayOf } from '../src/index.js'
 import type { RecordRow, TimebarChangeDetail } from '../src/index.js'
@@ -132,6 +132,125 @@ describe('moving the date', () => {
     $(el, '.over').dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowLeft', bubbles: true }))
     expect($(el, '[data-r=window]').textContent).not.toBe(before)
     expect([...el.shadowRoot!.querySelectorAll('[data-a=preset]')].every((b) => b.getAttribute('aria-pressed') === 'false')).toBe(true)
+  })
+})
+
+describe('the marks on the chart', () => {
+  // 100 days from 1 Jan 2024: the high on day 42, the low on day 7, the last day (9 Apr 2024) the latest value
+  const peaks = () => daily(100, (i) => (i === 42 ? 99 : i === 7 ? -5 : 1))
+  const marks = (el: OmTimebar) => [...el.shadowRoot!.querySelectorAll<HTMLButtonElement>('[data-r=marks] button')]
+  const names = (el: OmTimebar) => marks(el).map((b) => b.getAttribute('aria-label'))
+  it('draws the record high and low and the latest value by default, by date, each a named button', () => {
+    const el = mount({ unit: '°C' }, peaks())
+    expect(names(el)).toEqual(['Record low: -5.00 °C on 8 Jan 2024', 'Record high: 99.00 °C on 12 Feb 2024', 'Latest value: 1.00 °C on 9 Apr 2024'])
+    expect(marks(el).map((b) => [b.type, b.dataset.k])).toEqual([['button', 'low'], ['button', 'high'], ['button', 'latest']])
+    expect($(el, '[data-r=marks]').getAttribute('role')).toBe('group')
+    expect($(el, '[data-r=marks]').getAttribute('aria-label')).toBe('Marks on the record')
+    // the label shown on hover and focus says the same, and the key under the chart lists the kinds drawn
+    expect(marks(el).map((b) => b.querySelector('.tip')!.textContent)).toEqual(names(el))
+    expect($(el, '[data-r=mkey]').textContent).toBe('Marks:  record high ·  record low ·  latest value')
+  })
+  it('the marks come after the chart in tab order, before the window\'s slider', () => {
+    const el = mount({}, peaks())
+    const [chart, first, over] = [$(el, '.chart'), marks(el)[0], $(el, '.over')]
+    expect(chart.compareDocumentPosition(first) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(first.compareDocumentPosition(over) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(marks(el).every((b) => b.tabIndex === 0 && !b.hidden)).toBe(true)
+  })
+  it('a mark moves the date to its step at once with the same om-timebar-change, stops Play and says so', () => {
+    const el = mount({ t: '2024-03-01' }, peaks())
+    const got = changes(el)
+    el.play()
+    marks(el)[1].click()
+    expect(got).toEqual(['2024-02-12'])
+    expect(el.getAttribute('t')).toBe('2024-02-12')
+    expect(el.playing).toBe(false)
+    expect($(el, '[data-r=said]').textContent).toBe('Map date 12 Feb 2024: Record high')
+    expect($(el, '[data-r=said]').getAttribute('aria-live')).toBe('polite')
+  })
+  it('a host that cancels the change keeps `t`, as with any move', () => {
+    const el = mount({ t: '2024-03-01' }, peaks())
+    el.addEventListener('om-timebar-change', (e) => e.preventDefault())
+    marks(el)[0].click()
+    expect(el.getAttribute('t')).toBe('2024-03-01')
+  })
+  it('the mark at the cursor is current, and the chart\'s value says it', () => {
+    const el = mount({ t: '2024-02-12' }, peaks())
+    expect(marks(el).map((b) => b.getAttribute('aria-current'))).toEqual([null, 'true', null])
+    expect($(el, '.chart').getAttribute('aria-valuetext')).toBe('12 Feb 2024: 99.00 · Record high')
+  })
+  it('keeps its focus as the date moves (the buttons are not rebuilt)', () => {
+    const el = mount({ t: '2024-03-01' }, peaks())
+    const b = marks(el)[1]
+    b.focus()
+    b.click()
+    expect(marks(el)[1]).toBe(b)
+    expect(el.shadowRoot!.activeElement).toBe(b)
+  })
+  it('a mark outside the window waits at its edge and says which side', () => {
+    const el = mount({}, daily(800, (i) => (i === 10 ? 99 : 20 + Math.sin(i / 20))))
+    const high = marks(el).find((b) => b.dataset.k === 'high')!
+    expect(high.getAttribute('aria-label')).toBe('Record high: 99.00 on 11 Jan 2024 (before the window)')
+    expect(high.classList.contains('out')).toBe(true)
+    expect(high.style.left).toBe('40px')   // the plot's left edge (its margin)
+  })
+  it('`no-marks` turns the record\'s own marks off; the host\'s bookmarks stay', () => {
+    const el = mount({ 'no-marks': '' }, peaks())
+    expect(marks(el)).toHaveLength(0)
+    expect($(el, '[data-r=marks]').hidden).toBe(true)
+    expect($(el, '[data-r=mkey]').textContent).toBe('')
+    el.setAttribute('marks', '[{"t":"2024-02","label":"survey"}]')
+    expect(names(el)).toEqual(['survey: 1.00 on 1 Feb 2024'])
+    el.removeAttribute('no-marks')
+    expect(marks(el)).toHaveLength(4)
+  })
+  it('the host\'s bookmarks (attribute or property) are drawn as the marks are, and move the date the same way', () => {
+    const el = mount({}, peaks())
+    el.marks = [{ t: '2024-03-15', label: 'Bleaching survey' }]
+    expect(el.getAttribute('marks')).toBe('[{"t":"2024-03-15","label":"Bleaching survey"}]')
+    expect(el.marks).toEqual([{ t: '2024-03-15', label: 'Bleaching survey' }])
+    const b = marks(el).find((x) => x.dataset.k === 'mark')!
+    expect(b.getAttribute('aria-label')).toBe('Bleaching survey: 1.00 on 15 Mar 2024')
+    expect($(el, '[data-r=mkey]').textContent).toMatch(/ · {2}bookmark$/)
+    const got = changes(el)
+    b.click()
+    expect(got).toEqual(['2024-03-15'])
+    el.marks = null
+    expect(el.hasAttribute('marks')).toBe(false)
+    expect(marks(el).map((x) => x.dataset.k)).toEqual(['low', 'high', 'latest'])
+  })
+  it('a bad `marks` value draws no extra mark, and the record\'s own marks stay', () => {
+    const el = mount({ marks: '[{"t":"2024-02",' }, peaks())
+    expect(marks(el).map((b) => b.dataset.k)).toEqual(['low', 'high', 'latest'])
+    el.setAttribute('marks', '{"t":"2024-02","label":"not a list"}')
+    expect(marks(el)).toHaveLength(3)
+    const cyclic: Record<string, unknown> = {}; cyclic.self = cyclic
+    el.marks = [cyclic as never]
+    expect(marks(el)).toHaveLength(3)
+  })
+  it('escapes a bookmark\'s words', () => {
+    const el = mount({ marks: JSON.stringify([{ t: '2024-02-01', label: '<img src=x onerror=alert(1)>' }]) }, peaks())
+    expect(el.shadowRoot!.querySelector('[data-r=marks] img')).toBeNull()
+    expect(marks(el).find((b) => b.dataset.k === 'mark')!.querySelector('.tip')!.textContent).toBe('<img src=x onerror=alert(1)>: 1.00 on 1 Feb 2024')
+  })
+  it('Escape hides a focused mark\'s label until focus leaves it', () => {
+    const el = mount({}, peaks())
+    const b = marks(el)[0]
+    b.focus()
+    b.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
+    expect(b.classList.contains('quiet')).toBe(true)
+    b.dispatchEvent(new FocusEvent('focusout', { bubbles: true }))
+    expect(b.classList.contains('quiet')).toBe(false)
+  })
+  it('no marks without a record: the steps alone draw no chart', () => {
+    const el = mount({ marks: '[{"t":"2026-01-01","label":"x"}]' }, null)
+    el.steps = ['2026-01-01', '2026-01-02']
+    expect($(el, '[data-r=chart]').hidden).toBe(true)
+    expect(marks(el)).toHaveLength(0)
+  })
+  it('the marks never say better or worse', () => {
+    const el = mount({ unit: '°C' }, peaks())
+    expect(names(el).join(' ') + $(el, '[data-r=mkey]').textContent).not.toMatch(/better|worse|good|bad|warn|alert/i)
   })
 })
 

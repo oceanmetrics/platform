@@ -44,8 +44,26 @@ svg{display:block;overflow:visible}
 .flag{fill:var(--_strong);font-size:11.5px;font-weight:600;stroke:var(--_bg);stroke-width:4;paint-order:stroke}
 .brush{fill:var(--_sun);fill-opacity:.25;stroke:var(--_strong)}
 .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+.plot{position:relative}
+.marks{position:absolute;inset:0;pointer-events:none}
+.mk{position:absolute;pointer-events:auto;transform:translate(-50%,-50%);display:grid;place-items:center;width:24px;height:24px;min-width:0;min-height:0;padding:0;border:0;border-radius:50%;color:var(--_strong)}
+.mk.out{color:var(--_muted)}
+.mk:hover,.mk:focus-visible{z-index:2}
+.mk svg,.kg svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.mk .h{stroke:var(--_bg);stroke-width:5}
+.g-mark>path{fill:currentColor}
+.tip{display:none;position:absolute;left:50%;bottom:100%;transform:translateX(-50%);width:max-content;max-width:14rem;margin:2px 0;padding:3px 7px;font-size:12px;text-align:left;color:var(--_strong);background:var(--_overlay);border-radius:6px;box-shadow:${OVERLAY_SHADOW}}
+.mk:hover .tip,.mk:focus-visible .tip{display:block}
+.mk.quiet .tip{display:none}
+.mk[data-v=d] .tip{bottom:auto;top:100%}
+.mk[data-h=l] .tip{left:0;transform:none}
+.mk[data-h=r] .tip{left:auto;right:0;transform:none}
+.kg{white-space:nowrap}
+.kg svg{display:inline;width:12px;height:12px;vertical-align:-1px}
+.kg .h{display:none}
 .narrow{padding:8px 10px}
 .narrow button,.narrow select{min-height:40px;min-width:40px}
+.narrow .mk{width:32px;height:32px;min-width:0;min-height:0}
 .narrow .date strong{font-size:1.15rem}
 `
 

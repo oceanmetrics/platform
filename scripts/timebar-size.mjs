@@ -5,7 +5,8 @@ import { gzipSync } from 'node:zlib'
 import { build } from 'rolldown'
 
 // bytes, gzip. 11,556 on 2026-12-20 at 0.1.0 (the rules are half of it: the chart's columns, ticks and words), so 15,000
-// (packages/timebar/README.md "Size"). a page loads it when a layer is under the map, never in its first load.
+// (packages/timebar/README.md "Size"). 13,484 on 2026-12-21 at 0.2.0 (the marks on the chart), budget unchanged. a page
+// loads it when a layer is under the map, never in its first load.
 export const TIMEBAR_BUNDLE_BUDGET = 15_000
 
 export async function measureTimebar() {

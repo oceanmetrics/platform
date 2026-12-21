@@ -1,8 +1,9 @@
 // the rules of <om-timebar>, as pure functions: the series and its steps, the cursor, the moves, the record high and
 // low, the usual for the time of year, the window, the chart's scales and columns, and the words. lifted from the places
 // page's time bar (oceanmetrics/places web/src/lib/timeBar.ts, 2026-12-20) without its statistics reader, which stays in
-// the app: the element is handed a series. statuses are statistical: a value is said relative to the place's own record,
-// never as better or worse. element.ts draws these and holds no rule.
+// the app: the element is handed a series. the marks on the chart (the record high and low, the latest value, the host's
+// bookmarks) came at 0.2.0. statuses are statistical: a value is said relative to the place's own record, never as better
+// or worse. element.ts draws these and holds no rule.
 
 // ---- the map's date ----
 
@@ -159,6 +160,95 @@ export function extremes(s: Series): { hi: number; lo: number } | null {
   }
   return hi < 0 ? null : { hi, lo }
 }
+
+/** the step of the record's latest value (a trailing step with no value does not count); -1 when it has none */
+export function lastValue(s: Series): number {
+  for (let i = s.value.length - 1; i >= 0; i--) if (!Number.isNaN(s.value[i])) return i
+  return -1
+}
+
+// ---- the marks on the chart ----
+
+/** a bookmark the host adds to the chart (the `marks` attribute or property): a date the map can stand on, and its words */
+export interface Bookmark { t: string; label: string }
+/** what a mark is: the record's highest or lowest value, its latest value, or one of the host's bookmarks */
+export type MarkKind = 'high' | 'low' | 'latest' | 'mark'
+/** a mark on the chart: its kind, the step it stands on and its name */
+export interface Mark { kind: MarkKind; i: number; name: string }
+/** the kinds in the order they are drawn on one step and listed in the key, each with its words in the key */
+export const MARK_WORDS: Record<MarkKind, string> = { high: 'record high', low: 'record low', latest: 'latest value', mark: 'bookmark' }
+const KINDS = Object.keys(MARK_WORDS) as MarkKind[]
+/** at most this many of the host's bookmarks are drawn, and a label is cut to `MARK_CHARS` characters */
+export const MAX_MARKS = 20
+export const MARK_CHARS = 80
+
+/**
+ * the host's bookmarks from the `marks` attribute (JSON) or property (an array): `[{ "t": "2016-08", "label": "2016
+ * bleaching" }]`. read defensively: a value that is not JSON or not an array gives none, and an entry without a date the
+ * map can read (`yyyy`, `yyyy-mm`, `yyyy-mm-dd` or an instant) or without words is left out; at most `MAX_MARKS`
+ */
+export function parseMarks(v: unknown): Bookmark[] {
+  let a = v
+  if (typeof v === 'string') { try { a = JSON.parse(v) } catch { return [] } }
+  if (!Array.isArray(a)) return []
+  const out: Bookmark[] = []
+  for (const r of a) {
+    const { t, label } = (r && typeof r === 'object' ? r : {}) as { t?: unknown; label?: unknown }
+    const d = typeof t === 'string' ? stepDate(t) : null
+    if (!d || !Number.isFinite(dayOf(d)) || typeof label !== 'string' || !label.trim()) continue
+    out.push({ t, label: label.trim().slice(0, MARK_CHARS) } as Bookmark)
+    if (out.length === MAX_MARKS) break
+  }
+  return out
+}
+
+/**
+ * the marks the chart draws, by step (on one step: high, low, latest, then the bookmarks as given): the record high and
+ * low (none when the record has one value throughout) and its latest value unless `own` is false, then each bookmark on
+ * the step the map would stand on for its `t` (`cursorOf`). a bookmark more than half a step outside the record is left out
+ */
+export function recordMarks(s: Series, extra: readonly Bookmark[] = [], own = true, step = stepDays(s)): Mark[] {
+  const n = s.day.length, out: Mark[] = []
+  if (!n) return out
+  const peak = own ? extremes(s) : null
+  if (peak && s.value[peak.hi] !== s.value[peak.lo]) out.push({ kind: 'high', i: peak.hi, name: 'Record high' }, { kind: 'low', i: peak.lo, name: 'Record low' })
+  const last = own ? lastValue(s) : -1
+  if (last >= 0) out.push({ kind: 'latest', i: last, name: 'Latest value' })
+  for (const b of extra) {
+    const d = dayOf(stepDate(b.t) ?? ''), end = periodEnd(b.t) ?? d
+    if (end >= s.day[0] - step / 2 && d <= s.day[n - 1] + step / 2) out.push({ kind: 'mark', i: cursorOf(s, b.t), name: b.label })
+  }
+  return out.sort((a, b) => a.i - b.i || KINDS.indexOf(a.kind) - KINDS.indexOf(b.kind))
+}
+
+/**
+ * the marks that would cover each other, moved apart up or down, never sideways (a mark's x is its date). each in turn,
+ * the record's own marks before the bookmarks, steps `gap` px past a mark placed before it: upward when it is set above
+ * its value (`up`) and stays at its `min` (a point's own, else the one given) or below, else downward. returns the y of
+each mark, in the order given
+ */
+export function spreadMarks(pts: readonly { x: number; y: number; up: boolean; own: boolean; min?: number }[], gap = 14, min = 8): number[] {
+  const ys = pts.map((p) => p.y), placed: number[] = []
+  const order = pts.map((_, i) => i).sort((a, b) => Number(pts[b].own) - Number(pts[a].own))
+  for (const i of order) {
+    let d = pts[i].up ? -1 : 1
+    for (let k = 0; k <= pts.length; k++) {
+      const j = placed.find((j) => Math.abs(pts[j].x - pts[i].x) < gap && Math.abs(ys[j] - ys[i]) < gap)
+      if (j === undefined) break
+      if (ys[j] + d * gap < (pts[i].min ?? min)) d = 1
+      ys[i] = ys[j] + d * gap
+    }
+    placed.push(i)
+  }
+  return ys
+}
+
+/**
+ * a mark's words, its name and its label on hover and focus: "Record high: 30.12 °C on 3 Aug 2023", "2016 bleaching:
+ * 1 Aug 2016" at a step with no value; a mark outside the chart's window (`side` -1 before it, 1 after) says which side
+ */
+export const markLabel = (name: string, value: number, day: number, unit: string | null, side: -1 | 0 | 1 = 0): string =>
+  `${name}: ${Number.isNaN(value) ? '' : `${valueLabel(value, unit)} on `}${dateLabel(day)}${side ? ` (${side < 0 ? 'before' : 'after'} the window)` : ''}`
 
 // ---- the usual for the day ----
 

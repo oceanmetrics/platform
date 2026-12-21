@@ -36,6 +36,7 @@ const ROOT = new URL('../packages/', import.meta.url).pathname
 // nav 0.2.0: 9_367 on 2026-10-23 (the analytics loader ga.js lands; define 5_793), budget unchanged.
 // timebar: 20_246 on 2026-12-20 (0.1.0: the element, its two stylesheets, the theme file and the rules lifted from the places
 // page, comments counted), so 30_000; what a page fetches is the bundled line below (11_556).
+// timebar 0.2.0: 23_836 on 2026-12-21 (the marks on the chart: their rules, glyphs and styles; define 13_484), budget unchanged.
 // places-ui: 25_876 on 2026-12-21 (0.1.0: the element, its stylesheet, the theme file, the rules lifted from the Atlas and the
 // map binding, comments counted; @oceanmetrics/places is a dependency and not counted), so 36_000; what a page fetches is the bundled
 // lines below (packages/places-ui/README.md "Size").
