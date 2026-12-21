@@ -83,12 +83,13 @@ describe('the outline (map 0.2.2)', () => {
   const fakeMap = () => {
     const paint: Record<string, unknown> = {}
     const layers: Array<{ paint: Record<string, unknown> }> = []
+    const sources: Array<Record<string, unknown>> = []
     const m = {
-      addSource() {}, addLayer(l: { paint: Record<string, unknown> }) { layers.push(l) },
+      addSource(_id: string, src: Record<string, unknown>) { sources.push(src) }, addLayer(l: { paint: Record<string, unknown> }) { layers.push(l) },
       getSource: () => ({ setData() {} }), getLayer: () => ({}), removeLayer() {}, removeSource() {},
       setPaintProperty: (id: string, k: string, v: unknown) => { if (id === GRID_LAYER) paint[k] = v },
     }
-    return { m, paint, layers }
+    return { m, paint, layers, sources }
   }
   const cells = (step: number): SliceCell[] => [0, 1].flatMap((i) => [0, 1].map((j) => ({ lat: 10 + i * step, lon: -120 + j * step, value: i + j, weight: 1 })))
   const mounted = async (step: number, outline?: string | null) => {
@@ -97,6 +98,11 @@ describe('the outline (map 0.2.2)', () => {
     await new Promise((r) => setTimeout(r, 0))
     return { paint, layer: layers[0] }
   }
+  it('regression (map 0.4.2): the cells are never simplified away, so a remote place is drawn at a national zoom', () => {
+    const { m, sources } = fakeMap()
+    gridSlot({ kind: 'grid', id: 'g', variable: null }, { slice: async () => cells(0.05) }).mount(m as never, null, null)
+    expect(sources[0]).toMatchObject({ type: 'geojson', tolerance: 0 })
+  })
   it('gridSlot sets the 12% black outline on a 0.25 degree grid and none on a 0.01 degree grid', async () => {
     expect((await mounted(0.25)).paint['fill-outline-color']).toBe(GRID_OUTLINE)
     const fine = await mounted(0.01)
