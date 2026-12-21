@@ -3,11 +3,13 @@
 import { describe, expect, it } from 'vitest'
 import { groupHits } from '@oceanmetrics/places'
 import {
-  DEFAULT_KINDS, DEFAULT_MAX, MIN_ROW_SPAN, NO_AUTHORITY_LABEL, PICK_PAGE_SIZE, THEMES, areaWords, authorityGroups, authorityLabel, bulkWords,
+  DEFAULT_KINDS, DEFAULT_MAX, DRAWN_LABEL, MIN_ROW_SPAN, NO_AUTHORITY_LABEL, PICK_PAGE_SIZE, THEMES, areaWords, authorityGroups, authorityLabel, bulkWords,
   canChoose, capWords, chooserOrder, chosenWords, collectionOf, cssColor, entryWords, filterChooser, filterPickRows, fold, foldHits, foundWords,
   hitWords, idsAttr, kindOf, matchWords, notFitWords, offeredCollections, overFetch, pageHolding, pageOf, pageWords, parseIds, parseKinds,
   parseMax, parseSlugs, pickRowsOf, placeTypeWords, preferFor, rowBounds, schemeOf, setMany, sortPickRows, stepIn, themeGroups, themeOf,
   toggleId, unionBounds,
+  WHOLE_PREFIX, byCollection, canonicalEntry, chooseWhole, drawnSet, expandWhole, selectionWords, splitWords, wholeEntry, wholeSlug, wholeWords,
+  withFallback,
 } from '../src/rules.js'
 import type { PickRow, PickerCollection, PickerGroup } from '../src/rules.js'
 import { layer, row } from './fixtures.js'
@@ -71,8 +73,30 @@ describe('the collections on offer', () => {
     expect(c).toEqual({
       slug: 'boem_wind', label: 'Wind planning areas (rescinded 2025-07-30)', n: 3325, kind: 'polygon', layerKind: 'vector', placeType: 'planning_area',
       theme: 'energy', note: 'planning area', authority: 'BOEM', sourceLink: { href: 'https://boem.example/', title: 'BOEM' },
-      pmtiles: 'https://fx.test/boem_wind/places.pmtiles', sourceLayer: 'boem_wind', paint: { line: '#a85f00', fill: '#e08a1e' },
+      pmtiles: 'https://fx.test/boem_wind/places.pmtiles', sourceLayer: 'boem_wind', paint: { line: '#a85f00', fill: '#e08a1e' }, attribution: null,
     })
+  })
+  it('collectionOf: the credit for a map source is the manifest\'s attribution_html, else its plain attribution', () => {
+    expect(collectionOf(layer('a', { attribution: 'BOEM.', attribution_html: '<a href="https://boem.example/">BOEM</a>.' })).attribution).toBe('<a href="https://boem.example/">BOEM</a>.')
+    expect(collectionOf(layer('a', { attribution: 'BOEM.', attribution_html: '' })).attribution).toBe('BOEM.')
+  })
+  it('collectionOf: a host\'s own row (a fallback) with only what it knows', () => {
+    const c = collectionOf({ slug: 'noaa_sanctuaries', title: 'Sanctuaries', geom_type: 'MultiPolygon', pmtiles: 'https://fx.test/s.pmtiles' })
+    expect([c.label, c.n, c.kind, c.layerKind, c.pmtiles, c.sourceLayer, c.paint, c.attribution]).toEqual(['Sanctuaries', null, 'polygon', 'vector', 'https://fx.test/s.pmtiles', 'noaa_sanctuaries', null, null])
+  })
+  it('withFallback: the manifest as it is when it lists the fallback (an old slug read as new), else the fallback after it; alone when the manifest is not read', () => {
+    const fb = { slug: 'noaa_sanctuaries', title: 'Built-in sanctuaries' }
+    const m = [layer('mpa_inventory'), layer('places')]
+    expect(withFallback(m, fb)!.map((l) => l.slug)).toEqual(['mpa_inventory', 'places'])
+    expect(withFallback([layer('mpa_inventory')], fb)!.map((l) => l.slug)).toEqual(['mpa_inventory', 'noaa_sanctuaries'])
+    expect(withFallback(null, fb)).toEqual([fb])
+    expect(withFallback(null, null)).toBeNull()
+  })
+  it('drawnSet: slugs and ids as given and canonical, from a list or an attribute with commas', () => {
+    expect([...drawnSet('places, NMS:FKNMS ,,BOEM:OCS-P 0562')]).toEqual(['places', 'noaa_sanctuaries', 'NMS:FKNMS', 'ONMS:FKNMS', 'BOEM:OCS-P 0562'])
+    expect([...drawnSet(['mr_eez'])]).toEqual(['mr_eez'])
+    expect(drawnSet(null).size).toBe(0)
+    expect(DRAWN_LABEL).toBe('drawn')
   })
   it('collectionOf: a raster reference layer has no tiles of ours; a layer with no paint has no colours', () => {
     const c = collectionOf(layer('mr_eez', { kind: 'raster', pmtiles: null, source_layer: null, paint: {} }))
@@ -254,6 +278,7 @@ describe('the selection', () => {
   it('parseIds: comma-separated (an id may hold a space), trimmed, canonical, once each, in order', () => {
     expect(parseIds(' NMS:FKNMS , BOEM:OCS-P 0562,ONMS:FKNMS,,MRGID:8371')).toEqual(['ONMS:FKNMS', 'BOEM:OCS-P 0562', 'MRGID:8371'])
     expect(parseIds(null)).toEqual([])
+    expect(parseIds('coll:places, coll:mr_eez,NMS:CINMS')).toEqual(['coll:noaa_sanctuaries', 'coll:mr_eez', 'ONMS:CINMS'])
   })
   it('idsAttr: the ids as the attribute writes them', () => {
     expect(idsAttr(['ONMS:FKNMS', 'BOEM:OCS-P 0562'])).toBe('ONMS:FKNMS,BOEM:OCS-P 0562')
@@ -283,6 +308,38 @@ describe('the selection', () => {
     expect(capWords(50)).toBe('The list holds at most 50 places.')
     expect(capWords(1)).toBe('The list holds at most 1 place.')
     expect(notFitWords(3, 50)).toBe('3 did not fit: the list holds at most 50 places.')
+  })
+})
+
+describe('whole collections', () => {
+  it('wholeEntry, wholeSlug, canonicalEntry: `coll:<slug>` (the catalog\'s rule form), an old slug read as new; a place id is no whole entry', () => {
+    expect(WHOLE_PREFIX).toBe('coll:')
+    expect(wholeEntry('places')).toBe('coll:noaa_sanctuaries')
+    expect([wholeSlug('coll:mr_eez'), wholeSlug('coll:places'), wholeSlug('ONMS:FKNMS'), wholeSlug('coll:')]).toEqual(['mr_eez', 'noaa_sanctuaries', null, null])
+    expect([canonicalEntry('coll:places'), canonicalEntry('NMS:FKNMS')]).toEqual(['coll:noaa_sanctuaries', 'ONMS:FKNMS'])
+  })
+  it('byCollection: a whole collection is `all`; places under their collection, \'\' when it is not known; in order', () => {
+    const of: Record<string, string> = { 'ONMS:FKNMS': 'noaa_sanctuaries', 'MRGID:1': 'mr_eez' }
+    expect(byCollection(['ONMS:FKNMS', 'coll:mr_eez', 'MRGID:1', 'X:1'], (id) => of[id] ?? null)).toEqual({
+      noaa_sanctuaries: { all: false, ids: ['ONMS:FKNMS'] }, mr_eez: { all: true, ids: ['MRGID:1'] }, '': { all: false, ids: ['X:1'] },
+    })
+  })
+  it('chooseWhole: the collection\'s places chosen one by one give way to its one entry at the end; the others stay', () => {
+    expect(chooseWhole(['A:1', 'E:1', 'E:2'], 'eez', ['E:1', 'E:2', 'E:3'])).toEqual({ next: ['A:1', 'coll:eez'], notFit: 0 })
+    expect(chooseWhole(['coll:eez'], 'eez', ['E:1'])).toEqual({ next: ['coll:eez'], notFit: 0 })
+  })
+  it('chooseWhole: one entry counts one against the cap; when it does not fit nothing changes and the places not chosen are counted', () => {
+    expect(chooseWhole(['A:1', 'E:1'], 'eez', ['E:1', 'E:2', 'E:3'], 2)).toEqual({ next: ['A:1', 'coll:eez'], notFit: 0 })
+    expect(chooseWhole(['A:1', 'A:2'], 'eez', ['E:1', 'E:2', 'E:3'], 2)).toEqual({ next: ['A:1', 'A:2'], notFit: 3 })
+  })
+  it('expandWhole: the entry gives way to its places but those dropped, in order; past the cap nothing changes', () => {
+    expect(expandWhole(['A:1', 'coll:eez'], 'eez', ['E:1', 'E:2', 'E:3'], new Set(['E:2']))).toEqual({ next: ['A:1', 'E:1', 'E:3'], notFit: 0 })
+    expect(expandWhole(['A:1', 'coll:eez'], 'eez', ['E:1', 'E:2', 'E:3'], new Set(['E:2']), 2)).toEqual({ next: ['A:1', 'coll:eez'], notFit: 1 })
+  })
+  it('wholeWords, selectionWords, splitWords', () => {
+    expect([wholeWords('EEZ', 285), wholeWords('EEZ', null)]).toEqual(['All 285 of EEZ', 'All of EEZ'])
+    expect([selectionWords(2, 0), selectionWords(0, 1), selectionWords(1, 2)]).toEqual(['2 places chosen', '1 whole collection chosen', '2 whole collections and 1 place chosen'])
+    expect(splitWords(50)).toBe('The whole collection stays chosen: its places one by one would pass the 50 the list holds.')
   })
 })
 

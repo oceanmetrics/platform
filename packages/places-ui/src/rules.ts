@@ -102,14 +102,19 @@ export interface PickerCollection {
   sourceLayer: string | null
   /** the collection's own colours from its published paint, null when it names none */
   paint: { line: string; fill: string } | null
+  /** its credit for a map source: the manifest's `attribution_html`, else its `attribution`; null when it has none */
+  attribution: string | null
 }
 
 const str = (v: unknown): string | null => (typeof v === 'string' && v ? v : null)
-const paintColor = (l: Pick<Layer, 'paint'>, kind: 'fill' | 'line' | 'circle', key: string) =>
+const paintColor = (l: Partial<Pick<Layer, 'paint'>>, kind: 'fill' | 'line' | 'circle', key: string) =>
   str((l.paint?.[kind] as Record<string, unknown> | undefined)?.[key])
 
+/** a layers.json row, or a host's own row (`fallback`), which may leave out what it does not know */
+export type LayerLike = Pick<Layer, 'slug'> & Partial<Layer>
+
 /** a layers.json row as the picker lists it */
-export function collectionOf(l: Layer): PickerCollection {
+export function collectionOf(l: LayerLike): PickerCollection {
   const line = paintColor(l, 'line', 'line-color') ?? paintColor(l, 'circle', 'circle-color') ?? paintColor(l, 'fill', 'fill-color')
   const fill = paintColor(l, 'fill', 'fill-color') ?? paintColor(l, 'circle', 'circle-color') ?? line
   const title = l.title || l.slug
@@ -129,6 +134,7 @@ export function collectionOf(l: Layer): PickerCollection {
     pmtiles: layerKind === 'vector' ? str(l.pmtiles) : null,
     sourceLayer: layerKind === 'vector' ? str(l.source_layer) ?? l.slug : null,
     paint: line && fill ? { line, fill } : null,
+    attribution: str(l.attribution_html) ?? str(l.attribution),
   }
 }
 
@@ -151,7 +157,7 @@ export const parseSlugs = (attr: string | null | undefined): string[] =>
  * whose kind is one of `kinds`, restricted to `only` (slugs, the legacy `places` read as `noaa_sanctuaries`) when given.
  * The legacy sanctuary collection is never offered beside the canonical one: the same 18 places are offered once.
  */
-export function offeredCollections(layers: readonly Layer[], opts: { kinds?: readonly PlaceKind[]; only?: readonly string[] } = {}): PickerCollection[] {
+export function offeredCollections(layers: readonly LayerLike[], opts: { kinds?: readonly PlaceKind[]; only?: readonly string[] } = {}): PickerCollection[] {
   const kinds = opts.kinds?.length ? opts.kinds : DEFAULT_KINDS
   const only = opts.only?.length ? new Set(opts.only.map(canonicalColl)) : null
   const hasNew = layers.some((l) => l.slug === SANCTUARIES_COLL && l.access !== 'unlisted')
@@ -161,6 +167,33 @@ export function offeredCollections(layers: readonly Layer[], opts: { kinds?: rea
     .map(collectionOf)
     .filter((c) => kinds.includes(c.kind))
 }
+
+/**
+ * The manifest with the host's `fallback` row: the manifest as it is when it lists the fallback's collection (an old slug
+ * read as its new one), else the fallback after its rows; the fallback alone when the manifest could not be read (null).
+ */
+export function withFallback(layers: readonly LayerLike[] | null, fallback: LayerLike | null): LayerLike[] | null {
+  if (!fallback) return layers ? [...layers] : null
+  if (!layers) return [fallback]
+  const s = canonicalColl(fallback.slug)
+  return layers.some((l) => canonicalColl(l.slug) === s) ? [...layers] : [...layers, fallback]
+}
+
+/**
+ * What the host's `drawn` names (collection slugs or place ids, as an attribute with commas or as a list): a set that
+ * holds each as given and in its canonical form (`places` is also `noaa_sanctuaries`, `NMS:FKNMS` also `ONMS:FKNMS`).
+ */
+export function drawnSet(items: Iterable<string> | string | null | undefined): Set<string> {
+  const out = new Set<string>()
+  for (const raw of typeof items === 'string' ? items.split(',') : items ?? []) {
+    const s = raw.trim()
+    if (s) out.add(s).add(canonicalColl(s)).add(canonicalPlaceId(s))
+  }
+  return out
+}
+
+/** the mark beside a drawn collection or place when the host names no `drawn-label` */
+export const DRAWN_LABEL = 'drawn'
 
 /** the collections under one heading of the chooser */
 export interface PickerGroup {
@@ -418,10 +451,86 @@ export function parseMax(attr: string | null | undefined): number {
 
 /**
  * The `value` attribute as place ids: separated by commas (an id may hold a space, `BOEM:OCS-P 0562`), each trimmed, each
- * canonical (`NMS:FKNMS` is `ONMS:FKNMS`), each once, in order.
+ * canonical (`NMS:FKNMS` is `ONMS:FKNMS`, `coll:places` is `coll:noaa_sanctuaries`), each once, in order.
  */
 export function parseIds(attr: string | null | undefined): string[] {
-  return [...new Set((attr ?? '').split(',').map((s) => s.trim()).filter(Boolean).map(canonicalPlaceId))]
+  return [...new Set((attr ?? '').split(',').map((s) => s.trim()).filter(Boolean).map(canonicalEntry))]
+}
+
+// ---- whole collections: one entry for every place of a collection ----
+
+/** a selection entry that is a whole collection: `coll:<slug>`, the rule form of `@oceanmetrics/catalog/report` */
+export const WHOLE_PREFIX = 'coll:'
+
+/** the entry of a whole collection (an old slug read as its new one) */
+export const wholeEntry = (slug: string): string => WHOLE_PREFIX + canonicalColl(slug)
+
+/** the slug of a whole-collection entry, null for a place id */
+export function wholeSlug(entry: string): string | null {
+  return entry.startsWith(WHOLE_PREFIX) ? canonicalColl(entry.slice(WHOLE_PREFIX.length).trim()) || null : null
+}
+
+/** an entry in its canonical form: a place id through the alias, a whole collection by its canonical slug */
+export function canonicalEntry(entry: string): string {
+  const s = wholeSlug(entry)
+  return s ? WHOLE_PREFIX + s : canonicalPlaceId(entry)
+}
+
+/** one collection's part of a selection: the whole collection (`all`), and its places chosen one by one */
+export interface CollectionChoice { all: boolean; ids: string[] }
+
+/**
+ * The selection by collection: a whole-collection entry is `all` under its slug; a place id is listed under the collection
+ * `collectionOf` gives it ('' when it is not known). Collections in the order they first appear, ids in selection order.
+ */
+export function byCollection(entries: readonly string[], collectionOf: (id: string) => string | null): Record<string, CollectionChoice> {
+  const out: Record<string, CollectionChoice> = {}
+  const at = (k: string) => (out[k] ??= { all: false, ids: [] })
+  for (const e of entries) {
+    const s = wholeSlug(e)
+    if (s) at(s).all = true
+    else at(collectionOf(e) ?? '').ids.push(e)
+  }
+  return out
+}
+
+/**
+ * Choose a whole collection (Choose all with `choose-all="collection"`): its places chosen one by one (`rowIds`) leave and
+ * the collection's one entry goes at the end. When that does not fit under `cap`, nothing changes and every place of the
+ * collection not yet chosen is counted in `notFit`.
+ */
+export function chooseWhole(entries: readonly string[], slug: string, rowIds: readonly string[], cap = Infinity): { next: string[]; notFit: number } {
+  const e = wholeEntry(slug), rows = new Set(rowIds)
+  if (entries.includes(e)) return { next: [...entries], notFit: 0 }
+  const kept = entries.filter((x) => !rows.has(x))
+  if (kept.length >= cap) return { next: [...entries], notFit: rowIds.filter((id) => !entries.includes(id)).length }
+  return { next: [...kept, e], notFit: 0 }
+}
+
+/**
+ * A whole collection set place by place again (a row of it unticked, or some of it dropped): its entry gives way to its
+ * places (`rowIds`, in order) but those in `drop`. When they do not fit under `cap`, nothing changes and `notFit` counts
+ * the places left over.
+ */
+export function expandWhole(entries: readonly string[], slug: string, rowIds: readonly string[], drop: ReadonlySet<string>, cap = Infinity): { next: string[]; notFit: number } {
+  const e = wholeEntry(slug)
+  const kept = entries.filter((x) => x !== e && !drop.has(x))
+  const add = rowIds.filter((id) => !drop.has(id) && !kept.includes(id))
+  const over = kept.length + add.length - cap
+  return over > 0 ? { next: [...entries], notFit: over } : { next: [...kept, ...add], notFit: 0 }
+}
+
+/** what the footer says when a whole collection could not be set place by place */
+export const splitWords = (max: number): string => `The whole collection stays chosen: its places one by one would pass the ${n(max)} the list holds.`
+
+/** a whole collection's chip: "All 285 of Exclusive Economic Zones", "All of X" when its count is not known */
+export const wholeWords = (label: string, count: number | null): string => (count === null ? `All of ${label}` : `All ${n(count)} of ${label}`)
+
+/** the footer with whole collections: "1 whole collection and 2 places chosen"; without one, `chosenWords` */
+export function selectionWords(places: number, collections: number): string {
+  if (!collections) return chosenWords(places, null)
+  const c = `${n(collections)} whole ${collections === 1 ? 'collection' : 'collections'}`
+  return `${c}${places ? ` and ${n(places)} ${places === 1 ? 'place' : 'places'}` : ''} chosen`
 }
 
 /** place ids as the `value` attribute writes them */

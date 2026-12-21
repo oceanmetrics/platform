@@ -35,6 +35,7 @@ ul{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:2px
 .etitle{overflow-wrap:anywhere}
 .ewords,.hmeta{color:var(--_muted);font-size:12px;font-weight:400}
 .held{flex:none;padding:0 7px;border:1px solid var(--_edge);border-radius:999px;font-size:12px;color:var(--_strong)}
+.mark{flex:none;display:inline-block;margin-left:6px;padding:0 6px;border:1px dashed var(--_brand);border-radius:999px;font-size:11.5px;font-weight:600;line-height:1.4;color:var(--_brand);white-space:nowrap}
 .found section+section{margin-top:12px}
 .hit{display:flex;flex-direction:column;border:1px solid var(--_border);border-radius:6px}
 .hbtn{display:flex;align-items:flex-start;gap:8px;width:100%;min-height:40px;padding:6px 8px;border:0;font-weight:400;font-size:14px;text-align:left;color:var(--_strong)}
@@ -75,17 +76,20 @@ thead th.area{text-align:right}
 .go{width:2rem;text-align:right}
 .go button{min-width:28px;padding:2px 6px;border-color:transparent;font-weight:400}
 .pager{display:flex;align-items:center;justify-content:space-between;gap:6px;font-size:12px;color:var(--_muted)}
-.foot{display:flex;flex-wrap:wrap;align-items:center;gap:6px 12px;padding-top:8px;border-top:1px solid var(--_border)}
-.status{flex:1 1 12rem;font-weight:600;color:var(--_strong)}
+.foot{display:flex;flex-wrap:wrap;align-items:flex-end;gap:6px 12px;padding-top:8px;border-top:1px solid var(--_border)}
+.sum{flex:1 1 16rem;min-width:0;display:flex;flex-direction:column;gap:4px}
+.status{font-weight:600;color:var(--_strong)}
 .warn{font-weight:400;color:var(--_muted)}
-.chips{flex:1 1 100%;flex-direction:row;flex-wrap:wrap;gap:4px;max-height:4.6rem;overflow:auto}
+.chips{flex-direction:row;flex-wrap:wrap;gap:4px;max-height:5.1rem;overflow:auto;padding:4px;margin:-4px;scroll-padding:4px}
 .chips:empty{display:none}
 .chip{display:inline-flex;align-items:center;gap:2px;padding-left:8px;border:1px solid var(--_edge);border-radius:999px;font-size:12.5px;color:var(--_strong)}
+.chip.whole{border-style:double;border-width:3px;font-weight:600}
 .chip button{min-height:24px;min-width:24px;padding:0 6px;border:0;border-radius:999px;font-weight:400;color:var(--_muted)}
 .done{min-height:34px}
 .narrow{padding:8px 10px}
 .narrow button{min-height:40px}
 .narrow .chip button{min-width:40px}
+.narrow .chips{max-height:6.6rem}
 .narrow .with-map .split,.narrow.with-map .split{grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(8rem,30%) minmax(0,1fr)}
 .narrow .area,.narrow .id,.narrow .hint{display:none}
 .narrow .under{display:block}
