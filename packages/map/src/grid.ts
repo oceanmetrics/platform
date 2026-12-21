@@ -303,9 +303,7 @@ export function gridSlot(spec: LayerSpec, source: SliceSource, opts: GridSlotOpt
     mount(m, beforeId, t0) {
       map = m
       t = t0
-      // tolerance 0: MapLibre's GeoJSON source drops a shape smaller than its default tolerance (0.375 px), so at a
-      // national zoom every 0.05 degree cell of a remote place (Papahanaumokuakea at zoom 2.6) was dropped and its slice
-      // went missing; a grid cell is data, never simplified away
+      // tolerance 0: never drop a cell (CHANGELOG 0.4.2)
       m.addSource(ids.source, { type: 'geojson', tolerance: 0, data: { type: 'FeatureCollection', features: [] } })
       m.addLayer({ id: ids.layer, type: 'fill', source: ids.source,
         paint: { 'fill-color': gridFillColor({ range: domainNow() ?? [0, 1], ramp, classes }), 'fill-opacity': opts.opacity ?? 0.8,
