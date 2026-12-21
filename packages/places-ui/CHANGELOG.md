@@ -1,5 +1,42 @@
 # Changelog
 
+## 0.2.0 (2026-12-21)
+
+The five gaps the Atlas worked around when it adopted the element (atlas #17, Atlas 0.14.0), closed in the package so the
+Dashboards and the places page need no adapters. 0.1.0 behaviour is the default: every addition is opt-in.
+
+- New: the **start entry**. `focus-slug` (attribute; `focusSlug` property) names the chooser's entry that is its tab stop,
+  and `focus()` moves the focus into the picker: that entry on the chooser, "All collections" on a collection's places, the
+  search box while it is in use. It waits for the manifest, and tries again for up to 30 frames while the picker cannot take
+  the focus (a host's dialog not open yet).
+- New: the **drawn mark**. `drawn` (attribute with commas, or property: slugs and ids, old ones read as new) marks the
+  chooser's entries, the search's hits and the table's rows the host's map draws, in words (`drawn-label`, default
+  `drawn`; a dashed outline in the brand colour, never a colour alone). In a row the mark is inside the checkbox's label.
+- New: the **fallback** collection. `fallback` (a layers.json row; only `slug` is required) is offered when the manifest
+  cannot be read (the picker says so, "Only <title> is offered", with Try again) or does not list its collection; the start
+  `collection` opens on it. `collectionOf` and `offeredCollections` take such a row (`LayerLike`); new rule `withFallback`.
+- New: **whole collections**. With `choose-all="collection"`, Choose all (no filter) chooses the collection as one entry,
+  `coll:<slug>` (the rule form of `@oceanmetrics/catalog/report`): one chip ("All 285 of ..."), one entry against `max`, its
+  places one by one leave. Unticking a row of it, or "Drop the N shown", sets it place by place again when that fits `max`,
+  else it stays and the footer says why; Choose none drops it. A `coll:` entry in `value` is read in either mode (`coll:places`
+  is `coll:noaa_sanctuaries`). New `selectionByCollection` (`{ [slug]: { all, ids } }`) and `byCollection` in the change
+  event; `ids` and `places` stay flat (one per chip; a whole collection's place has `all: true`). New rules `WHOLE_PREFIX`,
+  `wholeEntry`, `wholeSlug`, `canonicalEntry`, `byCollection`, `chooseWhole`, `expandWhole`, `wholeWords`, `selectionWords`,
+  `splitWords`; `parseIds` reads `coll:` entries.
+- `bindPickerMap`: `addLayers: false` adds and removes nothing on the map; `onstyle(style)` and `binding.style()` give the
+  shown collection's `{ sourceId, source, layers }` (new rule `pickerStyle`) for the host's own style, and the binding sets
+  the feature states once the map holds that source (by id and url). `fit: false` never calls `fitBounds`. `addSource`,
+  `addLayer`, `removeSource`, `removeLayer` and `fitBounds` are optional in `PickerMapLike` for such a map. The source carries
+  the collection's credit: `PickerCollection.attribution` (the manifest's `attribution_html`, else its `attribution`),
+  `PickerMapSpec.attribution`, `pickerSource` writes it.
+- **Tab order**: the chips now come before the `actions` slot in the footer, so the host's own buttons are the last tab
+  stops and a host's dialog that traps Tab by its light-DOM controls reaches the chips (it wrapped before them in 0.1.0).
+  The chips are `part="chips"`, each `part="chip"`; the order is in the README ("Keyboard"). The footer lays out the count and
+  the chips on the left, the host's actions on the right. A focused chip's ring is no longer cut by the chips' scroller
+  (padding inside it), and the scroller is a little taller on a phone, where two 40 px chips did not fit.
+- 129 tests (102 at 0.1.0). 14.3 kB gzip bundled (`define`, budget 17 kB), the map binding 2.7 kB (budget 3.5 kB), `dist`
+  29.9 kB (budget 36 kB): no budget raised.
+
 ## 0.1.0 (2026-12-21)
 
 The Atlas's place picker (`oceanmetrics/atlas` `src/lib/placePicker/` and its hosts at 4d0ac057, atlas #9 and #16), lifted

@@ -45,11 +45,12 @@ const ROWS = [
 
 const flush = async () => { for (let i = 0; i < 20; i++) await Promise.resolve() }
 
-async function mount(attrs: Record<string, string> = {}, client: PlacesClient = stubClient(LAYERS, ROWS), inner = '', width = 800): Promise<OmPlacePicker> {
+async function mount(attrs: Record<string, string> = {}, client: PlacesClient = stubClient(LAYERS, ROWS), inner = '', width = 800, setup?: (el: OmPlacePicker) => void): Promise<OmPlacePicker> {
   const el = document.createElement('om-place-picker') as OmPlacePicker
   for (const [k, v] of Object.entries(attrs)) el.setAttribute(k, v)
   el.innerHTML = inner
   el.client = client
+  setup?.(el)
   document.body.append(el)
   resize(el, width)
   await flush()
@@ -130,7 +131,10 @@ describe('a collection\'s places', () => {
     const got = changes(el)
     await openColl(el, 'noaa_sanctuaries')
     tick(el, 'ONMS:FKNMS')
-    expect(got).toEqual([{ ids: ['ONMS:FKNMS'], places: [{ id: 'ONMS:FKNMS', name: 'Florida Keys National Marine Sanctuary', collection: 'noaa_sanctuaries' }], added: ['ONMS:FKNMS'], removed: [], notFit: 0 }])
+    expect(got).toEqual([{
+      ids: ['ONMS:FKNMS'], places: [{ id: 'ONMS:FKNMS', name: 'Florida Keys National Marine Sanctuary', collection: 'noaa_sanctuaries' }], added: ['ONMS:FKNMS'], removed: [], notFit: 0,
+      byCollection: { noaa_sanctuaries: { all: false, ids: ['ONMS:FKNMS'] } },
+    }])
     expect(el.getAttribute('value')).toBe('ONMS:FKNMS')
     expect(el.value).toEqual(['ONMS:FKNMS'])
     expect(texts(el, '.chip span')).toEqual(['Florida Keys National Marine Sanctuary'])
@@ -375,6 +379,188 @@ describe('a map', () => {
     expect(got).toEqual([{ id: 'ONMS:CINMS', collection: 'noaa_sanctuaries' }])
     el.hover('NMS:FKNMS')
     expect($(el, 'tr.hov')?.dataset.id).toBe('ONMS:FKNMS')
+  })
+})
+
+describe('the start entry: focus-slug and focus()', () => {
+  it('`focus-slug` makes its entry the chooser\'s tab stop (an old slug read as new); focus() puts the focus there', async () => {
+    const el = await mount({ 'focus-slug': 'places' })
+    expect($$(el, '[data-r=chooser] .entry').map((b) => b.tabIndex)).toEqual([-1, 0, -1])
+    expect(el.focusSlug).toBe('places')
+    el.focus()
+    expect(el.shadowRoot!.activeElement).toBe(entry(el, 'noaa_sanctuaries'))
+  })
+  it('focus() before the manifest is read waits for it; a focus-slug not on offer leaves the first entry; on a collection\'s places, All collections', async () => {
+    const c = stubClient(LAYERS, ROWS), list = c.listLayers
+    let release!: () => void
+    c.listLayers = () => new Promise((ok) => { release = () => ok(list()) })
+    const el = await mount({ 'focus-slug': 'nowhere' }, c)
+    el.focus()
+    expect(el.shadowRoot!.activeElement).toBeNull()
+    release()
+    await flush()
+    expect(el.shadowRoot!.activeElement).toBe(entry(el, 'mpa_inventory'))
+    el.open('boem_wind_leases')
+    await flush()
+    el.focus()
+    expect(el.shadowRoot!.activeElement).toBe($(el, '[data-a=back]'))
+  })
+  it('focus() tries again on the next frames while the picker cannot take the focus (a host\'s dialog not open yet)', async () => {
+    const el = await mount({ 'focus-slug': 'boem_wind_leases' })
+    const target = entry(el, 'boem_wind_leases'), real = target.focus.bind(target)
+    let tries = 0
+    target.focus = () => { if (++tries > 2) real() }
+    const frames: FrameRequestCallback[] = [], raf = globalThis.requestAnimationFrame
+    globalThis.requestAnimationFrame = (f) => frames.push(f)
+    try {
+      el.focus()
+      expect(el.shadowRoot!.activeElement).toBeNull()
+      while (frames.length) frames.shift()!(0)
+      expect(tries).toBe(3)
+      expect(el.shadowRoot!.activeElement).toBe(target)
+    } finally { globalThis.requestAnimationFrame = raf }
+  })
+})
+
+describe('drawn, and the fallback collection', () => {
+  const shown = (el: OmPlacePicker, sel: string) => $$(el, sel).filter((m) => !m.hidden)
+  it('`drawn` marks the collections and places the host draws, in words (`drawn-label`); an old slug or id is read as new', async () => {
+    const el = await mount({ drawn: 'places,NMS:CINMS' })
+    expect(shown(el, '[data-r=chooser] .mark').map((m) => [m.dataset.drawn, m.textContent])).toEqual([['noaa_sanctuaries', 'drawn']])
+    await openColl(el, 'noaa_sanctuaries')
+    expect(shown(el, 'tbody .mark').map((m) => m.closest('tr')!.dataset.id)).toEqual(['ONMS:CINMS'])
+    // the mark is in the row's label, so the checkbox's name says it
+    expect($(el, 'tr[data-id="ONMS:CINMS"] label').textContent).toBe('Channel Islands National Marine Sanctuarydrawn')
+    el.setAttribute('drawn-label', 'on the map')
+    el.drawn = ['ONMS:FKNMS']
+    expect(shown(el, 'tbody .mark').map((m) => [m.closest('tr')!.dataset.id, m.textContent])).toEqual([['ONMS:FKNMS', 'on the map']])
+    expect(el.drawn).toEqual(['ONMS:FKNMS'])
+  })
+  it('a search hit the host draws is marked', async () => {
+    vi.useFakeTimers()
+    const el = await mount({ drawn: 'ONMS:MBNMS' })
+    await type(el, 'monterey')
+    expect(shown(el, '.hname .mark').map((m) => m.textContent)).toEqual(['drawn'])
+  })
+  it('`fallback`: offered when the manifest cannot be read (said, with Try again), and the start collection opens on it', async () => {
+    const c = stubClient(LAYERS, ROWS), list = c.listLayers
+    let fail = true
+    c.listLayers = async () => { if (fail) throw new Error('offline'); return list() }
+    const fb = { slug: 'noaa_sanctuaries', title: 'Built-in sanctuaries', geom_type: 'MultiPolygon', place_type: 'sanctuary', pmtiles: 'https://fx.test/s.pmtiles' }
+    const el = await mount({ collection: 'places' }, c, '', 800, (e) => { e.fallback = fb })
+    expect(el.collection?.label).toBe('Built-in sanctuaries')
+    expect(texts(el, 'tbody th label')).toHaveLength(3)
+    expect($(el, '[data-r=msg]').textContent).toBe("The gazetteer's collections could not be read (offline). Only Built-in sanctuaries is offered. Try again")
+    fail = false
+    $(el, '[data-a=retry-layers]').click()
+    await flush()
+    $(el, '[data-a=back]').click()
+    // the manifest lists the fallback's collection: it is not doubled
+    expect(texts(el, '[data-r=chooser] .etitle')).toEqual(['MPA Inventory', 'NOAA National Marine Sanctuaries', 'BOEM wind leases'])
+    expect($(el, '[data-r=msg]').textContent).toBe('')
+  })
+  it('`fallback`: added after the manifest\'s collections when the manifest does not list it', async () => {
+    const el = await mount({}, undefined, '', 800, (e) => { e.fallback = { slug: 'builtin_sanctuaries', title: 'Built-in sanctuaries', place_type: 'sanctuary' } })
+    expect(texts(el, '[data-r=chooser] .etitle')).toEqual(['Built-in sanctuaries', 'MPA Inventory', 'NOAA National Marine Sanctuaries', 'BOEM wind leases'])
+  })
+})
+
+describe('whole collections (choose-all="collection")', () => {
+  it('Choose all chooses the collection as one entry: `coll:<slug>` in value and ids, one chip, `all` by collection, past the cap of places', async () => {
+    const el = await mount({ 'choose-all': 'collection', value: 'ONMS:FKNMS,BOEM:W001' })
+    const got = changes(el)
+    await openColl(el, 'boem_wind_leases')
+    $(el, '[data-a=bulk-on]').click()
+    expect(got).toHaveLength(1)
+    expect(got[0]).toMatchObject({
+      ids: ['ONMS:FKNMS', 'coll:boem_wind_leases'], added: ['coll:boem_wind_leases'], removed: ['BOEM:W001'], notFit: 0,
+      byCollection: { noaa_sanctuaries: { all: false, ids: ['ONMS:FKNMS'] }, boem_wind_leases: { all: true, ids: [] } },
+    })
+    expect(got[0].places[1]).toEqual({ id: 'coll:boem_wind_leases', name: 'BOEM wind leases', collection: 'boem_wind_leases', all: true })
+    expect(el.getAttribute('value')).toBe('ONMS:FKNMS,coll:boem_wind_leases')
+    expect(texts(el, '.chip span')).toEqual(['Florida Keys National Marine Sanctuary', 'All 250 of BOEM wind leases'])
+    expect($(el, '.chip.whole [data-a=drop]').getAttribute('aria-label')).toBe('Remove All 250 of BOEM wind leases')
+    expect($(el, '[data-r=status]').textContent).toBe('1 whole collection and 1 place chosen')
+    expect($$(el, 'tbody input').every((b) => (b as HTMLInputElement).checked)).toBe(true)
+    expect($(el, '[data-r=coll]').textContent).toBe('BOEM wind leases · 250 places · all chosen')
+    expect(($(el, '[data-a=bulk-on]') as HTMLButtonElement).disabled).toBe(true)
+    expect(el.selectionByCollection).toEqual(got[0].byCollection)
+    $(el, '[data-a=back]').click()
+    expect($(el, '[data-held=boem_wind_leases]').textContent).toBe('all chosen')
+  })
+  it('a row unticked in a collection chosen whole: the others are chosen one by one; past the cap the whole stays and the footer says why', async () => {
+    const el = await mount({ 'choose-all': 'collection', max: '1000' })
+    await openColl(el, 'noaa_sanctuaries')
+    $(el, '[data-a=bulk-on]').click()
+    expect(el.value).toEqual(['coll:noaa_sanctuaries'])
+    tick(el, 'ONMS:CINMS')
+    expect(el.value).toEqual(['ONMS:FKNMS', 'ONMS:MBNMS'])
+    el.setAttribute('max', '1')
+    el.value = ['coll:noaa_sanctuaries']
+    tick(el, 'ONMS:CINMS')
+    expect(el.value).toEqual(['coll:noaa_sanctuaries'])
+    expect(box(el, 'ONMS:CINMS').checked).toBe(true)
+    expect($(el, '[data-r=status]').textContent).toBe('1 whole collection chosen · The list holds at most 1 place. · The whole collection stays chosen: its places one by one would pass the 1 the list holds.')
+  })
+  it('Drop the N shown keeps the rest of a whole collection one by one; Choose none drops it', async () => {
+    const el = await mount({ 'choose-all': 'collection' })
+    await openColl(el, 'noaa_sanctuaries')
+    $(el, '[data-a=bulk-on]').click()
+    const f = $(el, '#filter') as HTMLInputElement
+    f.value = 'keys'
+    f.dispatchEvent(new Event('input', { bubbles: true }))
+    $(el, '[data-a=bulk-off]').click()
+    expect(el.value).toEqual(['ONMS:CINMS', 'ONMS:MBNMS'])
+    f.value = ''
+    f.dispatchEvent(new Event('input', { bubbles: true }))
+    $(el, '[data-a=bulk-on]').click()
+    expect(el.value).toEqual(['coll:noaa_sanctuaries'])
+    $(el, '[data-a=bulk-off]').click()
+    expect(el.value).toEqual([])
+  })
+  it('without `choose-all`, Choose all chooses places one by one as in 0.1.0; a `coll:` entry the host sets is still read whole', async () => {
+    const el = await mount({ value: 'coll:places' })
+    expect(el.value).toEqual(['coll:noaa_sanctuaries'])
+    await openColl(el, 'noaa_sanctuaries')
+    expect($$(el, 'tbody input').every((b) => (b as HTMLInputElement).checked)).toBe(true)
+    expect(texts(el, '.chip span')).toEqual(['All 3 of NOAA National Marine Sanctuaries'])
+    $(el, '[data-a=back]').click()
+    await openColl(el, 'mpa_inventory')
+    $(el, '[data-a=bulk-on]').click()
+    expect(el.value).toEqual(['coll:noaa_sanctuaries', 'MPAI:2', 'MPAI:FK1'])
+  })
+  it('a search hit of a collection chosen whole is pressed', async () => {
+    vi.useFakeTimers()
+    const el = await mount({ value: 'coll:noaa_sanctuaries' })
+    await type(el, 'monterey')
+    expect($(el, '.hbtn').getAttribute('aria-pressed')).toBe('true')
+  })
+})
+
+describe('the tab order', () => {
+  // the order a browser visits tab stops: the flat tree (shadow roots and slots followed), hidden and disabled ones skipped
+  function tabStops(root: Element): HTMLElement[] {
+    const out: HTMLElement[] = []
+    const visit = (node: Element) => {
+      if ((node as HTMLElement).hidden) return
+      if (node instanceof HTMLSlotElement) { for (const a of node.assignedElements({ flatten: true })) visit(a); return }
+      const h = node as HTMLButtonElement
+      if (node.matches('button, input, [href], [tabindex]') && h.tabIndex >= 0 && !h.disabled) out.push(h)
+      for (const k of node.shadowRoot ? node.shadowRoot.children : node.children) visit(k)
+    }
+    visit(root)
+    return out
+  }
+  it('Tab reaches the chips before the host\'s actions, the last stops: a host\'s trap over its own buttons wraps after the chips', async () => {
+    const el = await mount({ value: 'ONMS:FKNMS,ONMS:CINMS' }, undefined, '<button slot="actions" id="cancel">Cancel</button><button slot="actions" id="apply">Apply</button>')
+    await openColl(el, 'noaa_sanctuaries')
+    const stops = tabStops(el)
+    const chips = $$(el, '[data-a=drop]')
+    expect(chips).toHaveLength(2)
+    // ..., the table, the two chips' ×, then the host's two buttons, the last of all
+    expect(stops.slice(-4)).toEqual([...chips, document.getElementById('cancel'), document.getElementById('apply')])
+    expect(stops.indexOf(chips[0])).toBeGreaterThan(stops.indexOf(box(el, 'ONMS:MBNMS')))
+    expect($(el, '[part=chips]').querySelectorAll('[part=chip]')).toHaveLength(2)
   })
 })
 

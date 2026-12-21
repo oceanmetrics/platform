@@ -5,9 +5,9 @@ import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { OmPlacePicker, collectionOf, definePlacePicker } from '../src/index.js'
 import {
   PICKER_CIRCLE_ID, PICKER_FILL_ID, PICKER_LINE_ID, PICKER_SOURCE_ID, bindPickerMap, hitQueries, paintOf, pickerHitLayerId, pickerLayers,
-  pickerSource, placeOfFeatures, specOf, stateChanges,
+  pickerSource, pickerStyle, placeOfFeatures, specOf, stateChanges,
 } from '../src/map.js'
-import type { PickerMapLike } from '../src/map.js'
+import type { PickerMapLike, PickerStyle } from '../src/map.js'
 import { MAP_COLORS } from '../src/tokens.js'
 import { layer, row, stubClient } from './fixtures.js'
 
@@ -22,6 +22,7 @@ describe('the style rules', () => {
     expect(specOf(collectionOf(layer('s')))).toEqual({ pmtiles: 'https://fx.test/s/places.pmtiles', sourceLayer: 's', kind: 'polygon' })
     expect(specOf(collectionOf(layer('mr_eez', { kind: 'raster', pmtiles: null, source_layer: null })))).toBeNull()
     expect(specOf(null)).toBeNull()
+    expect(specOf(collectionOf(layer('s', { attribution_html: '<a href="https://x.example/">X</a>' })))?.attribution).toBe('<a href="https://x.example/">X</a>')
   })
   it('paintOf: the collection\'s own colours at rest, else the brand\'s; the scheme\'s chosen and hover; the host\'s overrides last', () => {
     expect(paintOf({ paint: { line: '#a85f00', fill: '#e08a1e' } }, 'light')).toEqual({ line: '#a85f00', fill: '#e08a1e', chosen: MAP_COLORS.light.chosen, hover: MAP_COLORS.light.hover })
@@ -29,6 +30,16 @@ describe('the style rules', () => {
   })
   it('pickerSource: the PMTiles through pmtiles://, a feature\'s place_id its id', () => {
     expect(pickerSource(spec)).toEqual({ type: 'vector', url: 'pmtiles://https://fx.test/s/places.pmtiles', promoteId: { s: 'place_id' } })
+  })
+  it('pickerSource: the collection\'s credit on the source, for the map\'s attribution control', () => {
+    expect(pickerSource({ ...spec, attribution: 'BOEM. Processed by Ocean Metrics.' }).attribution).toBe('BOEM. Processed by Ocean Metrics.')
+  })
+  it('pickerStyle: the source by its id and the layers, for a host that adds them; null for a collection with no tiles of ours', () => {
+    const c = collectionOf(layer('s', { paint: {} }))
+    expect(pickerStyle(c, 'light', { chosen: '#333333' })).toEqual({
+      sourceId: PICKER_SOURCE_ID, source: pickerSource(specOf(c)!), layers: pickerLayers(specOf(c)!, { ...MAP_COLORS.light, chosen: '#333333' }),
+    })
+    expect(pickerStyle(collectionOf(layer('mr_eez', { kind: 'raster', pmtiles: null })), 'dark')).toBeNull()
   })
   it('pickerLayers: a fill under a line for areas, a line for lines, circles for points; colours by feature state', () => {
     expect(pickerLayers(spec, paint).map((l) => l.id)).toEqual([PICKER_FILL_ID, PICKER_LINE_ID])
@@ -152,6 +163,40 @@ describe('bindPickerMap', () => {
     expect(f.fits.at(-1)).toEqual([[-83, 24], [-80, 26]])
     f.sources.clear(); f.layers.length = 0
     f.map.fire('styledata')
+    expect(f.layers).toEqual([PICKER_FILL_ID, PICKER_LINE_ID])
+  })
+  it('addLayers: false: nothing added to the map; onstyle and style() give the source and layers; the states follow once the host\'s style holds the source', async () => {
+    const el = await picker({ collection: 'noaa_sanctuaries', value: 'ONMS:FKNMS', theme: 'light' })
+    const f = fakeMap()
+    const map = { ...f.map, addSource: undefined, addLayer: undefined, removeSource: undefined, removeLayer: undefined }
+    const got: (PickerStyle | null)[] = []
+    const b = bindPickerMap(el, map, { addLayers: false, onstyle: (s) => got.push(s) })
+    await flush()
+    expect(got).toHaveLength(1)
+    expect(got[0]?.layers.map((l) => l.id)).toEqual([PICKER_FILL_ID, PICKER_LINE_ID])
+    expect(b.style()).toEqual(got[0])
+    expect([f.sources.size, f.states.size]).toEqual([0, 0])
+    // the host's style lands with another collection's source: no state is set on it
+    f.sources.set(PICKER_SOURCE_ID, { url: 'pmtiles://https://fx.test/other.pmtiles' })
+    f.map.fire('styledata')
+    expect(f.states.size).toBe(0)
+    // then with the shown collection's: the selection is lit
+    f.sources.set(PICKER_SOURCE_ID, got[0]!.source)
+    for (const l of got[0]!.layers) f.layers.push(l.id as string)
+    f.map.fire('styledata')
+    expect(f.states.get('ONMS:FKNMS')).toEqual({ on: true })
+    el.showChooser()
+    expect(got.at(-1)).toBeNull()
+    b.destroy()
+  })
+  it('fit: false: the map is never moved, neither when a collection is shown nor on "Show on the map"', async () => {
+    const el = await picker({ theme: 'light' })
+    const f = fakeMap()
+    bindPickerMap(el, { ...f.map, fitBounds: undefined }, { fit: false })
+    el.open('noaa_sanctuaries')
+    await flush()
+    ;(el.shadowRoot!.querySelector('[data-a=show][data-id="ONMS:FKNMS"]') as HTMLElement).click()
+    expect(f.fits).toEqual([])
     expect(f.layers).toEqual([PICKER_FILL_ID, PICKER_LINE_ID])
   })
 })
