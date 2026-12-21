@@ -6,7 +6,7 @@
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { OmPlacePicker, SEARCH_MS, definePlacePicker } from '../src/index.js'
 import type { PlacePickerChangeDetail, PlacePickerHoverDetail, PlacePickerShowDetail, PlacePickerViewDetail, PlacesClient } from '../src/index.js'
-import { aliasClient, layer, row, stubClient } from './fixtures.js'
+import { aliasClient, countingClient, layer, row, stubClient } from './fixtures.js'
 
 // a ResizeObserver the test drives: resize(el, width) calls the observer of `el` as a browser would
 const observers = new Map<Element, ResizeObserverCallback>()
@@ -242,6 +242,20 @@ describe('the one search', () => {
     await type(el, 'wind')
     expect(texts(el, '[data-r=fcolls] .etitle')).toEqual(['BOEM wind leases'])
     expect($(el, '[data-r=say]').textContent).toBe('8 places · 1 collection')
+  })
+  it('a client that counts (searchWithTotal): "8 of 250 places", counting only the places the picker offers; one that does not: "8 places"', async () => {
+    const lines = Array.from({ length: 5 }, (_, i) => row(`LINE:W${i}`, `Wind line ${i}`, 'calcofi_lines', { geom_type: 'LineString', place_type: 'transect' }))
+    const el = await mount({}, countingClient(LAYERS, [...ROWS, ...lines]))
+    await type(el, 'wind')
+    expect(texts(el, '.hname')).toHaveLength(8)
+    expect($(el, '[data-r=say]').textContent).toBe('8 of 250 places · 1 collection')     // the lines are not offered: not counted
+    await type(el, 'florida')
+    expect($(el, '[data-r=say]').textContent).toBe('1 place')                           // three copies of one place, counted once
+    await type(el, 'wind lease 01')
+    expect($(el, '[data-r=say]').textContent).toBe('8 of 13 places')
+    el.setAttribute('limit', '20')
+    await type(el, 'wind lease 0')
+    expect($(el, '[data-r=say]').textContent).toBe('20 of 133 places')
   })
   it('a hit is a toggle: pressed once chosen, the change fired with the hit\'s collection', async () => {
     const el = await mount()
@@ -608,6 +622,15 @@ describe('the real @oceanmetrics/places client over its fixtures (fx_alias)', ()
     await wait(() => expect(texts(el, '.hname')).toEqual(['Florida Keys National Marine Sanctuary']))
     expect($(el, '.hbtn').dataset.id).toBe('ONMS:FKNMS')
     expect(texts(el, '.also summary')).toEqual(['Also in 1 other collection'])
+    expect($(el, '[data-r=say]').textContent).toBe('1 place')
+  })
+  it('the real client ranks by its rules: a typo ("florda") still finds the Florida Keys', async () => {
+    const el = await mount({}, aliasClient('new'))
+    await wait(() => expect($$(el, '[data-r=chooser] .entry')).toHaveLength(2))
+    const input = $(el, '#q') as HTMLInputElement
+    input.value = 'florda keys'
+    input.dispatchEvent(new Event('input', { bubbles: true }))
+    await wait(() => expect(texts(el, '.hname')).toContain('Florida Keys National Marine Sanctuary'))
   })
   it('an old id in `value` is chosen as its new one, and named from the index once a collection is opened', async () => {
     const el = await mount({ value: 'NMS:CINMS' }, aliasClient('new'))

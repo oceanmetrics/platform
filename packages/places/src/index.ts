@@ -1,5 +1,6 @@
 export * from './alias.js'
 export * from './client.js'
+export * from './search.js'
 export * from './types.js'
 export { layerSpec, registerPmtiles, sourceId, layerId, isRaster, isDerived, viaLayer, derivedDisplay, displayFilter, tileBounds, DRAW_KINDS } from './map.js'
 export type { DrawKind } from './map.js'

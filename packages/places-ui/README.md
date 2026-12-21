@@ -8,7 +8,9 @@ It reads the gazetteer through [`@oceanmetrics/places`](../places/) and holds no
   with its number of places and its kind of place; `group-by="authority"` groups them by publisher instead.
 - **One search** over places and collections. Places are **folded by place**: the copies of one place in several
   collections are one hit, in the copy the picker offers (the sanctuary collection's first), with "Also in N other
-  collections" and their titles. The collections whose title, slug, kind or heading match are listed below.
+  collections" and their titles. The collections whose title, slug, kind or heading match are listed below. The hits are
+  ranked by the gazetteer client's rules (`@oceanmetrics/places` 0.7.0: the best match first, one typo forgiven), and the
+  picker says how many places match in all: "8 of 250 places · 1 collection".
 - A collection's places as a **table**: filter by name or id, Chosen only, **Choose all** (or "Choose the 12 shown"),
   Choose none, 100 rows a page, the area of each place.
 - A **cap**: at most 50 places by default (`max`). Choose all adds places in order until the list is full and says how
@@ -27,7 +29,7 @@ It reads the gazetteer through [`@oceanmetrics/places`](../places/) and holds no
 Lifted from the Atlas's place picker (`oceanmetrics/atlas` `src/lib/placePicker/` and its hosts, atlas #9 and #16), its
 rules with their tests. The Atlas uses it since Atlas 0.14.0 (atlas #17); 0.2.0 closes the five gaps it worked around there.
 
-MIT. ESM and TypeScript. Version 0.2.0 (see [CHANGELOG.md](CHANGELOG.md)).
+MIT. ESM and TypeScript. Version 0.3.0 (see [CHANGELOG.md](CHANGELOG.md)).
 
 ## Use
 
@@ -84,9 +86,10 @@ extends an empty base and is never defined.
 | `fallback` | a layers.json row (`{ slug, title?, n?, geom_type?, place_type?, pmtiles?, source_layer?, paint?, attribution? }`) offered when the manifest cannot be read (the picker says so, with Try again) or does not list its collection. Set it before the element connects. |
 | `focusSlug` | the `focus-slug` attribute |
 | `focus(opts?)` | move the focus into the picker: the chooser's start entry (`focus-slug`, else the entry used last, else the first), "All collections" on a collection's places, the search box while it is in use. Before the manifest is read it waits for it; while the picker cannot take the focus (a host's dialog not open yet) it tries again for up to 30 frames. |
-| `client` | the gazetteer client: `@oceanmetrics/places`' default client, `createClient({ base })`, or anything with `listLayers()`, `loadIndex()` and `search()`. Set it before the element connects to keep it from reading the default. |
+| `client` | the gazetteer client: `@oceanmetrics/places`' default client, `createClient({ base })`, or anything with `listLayers()`, `loadIndex()` and `search()`. Set it before the element connects to keep it from reading the default. A client that also has `searchWithTotal()` (`@oceanmetrics/places` 0.7.0) lets the search say "8 of 250 places"; without it the picker says "8 places", as before. |
 | `offered` | the collections on offer (`PickerCollection[]`), `[]` until the manifest is read |
 | `collection` | the collection whose places are shown, `null` on the collections |
+| `placeIds(slug)` | the ids of a collection's places as its table lists them (of the kinds offered), `null` until the places index is read. The map binding lights them all when the collection is chosen whole. |
 | `open(slug)` | show a collection's places; `false` when it is not on offer |
 | `showChooser()` | back to the collections |
 | `search(q)` | fill the search box and run the search (a host's own search entry) |
@@ -127,7 +130,8 @@ whole collection. The flat payload stays: `ids` and `places` list the entries, o
 Without a map the picker is the search and the table. With one, the picker and the map are kept in step both ways by
 `bindPickerMap` (`@oceanmetrics/places-ui/map`, 2.7 kB gzip). It draws the shown collection's PMTiles on a MapLibre map you
 pass in, the chosen places and the row under the pointer lit by feature state (`on`, `hover`), so a collection of thousands
-of places costs a state per chosen place and never a restyle. A click on a place chooses it (a place of the tiles the list
+of places costs a state per chosen place and never a restyle. A whole collection (`coll:<slug>`) is lit place by place, every
+place of it (`placeIds`), once the places index is read; in `addLayers: false` mode too. A click on a place chooses it (a place of the tiles the list
 does not hold is not chosen), the place under the pointer lights its row, and the map frames a collection when it is shown
 and a row's place on "Show on the map". MapLibre is never imported: the map is yours, and so is the `pmtiles://` protocol
 (`registerPmtiles` of `@oceanmetrics/places`, once per page). Raster and derived collections (the Marine Regions reference
@@ -153,7 +157,7 @@ map.on('load', () => {
 the paint (`line`, `fill`, `chosen`, `hover`; a collection's own published colours at rest, the brand's sun for chosen);
 `padding` (28) and `rowPadding` (48) are the px around a framed collection and place. The source carries the collection's
 credit (`attribution`: the manifest's `attribution_html`, else its `attribution`) for the map's attribution control. The
-rules (`pickerSource`, `pickerLayers`, `pickerStyle`, `hitQueries`, `placeOfFeatures`, `stateChanges`, `specOf`, `paintOf`)
+rules (`pickerSource`, `pickerLayers`, `pickerStyle`, `hitQueries`, `placeOfFeatures`, `litIds`, `stateChanges`, `specOf`, `paintOf`)
 are exported for a host that draws on its own terms. The binding follows the picker's `value` attribute, so a selection the
 host sets is drawn too, and draws its layers again after a new style (a theme flip).
 
@@ -211,11 +215,12 @@ and bold words (both say it in words too).
 
 ## Size
 
-What a page fetches at once, bundled and minified (`scripts/places-ui-size.mjs`): 14.3 kB gzip (budget 17 kB) for the
+What a page fetches at once, bundled and minified (`scripts/places-ui-size.mjs`): 14.5 kB gzip (budget 17 kB) for the
 element, its stylesheet, the theme file, the rules and the alias (12.8 kB at 0.1.0; 0.2.0 adds the start entry, the drawn
-marks, the fallback and whole collections). The gazetteer client is a chunk of its own (98 kB gzip with hyparquet and its
-compressors, `@oceanmetrics/places`' own size), loaded on first need. The map binding is 2.7 kB (budget 3.5 kB). The
-package's `dist` totals 29.9 kB with comments (budget 36 kB). No budget was raised for 0.2.0.
+marks, the fallback and whole collections, 14.3 kB; 0.3.0 the search's total). The gazetteer client is a chunk of its own
+(99 kB gzip with hyparquet and its compressors, `@oceanmetrics/places`' own size), loaded on first need. The map binding is
+2.8 kB (budget 3.5 kB). The package's `dist` totals 30.8 kB with comments (budget 36 kB). No budget was raised for 0.2.0 or
+0.3.0.
 
 ## Develop
 

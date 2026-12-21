@@ -8,7 +8,8 @@ import { gzipSync } from 'node:zlib'
 import { build } from 'rolldown'
 
 // bytes, gzip. 12,770 (the entry) and 2,486 (the map binding) on 2026-12-21 at 0.1.0, each budget about 1.3 times its
-// measure, rounded up (packages/places-ui/README.md "Size"); 14,307 and 2,671 at 0.2.0, budgets unchanged. the client
+// measure, rounded up (packages/places-ui/README.md "Size"); 14,307 and 2,671 at 0.2.0, 14,480 and 2,788 at 0.3.0, budgets
+// unchanged. the client
 // chunk (98,275: @oceanmetrics/places with hyparquet and its compressors) is the places package's own, loaded on first
 // need, and is not budgeted here.
 export const PLACES_UI_BUNDLE_BUDGET = 17_000

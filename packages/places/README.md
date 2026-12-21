@@ -5,7 +5,7 @@ published `layers.json`, GeoParquet and PMTiles straight from object storage: no
 
 - Dependencies: `hyparquet` and `hyparquet-compressors` (parquet range reads). `pmtiles` is an optional peer, needed
   only to draw layers on a map. MapLibre GL is not a dependency: functions take your `map`.
-- ESM and TypeScript. Version 0.6.0 (see CHANGELOG.md), MIT, published to npm as `@oceanmetrics/places` (its first npm release; the version continues from the places repo). It lives in `oceanmetrics/platform`; it moved from `oceanmetrics/places` `client/` on 2026-10-22.
+- ESM and TypeScript. Version 0.7.0 (see CHANGELOG.md), MIT, published to npm as `@oceanmetrics/places` (its first npm release; the version continues from the places repo). It lives in `oceanmetrics/platform`; it moved from `oceanmetrics/places` `client/` on 2026-10-22.
 - Every function is available on the default client (`import { search } from '@oceanmetrics/places'`) and on
   `createClient(config)` for more than one base URL.
 
@@ -90,11 +90,33 @@ map.on('load', async () => {
 ## search(q, opts?)
 
 Searches `places_index.parquet` (no geometry; one row per place across all layers). The index is downloaded once (one GET) and kept in memory; searching is then local. Every word of `q` must occur in the name
-or place id (case and accent insensitive). Ranking: exact name or id, name prefix, word prefix, substring; ties by
-larger `area_km2`. Options: `bbox: [west, south, east, north]` (west > east crosses the antimeridian), `type`,
+or place id (case and accent insensitive), else in the keywords, else be one typo away from a word of the name or id.
+Options: `bbox: [west, south, east, north]` (west > east crosses the antimeridian), `type`,
 `authority`, `collection` (each a string or array; `collection` = layer slug, to search within layers), `geomType`
 (a string or array of index `geom_type` values, e.g. `['MultiPolygon', 'Polygon']`; case insensitive, applied before
-`limit`), `limit` (default 20). An empty `q` lists by filter.
+`limit`), `limit` (default 20), `keep` (a last filter on each hit, after grouping, before `limit`). An empty `q` lists by filter.
+
+The ranking (`matchScore`, since 0.7.0 the same rules as the places page, which had its own copy until then):
+
+| tier | the match | e.g. for "Florida Keys" (`ONMS:FKNMS`) |
+|---|---|---|
+| 0 | the name or the id is the query | `florida keys`, `ONMS:FKNMS` |
+| 1 | the name starts with the query, or a keyword is the whole query | `flor` |
+| 2 | every word starts a word of the name | `keys flo` |
+| 3 | every word is in the name or the id | `eys`, `fknm` |
+| 4 | a word is only in the keywords | |
+| 5 | one typo: a word of 4 letters or more is one edit (a letter added, dropped, changed, or two swapped) from a word of the name or id, or from its start | `florda keys`, `fknsm`, `montery` |
+
+Within a tier the larger `area_km2` comes first, then the name. A word is split at spaces and `- _ / , . ( ) ' ’ :`. Each
+row's text is normalised once per loaded index (kept against the row, so `configure` and a new index normalise again).
+
+`searchWithTotal(q, opts)` is `search` that also counts: `{ hits, total }`, where `total` is every hit `search` would
+return with no `limit` (with `group: true`, one per place; after `keep`), so a page can say "8 of 1,340 places".
+
+The rules are plain functions an app can run on rows it holds, with no client and no network, from the index or from
+`@oceanmetrics/places/search` (a module with no imports): `norm(s)`, `oneEdit(a, b)`, `nearWord(typed, word)`,
+`matchScore(row, q)`, `searchQuery(q)` (the query normalised once, for many rows), `rankRows(rows, q, keep?)` (the
+matches in order), `byScore` (the order) and `groupHits(hits, rank?)`.
 
 The same place can be in several layers (index `group_id`). `group: true` returns one hit per place, the copy with
 the lowest layers.json `search_rank` first and the other copies in `also`; `prefer: ['noaa_sanctuaries']` puts an app's
@@ -104,7 +126,23 @@ own copy first. `samePlace(placeId, { slug })` lists the other copies of one pla
 const hits = await search('humboldt', { type: 'lease', authority: 'BOEM', bbox: [-125, 38, -123, 42], limit: 10 })
 // [{ place_id, name, authority, place_type, geom_type, collection, bbox, centroid: [lon, lat], area_km2, license,
 //    attribution, version, updated }]
+const { hits: first8, total } = await searchWithTotal('reef', { group: true, limit: 8 })   // "8 of 312 places"
 ```
+
+Search times over 50,000 synthetic rows (the live index held 49,489 on 2026-12-21), with the place picker's options
+(`group`, `prefer`, `limit: 104`), the median of 25 searches on an Apple-silicon laptop under load
+(`OM_BENCH=1 npx vitest run packages/places/test/searchBench.test.ts`):
+
+| query | 0.6.0 | 0.7.0 |
+|---|---|---|
+| `bay` (many hits) | 38 ms | 15 ms |
+| `monterey` | 34 ms | 20 ms |
+| `montery` | 33 ms, no hit | 20 ms, finds Monterey Bay |
+| `santa barbara` | 36 ms | 29 ms |
+| `gulf of mexico` (no hit) | 32 ms | 20 ms |
+| an id | 34 ms | 27 ms |
+| `''` with `collection` | 2.5 ms | 1.1 ms |
+| the first search after the index loads | 65 ms | 150 ms (it normalises every row, once) |
 
 Index columns the client reads (the live schema, written by `scripts/build_index.py`): `place_id, name, authority,
 place_type, geom_type, collection, bbox` (struct xmin/ymin/xmax/ymax), `centroid_lon, centroid_lat` (doubles; a

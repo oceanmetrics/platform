@@ -196,6 +196,15 @@ export interface SearchOptions {
   group?    : boolean
   /** collection slugs to prefer when grouping, first wins; then layers.json `search_rank`, then the search order. */
   prefer?   : string[]
+  /** a last filter on the hits, after grouping (it sees the copy shown, with the others in `also`) and before `limit`:
+   *  a hit it drops is neither returned nor counted in `searchWithTotal`'s `total`. */
+  keep?     : (hit: IndexPlace) => boolean
+}
+
+/** what `searchWithTotal` returns: the first `limit` hits, and how many there are in all (one per place with `group`) */
+export interface SearchResult {
+  hits : IndexPlace[]
+  total: number
 }
 
 /**
