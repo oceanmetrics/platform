@@ -1,5 +1,26 @@
 # Changelog
 
+## 0.3.0 (2026-12-21)
+
+- New: `@oceanmetrics/engine/cmems-arco`, Copernicus Marine's ARCO stores read in the browser, on its own subpath (the
+  root does not import it). `cmemsPlaceSeries({ product, dataset, variable, geometry, placeId?, depth?, start?, end?,
+  onProgress?, signal?, ... })` finds the dataset in Copernicus Marine's STAC (the newest version, or the one named), reads
+  its geoChunked Zarr store anonymously over HTTPS, only the chunks that hold the place, and gives the series: per time
+  step `{ period, time, mean, sd, n }`, the unit, the cells inside and a provenance (product, title, DOI and citation,
+  dataset id, version and part, item and store urls, the store's Last-Modified, the read time, level, windows, chunks,
+  requests, bytes, method, engine). The rule is `om_extract.readers.copernicus` (the cells whose centres fall inside or on
+  the boundary, one level, xarray's CF decoding, the mean and sample SD summed in numpy's pairwise order): equal to the
+  last bit to om-extract on a synthetic store and to the published Florida Keys series on twelve live months. Also
+  `seriesCsv`, `resolveArco`, `pickItem`, `cfTimes`, `grainOf`, `periodOf`, `levelIndex`, `pairwiseSum`, `centreCells`,
+  `clearArcoCache`, `ArcoError` (`no-cells`, `no-values`, `refused`, `too-big`, `not-found`), `ARCO_METHOD`. Every
+  request carries `x-cop-client=oceanmetrics-engine` and the version, as the Toolbox tags its own (`client: false` for
+  none); never a user.
+- New: the store reader it uses, `src/zarrV2.ts`: Zarr v2 consolidated metadata, C order, blosc with LZ4 and the byte
+  shuffle or no compressor; another codec, the bit shuffle or a filter is refused by name. 8.8 kB gzip bundled for the
+  whole subpath (its own size line, budget 13.5 kB); the `engine` line is unchanged.
+- Dev: `hyparquet` and `hyparquet-compressors` for the live cross-check (`test/cmemsArcoLive.test.ts`, skipped with
+  `OM_OFFLINE=1`).
+
 ## 0.2.0 (2026-12-20)
 
 - Changed: `patientFetch` never asks a 404 again, ERDDAP's "Currently unknown datasetID" included; it retries a network

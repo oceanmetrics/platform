@@ -1,0 +1,12 @@
+{
+  "units": "degrees_C",
+  "standard_name": "sea_surface_temperature",
+  "scale_factor": 0.001,
+  "add_offset": 20,
+  "_ARRAY_DIMENSIONS": [
+    "time",
+    "elevation",
+    "latitude",
+    "longitude"
+  ]
+}

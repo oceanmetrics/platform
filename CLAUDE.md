@@ -81,6 +81,11 @@ Rscript packages/status/fixtures/ecoidx/build_iea_sd_fixtures.R ~/Github/noaa-ie
   or 100,000 values a request, `onChunk` in time order, abortable) and `sliceSource` for `@oceanmetrics/map`'s `gridSlot`.
   Since 0.2.0 also the time axis (`fetchTimeAxis`, `pickStep`: the steps the server holds, the step a `t` stands on) and
   `sliceCache` (the indicators viewer's `sharedSlices`, with `prefetch(t)`); `patientFetch` never retries a 404.
+  Since 0.3.0 the subpath `@oceanmetrics/engine/cmems-arco` (`cmemsPlaceSeries`: Copernicus Marine's ARCO Zarr stores read
+  anonymously in the browser, found through their STAC; the rule is `om_extract.readers.copernicus`, held to it to the last
+  bit by `fixtures/arco/make_fixture.py` and live against the published Florida Keys series; its own Zarr v2 and blosc-lz4
+  reader, `zarrV2.ts`; a centre on a boundary counts, `centres.ts`, unlike `gridMask`). The root never imports it and its
+  files have their own size line (`scripts/cmems-arco-size.mjs`); requests carry `x-cop-client=oceanmetrics-engine`, never a user.
   The SQL strings are generated into `src/sqlTemplates.ts` by `scripts/sql-templates.mjs` at build; a test fails when stale.
 - **`nav` is the one bar of the apps and the site** (0.2.0, decision D7): `<om-nav>`, a framework-free custom element
   in Shadow DOM. Since 0.2.0 it is also the one analytics loader (`src/ga.ts`, `data-ga`, `@oceanmetrics/nav/ga`): no
