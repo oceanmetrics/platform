@@ -1,6 +1,6 @@
 // @oceanmetrics/map: the map stack of the Ocean Metrics apps (README.md). every module is free of side effects and of a
 // run-time maplibre-gl import; the h3 worker module is its own entry (`@oceanmetrics/map/h3-worker`), never imported here.
-export const PACKAGE = { name: '@oceanmetrics/map', version: '0.3.5' } as const
+export const PACKAGE = { name: '@oceanmetrics/map', version: '0.4.0' } as const
 
 // ---- the slot contract ----
 export {

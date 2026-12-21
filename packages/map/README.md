@@ -1,10 +1,12 @@
 # @oceanmetrics/map
 
 The map stack of the Ocean Metrics apps: MapLibre 6 setup, the bathymetric basemap, colour ramps, and one layer slot
-contract with three providers (a grid slice, a Cloud-Optimized GeoTIFF, H3 hexagons). Apps (indicators, atlas,
+contract with four providers (a grid slice, a Cloud-Optimized GeoTIFF, H3 hexagons, and Copernicus Marine's own WMTS
+tiles in the `@oceanmetrics/map/cmems` entry). Apps (indicators, atlas,
 obis-hex, erddap-places) import it and draw their own places on top.
 
-Version 0.3.0 (build week 4, step 4): the h3 provider over a release, below. 0.2.0 was build week 2, step 1; 0.1.0 the
+Version 0.4.0 (2026-12-21): the `cmems` kind, Copernicus Marine's WMTS tiles, below ("Copernicus Marine tiles"). 0.3.0
+(build week 4, step 4) brought the h3 provider over a release. 0.2.0 was build week 2, step 1; 0.1.0 the
 scaffold published on Day 5. 0.2.1 (unreleased) holds the fixes
 of the consumer check (step 2a, `spikes/map-consumer`, `results/checklist.md`). 0.2.2 (unreleased) holds the fixes of the
 first two consumers (the indicators Map and the atlas): see the three notes below and the CHANGELOG.
@@ -18,7 +20,7 @@ A **slot** is one data layer under an app's places, at the period `t` the app's 
 
 ```ts
 interface LayerSlot {
-  id: string; kind: 'grid' | 'cog' | 'h3'; title: string; credit?: string
+  id: string; kind: 'grid' | 'cog' | 'h3' | 'cmems'; title: string; credit?: string
   mount(map, beforeId: string | null, t: string | null): void   // adds sources and layers, ids prefixed `slot:`
   update(t: string | null): void   // the h3 release slot also takes { indicator?, period?, res? }
   unmount(map): void
@@ -294,6 +296,66 @@ res-3 read), and a res-1 cell reads 9 row groups of 10,240 rows (568 kB) for its
 3. Smaller row groups are not the fix on their own: 370 groups already make the footer; halving the rows doubles it.
 
 
+### Copernicus Marine tiles (`@oceanmetrics/map/cmems`, 0.4.0)
+
+The `cmems` kind draws Copernicus Marine's own map tiles under the places: its public WMTS
+(`https://wmts.marine.copernicus.eu/teroWmts`, KVP, EPSG:3857, 256-px PNG, no login, CORS open), drawn by its server for
+the whole ocean, not cut to the places. The key is `layer=cmems:<monthly dataset>:<variable>`
+(`cmems:cmems_mod_glo_phy_my_0.083deg_P1M-m:so`). It is its own entry, so an app that never draws one pays nothing for it
+(the `map/cmems` size line). Moved in from the Dashboards viewer (`viewer/src/lib/map/cmems*.ts`, 2026-12-20, 11 layers),
+then widened to replace the ten grids USF IMaRS's ERDDAP re-served from Copernicus Marine until it removed every `cmems_*`
+dataset (each now answers ERDDAP's 404 "Currently unknown datasetID"). The Dashboards viewer keeps its own copy until it
+takes this version.
+
+```ts
+import { parseLayerKey, registerSlotKind, seaSurfaceId, slotBeforeId, slotFor } from '@oceanmetrics/map'
+import { cmemsKind, gridToCmems, withCmemsChoices } from '@oceanmetrics/map/cmems'
+
+registerSlotKind('cmems', cmemsKind)
+const key = gridToCmems(hash.layer) ?? hash.layer     // an old grid:cmems_* link opens its tile equivalent
+const slot = await slotFor(parseLayerKey(key)!, { onchange: redrawLegend })
+slot.mount(map, slotBeforeId(drawnIds, { fallback: seaSurfaceId(style) }), hash.t)
+picker.choices = withCmemsChoices(otherChoices)      // the 30 layers, named and grouped by product
+```
+
+To keep it out of the first load, register it lazily, as the Dashboards Map does:
+`registerSlotKind('cmems', (spec, opts) => import('@oceanmetrics/map/cmems').then((k) => k.cmemsKind(spec, opts)))`.
+
+`cmemsSlot(spec, { depth })` and `slot.update({ t, depth })` draw a 3-D variable at the listed level nearest a depth
+(metres down; `null` is the top level); `slot.depths()` lists them. The slot also has `legendLine(asked)`, `monthText()`,
+`valueLine(lng, lat, centre)` (GetFeatureInfo), `scale()`, `level()`, `drawn()` and `retry()`, as the Dashboards Map used
+them; `serverDrawn: true` tells an app to turn off Compare, Difference and Palette (`SERVER_DRAWN_LINE` says why).
+
+| rule | where | tested |
+|---|---|---|
+| the four products: the multi-year Physics Reanalysis (`GLOBAL_MULTIYEAR_PHY_001_030`) and Biogeochemistry Hindcast (`..._BGC_001_029`), the Physics and Biogeochemistry Analysis and Forecast (`GLOBAL_ANALYSISFORECAST_PHY_001_024`, `..._BGC_001_028`); their titles and DOIs from Copernicus Marine's product STAC | `cmemsCatalog.ts` (generated), `cmemsBuild.ts` | `cmemsBuild.test.ts` |
+| the 30 layers offered: the eleven the owner chose on 2026-12-20, then the tile equivalent of every variable of the ten grids; each name, unit, CF standard name and level from the product's capabilities | the same | `cmemsChoices.test.ts` |
+| `GRID_TO_CMEMS`: a removed grid's variable is found in the analysis-forecast products (which the grids re-served), and the multi-year layer of the same quantity (the same id with the same standard name, else another id with it: `tob` is `bottomT`) is preferred for its record from 1993; else the analysis-forecast layer; none is listed as missing, never invented | `cmemsBuild.ts` `equivalentLayer` | `cmemsBuild.test.ts` (the full table) |
+| the month a period draws (a day is its month, a year its January), the dataset that holds it (`my`, its interim twin `myint` when listed, or one `anfc`), a month outside the record moved to its end, start or the month before a gap, and said | `cmemsLayer.ts` `pickDataset` | `cmemsLayer.test.ts` |
+| the level: a layer with an elevation draws its top level, a 2-D one whose standard name ends in `_at_sea_floor` the sea floor; a depth asks for the nearest listed elevation with `ELEVATION=` (the server draws that level, measured 2026-12-21) | `levelOf`, `nearestElevation`, `tileTemplate` | both |
+| the tiles' `maxzoom` from the dataset id's step (6 at 1/12°, 4 at 0.25°); opacity 0.8, nearest resampling | `stepOf`, `tileMaxZoom` | `cmemsLayer.test.ts` |
+| the legend: GetLegend's ramp (JSON, FORMAT encoded once), else the capabilities' range; the unit in words (`unitText`: `mmol m-3` is `mmol/m³`, `1e-3` is `PSU`, `1` nothing) | `legendRamp`, `scaleText`, `unitText` | both |
+| the credit: "E.U. Copernicus Marine Service Information; <product title>; https://doi.org/<DOI>; tiles from Copernicus Marine's WMTS" | `cmemsCredit` | both |
+| a failure in words: the host and the status, never the server's XML; a dataset it does not know as "does not have this dataset right now"; a tile error once in the legend with "no data:", cleared by `retry()` | `cmemsProblem`, `exceptionText` | both |
+
+Where a removed grid's variable lands (`GRID_TO_CMEMS`, 30 keys, none missing): `so` (both salinity grids), `fe`, `no3`,
+`po4`, `si`, `chl`, `phyc`, `nppv`, `o2`, `ph`, `spco2`, `siconc`, `sithick`, `usi`, `vsi`, `mlotst`, `zos` and `tob`
+(as `bottomT`) in the multi-year datasets, from 1993; `dissic` and `talk` (`cmems_mod_glo_bgc-car_anfc_0.25deg_P1M-m`, from
+2021-10), `zooc` (`...bgc-plankton_anfc...`, from 2023-12), `kd` (`...bgc-optics_anfc...`, from 2023-12), and `sialb`,
+`siage`, `ist`, `sivelo`, `sisnthick`, `pbo`, `sob` (`cmems_mod_glo_phy_anfc_0.083deg_P1M-m`, from 2022-06) in the
+analysis-forecast ones. Known: the multi-year `mlotst` is named "Density ocean mixed layer thickness" and the forecast's
+"Mixed Layer Depth (|dT| = 0.01 wrt 10m)", but both carry the standard name
+`ocean_mixed_layer_thickness_defined_by_sigma_theta`, so the rule takes the multi-year one. The grids were daily or
+monthly; the tiles are the monthly datasets.
+
+**The catalog is generated.** `npm run build && npm run cmems:catalog -w packages/map` reads the four products'
+capabilities and STAC from the live services and rewrites `src/cmemsCatalog.ts`; `-- --from fixtures/cmems` reads the
+slice instead. `fixtures/cmems/` is that slice, trimmed from the capabilities read 2026-12-21 (public): each product's
+service title and the monthly layers the catalog and the rule read (the default style without its legend urls, the first
+two and last two times, the first two and last three elevations, the variable information, the EPSG:3857 link), and
+`products.json` (each product STAC's `id`, `title`, `sci:doi`). The generator gave the same file from the live service and
+from the slice on 2026-12-21; `cmemsBuild.test.ts` fails when the committed file is not what the slice gives.
+
 ### The basemap
 
 `composeStyle(cartoStyle, { theme, tiles?, parts?, opacity?, land?, names?, baseLabels? })` (`basemap.ts`, a port of
@@ -478,6 +540,13 @@ the h3 worker module and the COG and geotiff code included.
 
 0.3.5: 47 735 B (+332 B: `BASEMAP_VERSION` and `tilesAt`); the worker chunk is unchanged (101 057 B).
 
+0.4.0: 47 741 B (+6 B: the `cmems` kind in `slot.ts`); the worker chunk is unchanged (101 057 B). **The `./cmems` entry
+has its own line** (`scripts/cmems-size.mjs`, also `src/cmems.size.test.ts`): `src/cmems.ts` bundled alone with rolldown,
+minified, gzip -9, **7 280 B** (22 506 B minified: the catalog of 30 layers, the rules, the WMTS requests, the slot, and
+the key codec it imports), budget **11 000 B** (about 1.5 times). Its six dist files (12 527 B gzip, comments counted)
+are left out of the `map` line, which would otherwise go over 48 000 B for a subpath the index never imports;
+`cmemsBuild.js`, the Node-side generator, is counted in neither.
+
 **0.3.0 raises the package budget to 48 000 B**: 41 877 B measured, +13.3 kB for the seven modules of the release
 provider (`h3Bits`, `h3Zoom`, `h3ReleaseLayer`, `h3Release`, `h3Parquet`, `h3Stats`, `parquetFile`), comment-heavy as
 the rest. What an app pays eagerly for `h3ReleaseSlot` is +5.2 kB minified over the base (h3Slot: +3.0 kB): the zoom
@@ -513,7 +582,10 @@ changing only the expected layers, the ramp stop counts, squares from a 2×2 lat
 categorical legend, the 3857 guard, a legend from a synthetic STAC asset, a histogram and point values from an
 in-memory GeoTIFF written with geotiff.js, the cog url, the h3 regression tests (tolerance 0 at z1, the unwrap and the
 strip on the 55 crossing cells in `fixtures/h3/crossing55.json`, the lookup missing no cell, the resolution table),
-an archive read back through `pmtiles`, the release provider over the synthetic release in `fixtures/h3release/`
+an archive read back through `pmtiles`, the `cmems` kind (every rule moved from the Dashboards viewer, its tests
+adapted, over a synthetic capabilities document and the real slice in `fixtures/cmems/`: the capabilities reader, the
+requests with and without a level, the month and dataset picked, the depth, the units, the legend line and the click line,
+the slot on a stand-in map, the generated catalog against the slice and `GRID_TO_CMEMS` in full), the release provider over the synthetic release in `fixtures/h3release/`
 (`build.mjs` writes it with h3-js and the DuckDB CLI: cell-sorted files with small row groups, the decade and year sets,
 a res-6 split by res-2 parent, a whole taxon file, the 55 crossing cells, `stats.parquet`; served by a fetch that answers
 as S3 does): file resolution per period set, the zoom to res to path table, row-group pruning (a tile under one of three

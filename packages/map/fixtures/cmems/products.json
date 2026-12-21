@@ -1,0 +1,22 @@
+[
+  {
+    "id": "GLOBAL_MULTIYEAR_PHY_001_030",
+    "title": "Global Ocean Physics Reanalysis",
+    "sci:doi": "10.48670/moi-00021"
+  },
+  {
+    "id": "GLOBAL_MULTIYEAR_BGC_001_029",
+    "title": "Global Ocean Biogeochemistry Hindcast",
+    "sci:doi": "10.48670/moi-00019"
+  },
+  {
+    "id": "GLOBAL_ANALYSISFORECAST_PHY_001_024",
+    "title": "Global Ocean Physics Analysis and Forecast",
+    "sci:doi": "10.48670/moi-00016"
+  },
+  {
+    "id": "GLOBAL_ANALYSISFORECAST_BGC_001_028",
+    "title": "Global Ocean Biogeochemistry Analysis and Forecast",
+    "sci:doi": "10.48670/moi-00015"
+  }
+]

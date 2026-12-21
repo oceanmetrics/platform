@@ -1,0 +1,98 @@
+// the `cmems` kind of the layer slot, what an app needs before any such layer is drawn: the Copernicus Marine layers offered
+// (its own map tiles, drawn by its server for the whole ocean) of the monthly datasets of four global products, the
+// multi-year Physics Reanalysis and Biogeochemistry Hindcast and the Physics and Biogeochemistry Analysis and Forecast; their
+// keys (`layer=cmems:<dataset>:<variable>`), the picker's choices, and the tile equivalent of each grid that USF IMaRS's
+// ERDDAP re-served from Copernicus Marine until it removed them (`GRID_TO_CMEMS`, `gridToCmems`). the products, the
+// variables and the table are cmemsCatalog.ts, generated from Copernicus Marine's capabilities and product metadata
+// (cmemsBuild.ts); the rest of the kind (cmemsLayer.ts: the month drawn, the legend; cmemsWmts.ts: the requests;
+// cmemsKind.ts: the slot) is what an app loads when a cmems layer is first chosen. moved in from the Dashboards viewer
+// (`viewer/src/lib/map/cmemsChoices.ts`, 2026-12-20).
+//
+// what server-drawn tiles cannot do: they are not cut to the places, their colour range is the server's (fixed per layer in
+// its capabilities; COLORSCALERANGE and VMIN/VMAX are ignored, measured 2026-12-20), and there is no slice in the browser, so
+// Compare, Difference and Palette are off for this kind (`SERVER_DRAWN_LINE`), said where those controls sit.
+import { CMEMS_PRODUCTS, CMEMS_VARIABLES, GRID_TO_CMEMS } from './cmemsCatalog.js'
+import { unitText } from './cmemsLayer.js'
+import { formatLayerKey, parseLayerKey } from './slot.js'
+
+export { CMEMS_PRODUCTS, CMEMS_VARIABLES, GRID_TO_CMEMS }
+
+export const CMEMS_KIND = 'cmems' as const
+
+/** a Copernicus Marine product, as its own metadata (STAC) names it */
+export interface CmemsProduct {
+  id: string
+  title: string
+  doi: string
+  /** multi-year (reanalysis or hindcast, from 1993) or analysis-forecast (the last years and the next days) */
+  role: 'my' | 'anfc'
+}
+
+/** a variable offered, as the product's WMTS capabilities describe it */
+export interface CmemsVariable {
+  product: string
+  /** the monthly dataset without its version suffix: the id of the key (`cmems:<dataset>:<variable>`) */
+  dataset: string
+  variable: string
+  /** the capabilities' name ("Salinity", "Ice concentration") */
+  name: string
+  /** the CF standard name */
+  standardName: string | null
+  /** the capabilities' unit as given ("1e-3", "mmol m-3"); `unitText` says it in words */
+  units: string
+  /** where the tile draws it: the top level of a 3-D variable (another depth on request), the sea floor, or a 2-D field */
+  level: 'surface' | 'floor' | 'field'
+}
+
+/** one entry of a layer picker: the hash `layer` value, the words, and the group it sits under */
+export interface LayerChoice { value: string; label: string; group?: string }
+
+// ---- the key ----
+
+export const cmemsKey = (v: Pick<CmemsVariable, 'dataset' | 'variable'>) => `${CMEMS_KIND}:${v.dataset}:${v.variable}`
+
+/** whether a hash `layer` is a Copernicus Marine one (server-drawn tiles) */
+export const isCmemsLayer = (layer: string | null | undefined): boolean => !!layer && layer.startsWith(`${CMEMS_KIND}:`)
+
+/** the product and the variable a key names; null for anything not offered */
+export function cmemsLayerOf(spec: { id: string; variable: string | null }): { product: CmemsProduct; variable: CmemsVariable } | null {
+  const variable = CMEMS_VARIABLES.find(v => v.dataset === spec.id && v.variable === spec.variable)
+  const product = variable && CMEMS_PRODUCTS.find(p => p.id === variable.product)
+  return product && variable ? { product, variable } : null
+}
+
+/**
+ * the Copernicus Marine key that draws what a grid key of the removed USF IMaRS ERDDAP datasets drew (`GRID_TO_CMEMS`),
+ * so an old link or menu entry opens its tile equivalent. an `erddap:` key reads as `grid:`; a key without a variable names
+ * the grid's only variable when it has one; null for any other key
+ */
+export function gridToCmems(key: string | null | undefined): string | null {
+  const spec = parseLayerKey(key)
+  if (!spec || spec.kind !== 'grid') return null
+  if (spec.variable) return GRID_TO_CMEMS[formatLayerKey(spec)] ?? null
+  const all = Object.keys(GRID_TO_CMEMS).filter(k => k.startsWith(`grid:${spec.id}:`))
+  return all.length === 1 ? GRID_TO_CMEMS[all[0]] : null
+}
+
+// ---- the picker's choices ----
+
+/** the group a product's layers sit under in a picker */
+export const cmemsGroup = (p: Pick<CmemsProduct, 'title'>) => `Copernicus Marine ${p.title}, monthly`
+
+/** one choice per layer offered, named as the capabilities name it with its unit in words, under its product */
+export function cmemsChoices(): LayerChoice[] {
+  return CMEMS_VARIABLES.map(v => {
+    const u = unitText(v.units)
+    return { value: cmemsKey(v), label: `${v.name}${u ? ` (${u})` : ''}`, group: cmemsGroup(CMEMS_PRODUCTS.find(p => p.id === v.product)!) }
+  })
+}
+
+/** the select's choices with the Copernicus Marine layers after the others; one of them is never also "From the link" */
+export function withCmemsChoices(choices: readonly LayerChoice[]): LayerChoice[] {
+  const ours = cmemsChoices()
+  const keys = new Set(ours.map(c => c.value))
+  return [...choices.filter(c => !(keys.has(c.value) && c.group === 'From the link')), ...ours]
+}
+
+/** what the Map says where Compare, Difference and Palette sit when the layer is Copernicus Marine's */
+export const SERVER_DRAWN_LINE = 'Compare, Difference and Palette need a layer sliced in the browser; Copernicus Marine draws these tiles on its server, at its own colours.'

@@ -2,12 +2,13 @@
 // with every view. a slot is a small object (mount, update, unmount, legend) made by the factory of its kind. moved in
 // from indicators `viewer/src/lib/map/layerSlot.ts` (Day 6) for build week 2; the kinds are this package's providers:
 // `grid` (a slab's step as squares, grid.ts), `cog` (a Cloud-Optimized GeoTIFF through the cog:// protocol, cog.ts) and
-// `h3` (hexagons from h3j tiles, h3.ts). the hash key is `layer=<kind>:<id>[:<variable>]` (`layer=grid:dhw_5km:CRW_SST`);
+// `h3` (hexagons from h3j tiles, h3.ts), and since 0.4.0 `cmems` (Copernicus Marine's own WMTS tiles, cmemsKind.ts, the
+// `@oceanmetrics/map/cmems` entry). the hash key is `layer=<kind>:<id>[:<variable>]` (`layer=grid:dhw_5km:CRW_SST`);
 // `erddap` (Day 6's ERDDAP WMS kind) still parses, as a deprecated alias of `grid`. plain rules, no MapLibre at run time.
 import type { Map as MlMap, StyleSpecification } from 'maplibre-gl'
 
-export type SlotKind = 'grid' | 'cog' | 'h3'
-export const SLOT_KINDS: readonly SlotKind[] = ['grid', 'cog', 'h3']
+export type SlotKind = 'grid' | 'cog' | 'h3' | 'cmems'
+export const SLOT_KINDS: readonly SlotKind[] = ['grid', 'cog', 'h3', 'cmems']
 /** kinds the parser still accepts, and the kind each stands for: indicators' Day 6 links say `erddap:` */
 export const SLOT_KIND_ALIASES: Readonly<Record<string, SlotKind>> = { erddap: 'grid' }
 

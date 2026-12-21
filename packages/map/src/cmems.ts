@@ -1,0 +1,20 @@
+// @oceanmetrics/map/cmems: the `cmems` kind of the layer slot, Copernicus Marine's own WMTS tiles of its global monthly
+// products under an app's places (README "Copernicus Marine tiles"). its own entry so an app that never draws one pays
+// nothing for it; like the rest of the package, free of side effects and of a run-time maplibre-gl import.
+export {
+  CMEMS_KIND, CMEMS_PRODUCTS, CMEMS_VARIABLES, cmemsChoices, cmemsGroup, cmemsKey, cmemsLayerOf, GRID_TO_CMEMS, gridToCmems, isCmemsLayer, SERVER_DRAWN_LINE,
+  withCmemsChoices,
+} from './cmemsChoices.js'
+export type { CmemsProduct, CmemsVariable, LayerChoice } from './cmemsChoices.js'
+export {
+  clickLine, CMEMS_VIA, cmemsCredit, cmemsLegendLine, cmemsTitle, datasetRole, datasetsOf, interimOf, levelOf, levelText, monthOf, monthWords, moveLine,
+  nearestElevation, pickDataset, scaleText, stepOf, TILE_OPACITY, tileMaxZoom, unitText, wmtsTime,
+} from './cmemsLayer.js'
+export type { DatasetRecord, MonthPick } from './cmemsLayer.js'
+export {
+  allLayers, capabilitiesUrl, CMEMS_MISSING, cmemsProblem, exceptionText, familyOf, featureInfoUrl, featureValue, layersOf, legendRamp, legendUrl, monthsOf,
+  tilePixel, tileTemplate, WMTS_HOST, WMTS_URL,
+} from './cmemsWmts.js'
+export type { WmtsLayer } from './cmemsWmts.js'
+export { CMEMS_SOURCE, cmemsKind, cmemsSlot } from './cmemsKind.js'
+export type { CmemsSlot, CmemsSlotOptions, CmemsUpdate } from './cmemsKind.js'
