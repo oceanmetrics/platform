@@ -1,7 +1,8 @@
 // the `cmems` kind of the layer slot, its rules in plain functions (cmemsChoices.ts has the layers offered and the keys): the
 // month a period draws, the dataset (multi-year `my`, interim `myint`, or analysis-forecast `anfc`) that holds it, the level
-// drawn (the top one, or a depth the layer lists), the tiles' zoom, the units in words, the legend line and the credit. the
-// WMTS requests and their answers are cmemsWmts.ts; the slot itself (a MapLibre raster source) is cmemsKind.ts. no MapLibre
+// drawn (the top one, or a depth the layer lists), the tiles' zoom, the legend line and the credit. the units in words are
+// cmemsUnits.ts (since 0.4.1: the menu needs them before any layer is drawn, and this module loads with the slot). the WMTS
+// requests and their answers are cmemsWmts.ts; the slot itself (a MapLibre raster source) is cmemsKind.ts. no MapLibre
 // here. moved in from the Dashboards viewer (`viewer/src/lib/map/cmemsLayer.ts`, 2026-12-20).
 import type { CmemsProduct, CmemsVariable } from './cmemsChoices.js'
 
@@ -114,33 +115,6 @@ export function tileMaxZoom(step: number): number {
 
 /** the tiles' opacity over the sea floor, as the grid kind's slice (Dashboards gridLayer.ts SLICE_OPACITY) */
 export const TILE_OPACITY = 0.8
-
-// ---- the units ----
-
-const SUPER: Record<string, string> = { 1: '¹', 2: '²', 3: '³', 4: '⁴' }
-const sup = (n: number) => String(n).split('').map(d => SUPER[d] ?? d).join('')
-
-/**
- * a capabilities unit (UDUNITS, as Copernicus Marine writes it) in words: "degrees_C" -> "°C", "mmol m-3" -> "mmol/m³",
- * "mg m-3 day-1" -> "mg/m³/day", "m s-1" -> "m/s", "m-1" -> "m⁻¹", "1" (a fraction or pH) -> "", "1e-3" (CF's practical
- * salinity) -> "PSU"; anything else as it is
- */
-export function unitText(units: string | null | undefined): string {
-  const u = units?.trim() ?? ''
-  if (!u || u === '1') return ''
-  if (/^degrees?_C$/.test(u)) return '°C'
-  if (u === '1e-3') return 'PSU'
-  const num: string[] = [], den: { base: string; n: number }[] = []
-  for (const p of u.split(/\s+/)) {
-    const m = /^([A-Za-z%]+)(-?\d+)?$/.exec(p)
-    if (!m) return u
-    const n = m[2] ? Number(m[2]) : 1
-    if (n < 0) den.push({ base: m[1], n: -n })
-    else num.push(n === 1 ? m[1] : `${m[1]}${sup(n)}`)
-  }
-  if (!num.length) return den.map(d => `${d.base}⁻${sup(d.n)}`).join(' ')
-  return [num.join(' '), ...den.map(d => (d.n === 1 ? d.base : `${d.base}${sup(d.n)}`))].join('/')
-}
 
 // ---- the legend and the credit ----
 

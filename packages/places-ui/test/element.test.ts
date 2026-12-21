@@ -432,6 +432,48 @@ describe('the split: the map beside the table', () => {
     expect(rule('.narrow.with-map .split')).toEqual({ 'grid-template-columns': 'minmax(0,1fr)' })
     expect(rule('.narrow .map')).toEqual({ height: 'var(--om-place-picker-map-band,clamp(8rem,25dvh,12rem))' })
   })
+  it('regression (0.3.1, Page 1 of 3 only after the 100 rows): on a phone the pager sticks to the bottom of the body while the table is in view', async () => {
+    const el = await mount({}, undefined, '<div slot="map"></div>', 390)
+    await openColl(el, 'boem_wind_leases')
+    expect($(el, '.pp').classList.contains('narrow')).toBe(true)
+    expect($(el, '[data-r=pager] span').textContent).toBe('Page 1 of 3')
+    // the body is what scrolls on a phone, and the pager sticks to its bottom edge, opaque, above the rows it covers; at minus
+    // the body's padding (a sticky box stops at the scroller's padding: at bottom:0 the rows showed through 2 px below it)
+    expect(rule('.body')).toMatchObject({ overflow: 'auto', 'min-height': '0', padding: '2px' })
+    expect(rule('.narrow .pager:not(:empty)')).toEqual({
+      position: 'sticky', bottom: '-2px', 'z-index': '2', padding: '6px 0', background: 'var(--_bg)', 'border-top': '1px solid var(--_border)',
+    })
+    // its containing block is the list (it is the list's last child): it sticks while the table is in view and comes back to
+    // its own place after the last row, so no row stays under it
+    expect([...$(el, '.list').children].map((c) => (c as HTMLElement).dataset.r ?? c.className)).toEqual(['filt', 'bulk', 'scroll', 'pager'])
+    // the desktop layout is 0.3.1's: the pager is the list's last row, below the table's own scrolling box; nothing else sticks
+    expect(rule('.pager')).toEqual({ display: 'flex', 'align-items': 'center', 'justify-content': 'space-between', gap: '6px', 'font-size': '12px', color: 'var(--_muted)' })
+    expect(STYLE.split('\n').filter((l) => l.includes('sticky')).map((l) => l.slice(0, l.indexOf('{')))).toEqual(['thead th', '.narrow .pager:not(:empty)'])
+  })
+  it('one page: the pager is empty, so no band sticks on a phone', async () => {
+    const el = await mount({}, undefined, '<div slot="map"></div>', 390)
+    await openColl(el, 'noaa_sanctuaries')
+    expect($(el, '[data-r=pager]').innerHTML).toBe('')
+  })
+  it('Previous and Next show the other page from its first row: the table\'s box to its top, on a phone the body back to the filter', async () => {
+    const el = await mount({}, undefined, '<div slot="map"></div>', 390)
+    await openColl(el, 'boem_wind_leases')
+    const body = $(el, '[data-r=body]'), scroll = $(el, '[data-r=scroll]'), list = $(el, '.list')
+    const at = (e: HTMLElement, top: number) => vi.spyOn(e, 'getBoundingClientRect').mockReturnValue({ top } as DOMRect)
+    // Next from deep in the table: the list's top is 600 px above the body's
+    scroll.scrollTop = 500
+    body.scrollTop = 900
+    at(body, 100)
+    const listAt = at(list, -500)
+    $(el, '[data-a=next]').click()
+    expect($(el, '[data-r=pagewords]').textContent).toBe('101 to 200 of 250')
+    expect([scroll.scrollTop, body.scrollTop]).toEqual([0, 300])
+    // the list already in view (its top below the body's): the body stays where it is
+    listAt.mockReturnValue({ top: 140 } as DOMRect)
+    $(el, '[data-a=prev]').click()
+    expect($(el, '[data-r=pagewords]').textContent).toBe('1 to 100 of 250')
+    expect(body.scrollTop).toBe(300)
+  })
 })
 
 describe('the start entry: focus-slug and focus()', () => {

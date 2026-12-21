@@ -44,6 +44,8 @@ const ROOT = new URL('../packages/', import.meta.url).pathname
 // places-ui 0.2.0: 29_928 on 2026-12-21 (the start entry, the drawn marks, the fallback, whole collections, the map binding's
 // addLayers and fit; define 14_307, map 2_671), budgets unchanged.
 // places-ui 0.3.0: 30_849 on 2026-12-21 (the search's total, a whole collection lit on the map; define 14_480, map 2_788), budgets unchanged.
+// places-ui 0.3.2: 31_355 on 2026-12-21 (0.3.1's split 31_026; the pager sticky on a phone, a page turned from its first row;
+// define 14_608, map 2_788), budgets unchanged.
 // metric-card: 8_623 on 2026-12-21 (0.1.0: the element, its stylesheet, the theme file, the glyphs and the rules; the catalog and
 // status packages are dependencies and not counted), so 12_000; what a page fetches is the bundled line below.
 const BUDGET = { places: 18_000, status: 12_000, map: 48_000, catalog: 15_000, engine: 40_000, nav: 12_000, timebar: 30_000, 'places-ui': 36_000, 'metric-card': 12_000 }

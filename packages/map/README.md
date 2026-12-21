@@ -5,7 +5,8 @@ contract with four providers (a grid slice, a Cloud-Optimized GeoTIFF, H3 hexago
 tiles in the `@oceanmetrics/map/cmems` entry). Apps (indicators, atlas,
 obis-hex, erddap-places) import it and draw their own places on top.
 
-Version 0.4.0 (2026-12-21): the `cmems` kind, Copernicus Marine's WMTS tiles, below ("Copernicus Marine tiles"). 0.3.0
+Version 0.4.1 (2026-12-21): the unit words of the `cmems` kind in a module of their own. 0.4.0 (2026-12-21): the `cmems`
+kind, Copernicus Marine's WMTS tiles, below ("Copernicus Marine tiles"). 0.3.0
 (build week 4, step 4) brought the h3 provider over a release. 0.2.0 was build week 2, step 1; 0.1.0 the
 scaffold published on Day 5. 0.2.1 (unreleased) holds the fixes
 of the consumer check (step 2a, `spikes/map-consumer`, `results/checklist.md`). 0.2.2 (unreleased) holds the fixes of the
@@ -304,8 +305,8 @@ the whole ocean, not cut to the places. The key is `layer=cmems:<monthly dataset
 (`cmems:cmems_mod_glo_phy_my_0.083deg_P1M-m:so`). It is its own entry, so an app that never draws one pays nothing for it
 (the `map/cmems` size line). Moved in from the Dashboards viewer (`viewer/src/lib/map/cmems*.ts`, 2026-12-20, 11 layers),
 then widened to replace the ten grids USF IMaRS's ERDDAP re-served from Copernicus Marine until it removed every `cmems_*`
-dataset (each now answers ERDDAP's 404 "Currently unknown datasetID"). The Dashboards viewer keeps its own copy until it
-takes this version.
+dataset (each now answers ERDDAP's 404 "Currently unknown datasetID"). The Dashboards viewer uses it since its 0.6.0
+(its own copy is gone).
 
 ```ts
 import { parseLayerKey, registerSlotKind, seaSurfaceId, slotBeforeId, slotFor } from '@oceanmetrics/map'
@@ -320,6 +321,10 @@ picker.choices = withCmemsChoices(otherChoices)      // the 30 layers, named and
 
 To keep it out of the first load, register it lazily, as the Dashboards Map does:
 `registerSlotKind('cmems', (spec, opts) => import('@oceanmetrics/map/cmems').then((k) => k.cmemsKind(spec, opts)))`.
+A host that also imports the menu (`withCmemsChoices`, `gridToCmems`, `isCmemsLayer`, `SERVER_DRAWN_LINE`) or `unitText`
+statically keeps only the catalog, the choices and the unit words (`cmemsUnits.ts`) in its first chunk; the layer's rules
+(`cmemsLayer.ts`), the requests and the slot load with the `import()` (since 0.4.1; at 0.4.0 the menu took `unitText` from
+`cmemsLayer.ts` and with it the whole module: `src/cmems.size.test.ts` holds the split).
 
 `cmemsSlot(spec, { depth })` and `slot.update({ t, depth })` draw a 3-D variable at the listed level nearest a depth
 (metres down; `null` is the top level); `slot.depths()` lists them. The slot also has `legendLine(asked)`, `monthText()`,
@@ -334,7 +339,7 @@ them; `serverDrawn: true` tells an app to turn off Compare, Difference and Palet
 | the month a period draws (a day is its month, a year its January), the dataset that holds it (`my`, its interim twin `myint` when listed, or one `anfc`), a month outside the record moved to its end, start or the month before a gap, and said | `cmemsLayer.ts` `pickDataset` | `cmemsLayer.test.ts` |
 | the level: a layer with an elevation draws its top level, a 2-D one whose standard name ends in `_at_sea_floor` the sea floor; a depth asks for the nearest listed elevation with `ELEVATION=` (the server draws that level, measured 2026-12-21) | `levelOf`, `nearestElevation`, `tileTemplate` | both |
 | the tiles' `maxzoom` from the dataset id's step (6 at 1/12°, 4 at 0.25°); opacity 0.8, nearest resampling | `stepOf`, `tileMaxZoom` | `cmemsLayer.test.ts` |
-| the legend: GetLegend's ramp (JSON, FORMAT encoded once), else the capabilities' range; the unit in words (`unitText`: `mmol m-3` is `mmol/m³`, `1e-3` is `PSU`, `1` nothing) | `legendRamp`, `scaleText`, `unitText` | both |
+| the legend: GetLegend's ramp (JSON, FORMAT encoded once), else the capabilities' range; the unit in words (`unitText`: `mmol m-3` is `mmol/m³`, `1e-3` is `PSU`, `1` nothing; its own module since 0.4.1, `cmemsUnits.ts`, so the menu's labels do not bring the layer's rules) | `legendRamp`, `scaleText`, `unitText` | both, `cmemsUnits.test.ts` |
 | the credit: "E.U. Copernicus Marine Service Information; <product title>; https://doi.org/<DOI>; tiles from Copernicus Marine's WMTS" | `cmemsCredit` | both |
 | a failure in words: the host and the status, never the server's XML; a dataset it does not know as "does not have this dataset right now"; a tile error once in the legend with "no data:", cleared by `retry()` | `cmemsProblem`, `exceptionText` | both |
 
@@ -546,6 +551,11 @@ minified, gzip -9, **7 280 B** (22 506 B minified: the catalog of 30 layers, the
 the key codec it imports), budget **11 000 B** (about 1.5 times). Its six dist files (12 527 B gzip, comments counted)
 are left out of the `map` line, which would otherwise go over 48 000 B for a subpath the index never imports;
 `cmemsBuild.js`, the Node-side generator, is counted in neither.
+
+0.4.1: 47 741 B (unchanged); `map/cmems` 7 268 B (-12 B), its seven dist files 12 772 B (`cmemsUnits.js` added). A host
+built as the Dashboards viewer is (`measureCmemsHost` in `scripts/cmems-size.mjs`: the menu and the unit words static, the
+slot by `import()`) loads 2 791 B gzip first and 4 484 B with the slot, where 0.4.0 made it 4 027 B and 3 473 B; in the
+Dashboards' own build the map line went from 328.4 kB to 327.5 kB and its cmems line from 3.5 kB to 4.5 kB.
 
 **0.3.0 raises the package budget to 48 000 B**: 41 877 B measured, +13.3 kB for the seven modules of the release
 provider (`h3Bits`, `h3Zoom`, `h3ReleaseLayer`, `h3Release`, `h3Parquet`, `h3Stats`, `parquetFile`), comment-heavy as

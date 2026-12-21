@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.4.1 (2026-12-21)
+
+- **`unitText` has a module of its own** (`src/cmemsUnits.ts`, no imports), still exported from `@oceanmetrics/map/cmems`;
+  the choices (`cmemsChoices.ts`, the menu's labels) and the slot read it from there. At 0.4.0 the choices took it from
+  `cmemsLayer.ts`, so a host that imports the menu statically and the slot by `import()` (the Dashboards viewer) got the
+  whole of the layer's rules (the month drawn, the legend and click lines, the credit) in its first chunk. Now they load with
+  the slot. Every export of the entry is kept; nothing else changes.
+- Measured on a host built that way (`measureCmemsHost` in `scripts/cmems-size.mjs`, a regression test in
+  `src/cmems.size.test.ts`): 2,791 B gzip loaded first and 4,484 B with the slot (4,027 and 3,473 at 0.4.0). In the
+  Dashboards' build (viewer 0.8.0 against this package) its map line goes from 328.4 kB to 327.5 kB and its cmems line from
+  3.5 kB to 4.5 kB. The `map/cmems` line (the entry bundled alone) is 7,268 B (7,280); the `map` line is unchanged.
+
 ## 0.4.0 (2026-12-21)
 
 Copernicus Marine's own WMTS tiles become a kind of the package, and replace the ten grids USF IMaRS's ERDDAP re-served

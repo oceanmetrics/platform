@@ -121,8 +121,9 @@ hand, as the six did with their `0.0.0-stage` placeholders, then the workflow pu
    `npm trust github` on a package that has one answers 409. Then `npm logout`, so no token stays in `~/.npmrc`.
    Done 2026-12-21 for `timebar`, `places-ui` and `metric-card` (`0.0.1-stage`).
 3. Run `publish` with `package: timebar` (then `places-ui`, `metric-card`), `dry-run` true, then false, and approve: 0.1.0
-   goes out with provenance. `places-ui` depends on `@oceanmetrics/places` `^0.6.0` and `metric-card` on `@oceanmetrics/catalog`
-   `^0.8.0`, `places` `^0.6.0` and `status` `^0.1.1`, all on npm already (`changed` publishes in dependency order).
+   goes out with provenance. `places-ui` depends on `@oceanmetrics/places` `^0.7.0` and `metric-card` (since 0.1.1) on
+   `@oceanmetrics/catalog` `^0.8.2`, `places` `^0.7.0` and `status` `^0.1.1` (`changed` publishes in dependency order, so a
+   catalog release goes out before the metric-card that needs it).
 
 ## The fallback (retired once Ben revokes the token)
 

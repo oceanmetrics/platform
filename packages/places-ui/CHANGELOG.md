@@ -1,5 +1,22 @@
 # Changelog
 
+## 0.3.2 (2026-12-21)
+
+- Fix (a phone): **the pager is in view while the table is.** In the phone layout the pane scrolls, the map a band above
+  the table, and the pager (Previous, "Page 1 of 3", Next) came after the page's 100 rows, so the next page was reached only
+  by scrolling through all of them. Now the pager sticks to the bottom of the pane as soon as the table is in view, over the
+  rows (opaque, a line above it), and comes back to its own place after the last row, so no row stays under it. A collection
+  of one page has no pager, so nothing sticks. The desktop layout is 0.3.1's (the pager is the list's last row, below the
+  table's own scrolling box).
+- **Previous and Next show the other page from its first row.** The table's own box goes back to its top (on the desktop
+  0.3.1 kept the box's scroll, so Next showed page 2 as far down as page 1 had been scrolled); on a phone, where the pane
+  scrolls, the pane goes back to the filter above the table when that is above the view.
+- Regression tests on the stylesheet's rule (happy-dom lays nothing out) and on the page turn (`getBoundingClientRect`
+  stubbed); checked in Chrome at 390×844 and 1280×900, in a box with no height, in a fixed-height dialog and with the
+  Dashboards' host CSS, in both themes.
+- Sizes: the entry 14,608 B gzip (14,513 at 0.3.1, budget 17,000), the map binding 2,788 (unchanged, budget 3,500), the
+  package 31,355 (31,026, budget 36,000). No budget raised.
+
 ## 0.3.1 (2026-12-21)
 
 - Fix (the Dashboards): **the map beside the table is no longer as tall as the table.** A collection's places split the

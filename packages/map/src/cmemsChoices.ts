@@ -12,7 +12,7 @@
 // its capabilities; COLORSCALERANGE and VMIN/VMAX are ignored, measured 2026-12-20), and there is no slice in the browser, so
 // Compare, Difference and Palette are off for this kind (`SERVER_DRAWN_LINE`), said where those controls sit.
 import { CMEMS_PRODUCTS, CMEMS_VARIABLES, GRID_TO_CMEMS } from './cmemsCatalog.js'
-import { unitText } from './cmemsLayer.js'
+import { unitText } from './cmemsUnits.js'
 import { formatLayerKey, parseLayerKey } from './slot.js'
 
 export { CMEMS_PRODUCTS, CMEMS_VARIABLES, GRID_TO_CMEMS }

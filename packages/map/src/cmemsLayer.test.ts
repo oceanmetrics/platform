@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { CMEMS_PRODUCTS, CMEMS_VARIABLES } from './cmemsChoices.js'
 import {
   clickLine, CMEMS_VIA, cmemsCredit, cmemsLegendLine, cmemsTitle, datasetRole, datasetsOf, interimOf, levelOf, levelText, monthOf, monthWords, moveLine,
-  nearestElevation, pickDataset, scaleText, stepOf, tileMaxZoom, unitText, wmtsTime,
+  nearestElevation, pickDataset, scaleText, stepOf, tileMaxZoom, wmtsTime,
 } from './cmemsLayer.js'
 
 const PHY = 'cmems_mod_glo_phy_my_0.083deg_P1M-m'
@@ -84,17 +84,6 @@ describe('the level drawn', () => {
     expect(levelText('surface', null)).toBe('at the surface')
     expect(levelText('floor', null)).toBe('at the sea floor')
     expect(levelText('field', -1)).toBe('')
-  })
-})
-
-describe('the units in words', () => {
-  it('says a capabilities unit as a reader writes it', () => {
-    expect(['degrees_C', 'mmol m-3', 'mol m-3', 'mg m-3', 'mg m-3 day-1', 'm s-1', 'm-1', '1', '1e-3', '%', 'Pa', 'dbar', 'years', 'm', '', null].map(unitText))
-      .toEqual(['°C', 'mmol/m³', 'mol/m³', 'mg/m³', 'mg/m³/day', 'm/s', 'm⁻¹', '', 'PSU', '%', 'Pa', 'dbar', 'years', 'm', '', ''])
-  })
-  it('keeps a unit it cannot read as it is', () => {
-    expect(unitText("MMol' 'M-3")).toBe("MMol' 'M-3")
-    expect(unitText('kg m-2 s-1')).toBe('kg/m²/s')
   })
 })
 
