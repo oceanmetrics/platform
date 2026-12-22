@@ -60,9 +60,11 @@ export class OmNav extends Base {
   /** the items on display: the `items` attribute (JSON) or the defaults, with `changes-href` applied */
   get items(): NavItem[] { return parseItems(this.getAttribute('items'), this.getAttribute('changes-href')) }
 
-  /** (re)draw the bar from the attributes; the narrow class and the scheme are kept */
+  /** (re)draw the bar from the attributes; the narrow class, the scheme, the open menu and the search field's text and focus are
+   * kept (0.5.1: a page that sets `items` once its place has loaded no longer closes the menu or empties a field one is typing in) */
   render() {
     const root = this.shadowRoot ?? this.attachShadow({ mode: 'open' })
+    const o = this.open, i = root.querySelector('input'), f = i && root.activeElement == i
     const items = this.items, current = this.getAttribute('current')
     const label = this.getAttribute('label') || DEFAULT_LABEL
     const src = this.getAttribute('mark')
@@ -84,6 +86,9 @@ export class OmNav extends Base {
     if (form) form.onsubmit = (e) => { e.preventDefault(); this.search(form.querySelector('input')!.value) }
     this.#scheme()
     this.#resize(this.#width)
+    if (o) this.toggle(true)
+    const n = form?.querySelector('input')
+    if (n && i) { n.value = i.value; if (f) n.focus() }
     // drawn again: `@oceanmetrics/nav/suggest` puts its list back under the new field
     this.dispatchEvent(new Event('om-nav-render'))
   }

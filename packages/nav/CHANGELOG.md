@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.5.1
+
+- Fixed: a redraw of the bar (any attribute change, such as a page setting `items` once its place has loaded) keeps the
+  phone menu open and keeps the search field's text and focus. Before, it closed the menu and emptied a field one was
+  typing in (seen on the places site at 390 px, 2026-12-22).
+
 ## 0.5.0
 
 - Added: **places suggested as one types in the bar's search field**, from the host's own search:
