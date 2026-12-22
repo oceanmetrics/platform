@@ -180,6 +180,15 @@ describe('the marker', () => {
   })
 })
 
+describe('forced colours (Windows high contrast, map 0.5.2)', () => {
+  it('keeps the colours of the bar and the swatches, which are the data, and draws their edges in the system colour', async () => {
+    const el = await make({ colors: ['#000000', '#ffffff'], min: 0, max: 1 })
+    const css = el.shadowRoot!.querySelector('style')!.textContent!
+    expect(css).toContain('@media (forced-colors:active){.fill,.sw{forced-color-adjust:none}')
+    expect(css).toContain('border:1px solid CanvasText')
+  })
+})
+
 describe('registration', () => {
   it('defines om-ramp once; a second call does nothing', () => {
     expect(customElements.get('om-ramp')).toBeDefined()

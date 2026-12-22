@@ -20,7 +20,7 @@ const TOKENS: Record<string, [string[], string, string]> = {
   ink:     [['--text-muted', '--text-secondary'],          '#5c7880', '#8aa7ae'],   // the values and their ticks
   text:    [['--text-body', '--text', '--text-primary'],   '#3c5b64', '#b7d0d6'],
   strong:  [['--text', '--text-strong', '--text-primary'], '#123a45', '#e6f4f7'],   // the marker
-  edge:    [['--border-strong', '--border'],               '#c2e0e7', '#2c5764'],   // round the bar
+  edge:    [['--border-strong', '--border', '--border-control'],               '#c2e0e7', '#2c5764'],   // round the bar
   menu:    [['--overlay-bg', '--surface-raised', '--bg-card'], '#ffffff', '#164755'],
   rim:     [['--overlay-border', '--border'],              '#d6ebef', '#234853'],
   tint:    [['--bg-tint', '--surface-hover'],              '#e6f5f8', '#12414d'],
@@ -69,6 +69,7 @@ const STYLE = `
 .opt[aria-selected=true]::after{content:'\\2713';margin-left:auto;color:var(--_strong)}
 .sw{flex:none;width:64px;height:10px;border-radius:2px;box-shadow:inset 0 0 0 1px var(--_edge)}
 @media (prefers-reduced-motion:reduce){.fill.b.go,.menu{transition:none}}
+@media (forced-colors:active){.fill,.sw{forced-color-adjust:none}.bar,.sw{box-shadow:none;border:1px solid CanvasText}.marker{border-left-color:CanvasText}}
 `
 
 const PROPS = ['colors', 'min', 'max', 'units', 'ticks', 'format', 'palette', 'defaultPalette', 'palettes', 'noReverse', 'choose', 'marker', 'markerLabel', 'label', 'quiet'] as const

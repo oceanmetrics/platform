@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.5.2 (2026-12-22)
+
+- `<om-ramp>` keeps its colours in forced-colors mode (Windows high contrast). The browser removes background gradients
+  there, so the bar and the menu's swatches went blank. They are data, so they take `forced-color-adjust: none`, with
+  their edges and the marker in `CanvasText`; the Atlas legend did this before it took the element. The bar's edge also
+  reads the Atlas's `--border-control`.
+
 ## 0.5.1 (2026-12-22)
 
 - The Copernicus Marine legend line names the palette in words (`paletteWords`: "balance, reversed", not the server's style
