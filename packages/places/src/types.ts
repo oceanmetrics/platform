@@ -243,6 +243,13 @@ export interface AddLayerOptions {
   opacity? : number
   /** line width in px (circle outline width for point layers). */
   width?   : number
+  /** 0..1, the fill's opacity alone (polygons); wins over `opacity` for the fill (0.8.0). */
+  fillOpacity?: number
+  /** place id -> colour: these places in their own colour (fill, line and circle), every other place in `colour` or the
+   *  published colours, through one `match` on the feature's `place_id` (`placeColourPaint`). The ids of a derived layer
+   *  are its own (`FAOHS:21`), drawn in the `via` feature that shows each (`derivedColours`). A raster layer ignores it
+   *  (0.8.0; `@oceanmetrics/places/style` makes it from a style). */
+  placeColours?: Readonly<Record<string, string>> | ReadonlyMap<string, string>
   /** insert below this existing map layer id. */
   beforeId?: string
 }

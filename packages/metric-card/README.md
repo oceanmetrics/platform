@@ -16,7 +16,7 @@ Every word about the value and the status is the catalog's own card (`cardsFor` 
 words of `@oceanmetrics/status`). The status, the trend and the sentence are the published `coverage.parquet`'s, which the
 Dashboards build computes with `@oceanmetrics/status`. The card never computes a status.
 
-MIT. ESM and TypeScript. Version 0.1.0 (see [CHANGELOG.md](CHANGELOG.md)).
+MIT. ESM and TypeScript. Version 0.1.2 (see [CHANGELOG.md](CHANGELOG.md)).
 
 ## Use
 

@@ -4,8 +4,9 @@ JavaScript client for the Ocean Metrics places gazetteer (https://storage.oceanm
 published `layers.json`, GeoParquet and PMTiles straight from object storage: no server, no API key.
 
 - Dependencies: `hyparquet` and `hyparquet-compressors` (parquet range reads). `pmtiles` is an optional peer, needed
-  only to draw layers on a map. MapLibre GL is not a dependency: functions take your `map`.
-- ESM and TypeScript. Version 0.7.0 (see CHANGELOG.md), MIT, published to npm as `@oceanmetrics/places` (its first npm release; the version continues from the places repo). It lives in `oceanmetrics/platform`; it moved from `oceanmetrics/places` `client/` on 2026-10-22.
+  only to draw layers on a map; `@oceanmetrics/map` is an optional peer, needed only by `@oceanmetrics/places/style` (its
+  ramps). MapLibre GL is not a dependency: functions take your `map`.
+- ESM and TypeScript. Version 0.8.0 (see CHANGELOG.md), MIT, published to npm as `@oceanmetrics/places` (its first npm release; the version continues from the places repo). It lives in `oceanmetrics/platform`; it moved from `oceanmetrics/places` `client/` on 2026-10-22.
 - Every function is available on the default client (`import { search } from '@oceanmetrics/places'`) and on
   `createClient(config)` for more than one base URL.
 
@@ -68,7 +69,13 @@ restyles it. `removeLayer` removes the layers and the source (and ignores a laye
 | `colour` | `fill-color`, `line-color`, `circle-color` |
 | `opacity` | `fill-opacity`, `line-opacity`, `circle-opacity` |
 | `width` | `line-width` (for points: `circle-stroke-width`) |
+| `fillOpacity` | `fill-opacity` alone, over `opacity` (0.8.0) |
+| `placeColours` | place id -> colour (an object or a `Map`): those places in their own colour in every part, the others in `colour` or the published colours: one `['match', ['get', 'place_id'], id, colour, ..., fallback]` (`placeColourPaint`). A derived layer's ids are its own (`FAOHS:21`): each is drawn in the `via` feature that shows it (`derivedColours`; a feature drawing two places takes the first's colour by id). A raster layer ignores it (0.8.0) |
 | `beforeId` | insert below this map layer, if it exists |
+
+A restyle (a second `addLayer` for the slug) sets the new paint and unsets each property an option may set that the new
+options leave out (`OPTION_PAINT`), so dropping an option draws the layer as it was before it (0.8.0; until then a line's
+`opacity`, once set, stayed).
 
 Register the `pmtiles://` protocol once per page:
 
@@ -86,6 +93,68 @@ map.on('load', async () => {
 ```
 
 `layerSpec(layer, opts)` returns the source and layer specs without touching a map.
+
+## Colouring a layer's places: `@oceanmetrics/places/style`
+
+How a layer's places are coloured, one implementation for every app that colours them (0.8.0, moved from the Atlas
+0.11.0's boundary style with its tests): the style, its link grammar, the palette, the defaults, the ramps, the paint, the
+control's words and what each of its gestures does. Not in the package index, so an app that does not colour places pays
+nothing for it; its ramps are `@oceanmetrics/map`'s (an optional peer, needed by this entry alone), so a layer's viridis
+is the legend's.
+
+Three ways to colour a layer, plus the outline (thin, the layer's own width; medium 2.5 px; thick 4 px) and the fill
+(none 0; faint 0.12, the default; medium 0.35):
+
+1. **One colour** for every place: by default the first layer drawn keeps its published colours and each one after it
+   takes the next colour of `PLACE_PALETTE` (Okabe and Ito's colour-blind-safe set without black), so two layers differ
+   without anyone doing anything (`defaultColorAt(index)`, the draw position, a link's order).
+2. **From a ramp**: each place its own colour, by its position among all the layer's places in A to Z order of their names
+   (`rampPlaceColors(ramp, rows)`), so a place keeps its colour whatever else is drawn. The ramps (`STYLE_RAMPS`) are
+   `okabe` ("Distinct colours", dealt in turn), `viridis`, `cividis`, `magma` and `spectral_r`. A layer over
+   `RAMP_MAX_PLACES` (1,000) places is refused with a reason (`rampRefusal(n)`): the paint holds one entry per place.
+3. **Single places** in their own colour, on top of 1 or 2, at most `MAX_PLACE_COLORS` (20) a layer
+   (`withPlaceColor`, `placeCapWords`); the control's place search is the one place search of every app (`placeMatches`
+   over `matchScore`).
+
+```ts
+import { addLayer } from '@oceanmetrics/places'
+import { parseStyles, formatStyles, lookOf, resolveStyle, rampPlaceColors, layerOptions, withPlaceColor } from '@oceanmetrics/places/style'
+
+const styles = parseStyles(url.searchParams.get('ls'))            // the app names the key; the value is the grammar below
+const r = resolveStyle(lookOf(layer), index, styles?.[layer.slug]) // index: its position among the layers drawn
+const ramp = r.ramp ? rampPlaceColors(r.ramp, rows) : null         // rows: the layer's places, { id, name }, read by the app
+await addLayer(map, layer.slug, { ...layerOptions(r, ramp), beforeId })
+```
+
+An app that composes its own MapLibre style (the Atlas) takes `stylePaint(r, ramp)` (`{ fill, line }`) instead of
+`layerOptions`. A raster layer takes no style (`canStyle`, `RASTER_REFUSAL`).
+
+The value a link carries, `formatStyles(styles)` / `parseStyles(v)`:
+
+```
+value = [ "v1;" ] entry *( ";" entry )     entries sorted by slug
+entry = slug ":" token *( "," token )
+token = "c" HEX6 | "r" RAMP | "w2" | "w3" | "f0" | "f2" | "p" HEX6 ID
+```
+
+e.g. `fx_other:c56b4e9,w3;fx_picker:rviridis,pd55e00FXP:GULF`: one colour, thick outline; a ramp with one place in its own
+colour. Defaults are never written, so an unstyled layer says nothing; an id escapes `%`, `,` and `;`; another version
+is ignored whole and a malformed token is dropped, never thrown on.
+
+| export | what it is |
+|---|---|
+| `PlaceStyle`, `PlaceStyles`, `StyleRamp`, `WidthStep`, `FillStep` | the style of a layer (`color`, `ramp`, `width`, `fill`, `places`), by slug |
+| `parseStyles`, `formatStyles`, `cleanStyle`, `withStyle`, `escapeId`, `unescapeId` | the link grammar |
+| `PLACE_PALETTE`, `PLACE_PALETTE_NAMES`, `paletteSwatches`, `defaultColorAt` | the categorical palette and the default colours |
+| `lookOf`, `resolveStyle`, `styleOf`, `ResolvedStyle`, `canStyle` | a layer's published look and its style with the defaults filled in |
+| `rampStops`, `rampMiddle`, `byName`, `rampPlaceColors`, `rampTargets`, `rampColorsFor`, `RAMP_MAX_PLACES` | the ramps |
+| `placeColors`, `stylePaint`, `layerOptions`, `placeColourPaint`, `derivedColours` | the paint |
+| `RAMP_LABEL`, `WIDTH_WORDS`, `FILL_WORDS`, `STYLE_WORDS`, `swatchBackground`, `styleWords`, `rampRefusal`, `placeCapWords`, `RASTER_REFUSAL` | the control's words |
+| `withColor`, `withRamp`, `withMode`, `withWidth`, `withFill`, `withPlaceColor`, `nextPlaceColor`, `normalizeHex`, `placeMatches`, `FIRST_RAMP`, `PLACE_MATCHES` | the control's gestures |
+
+Size: the entry bundled and minified with the ramps it reads from map (`ramps.js` alone) is 6,851 B gzip (4,441 B
+without them; budget 9,600 B, `scripts/places-style-size.mjs`, whose test fails if the bundle takes any other module of
+map). Its five dist files are left out of the `places` line of the root README "Size budget".
 
 ## search(q, opts?)
 

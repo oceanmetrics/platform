@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { readFileSync } from 'node:fs'
-import { unwrapAntimeridian, wkbToGeometry, layerSpec, registerPmtiles, createClient, isRaster, isDerived, viaLayer, derivedDisplay, displayFilter, tileBounds } from '../src/index'
+import { unwrapAntimeridian, wkbToGeometry, layerSpec, registerPmtiles, createClient, isRaster, isDerived, viaLayer, derivedDisplay, displayFilter, tileBounds, derivedColours } from '../src/index'
 import type { IndexPlace, Layer, MapLike } from '../src/index'
 import { FIXTURES, serveFixtures } from './server'
 
@@ -51,6 +51,28 @@ describe('layerSpec', () => {
     expect(fill.paint).toEqual({ 'fill-color': '#ff0000', 'fill-opacity': 0.3 })
     expect(line.paint).toEqual({ 'line-color': '#ff0000', 'line-width': 2, 'line-opacity': 0.3 })
   })
+  it('fillOpacity sets the fill alone and wins over opacity there (0.8.0)', () => {
+    const [fill, line] = layerSpec(by('fx_leases'), { opacity: 0.3, fillOpacity: 0.12 }).layers
+    expect(fill.paint['fill-opacity']).toBe(0.12)
+    expect(line.paint['line-opacity']).toBe(0.3)
+    expect(layerSpec(by('fx_stations'), { fillOpacity: 0 }).layers[0].paint).toEqual({ 'circle-color': '#e08a1e', 'circle-radius': 4 })
+  })
+  it('placeColours: a match on place_id in every part, over the published colours, or over colour when given (0.8.0)', () => {
+    const [fill, line] = layerSpec(by('fx_leases'), { placeColours: { 'FX:A-1': '#ff0000' } }).layers
+    expect(fill.paint['fill-color']).toEqual(['match', ['get', 'place_id'], 'FX:A-1', '#ff0000', '#e08a1e'])
+    expect(line.paint['line-color']).toEqual(['match', ['get', 'place_id'], 'FX:A-1', '#ff0000', '#a85f00'])
+    const [f2] = layerSpec(by('fx_leases'), { colour: '#00ff00', placeColours: new Map([['FX:A-1', '#ff0000']]) }).layers
+    expect(f2.paint['fill-color']).toEqual(['match', ['get', 'place_id'], 'FX:A-1', '#ff0000', '#00ff00'])
+    expect(layerSpec(by('fx_stations'), { placeColours: { S: '#ff0000' } }).layers[0].paint['circle-color']).toEqual(['match', ['get', 'place_id'], 'S', '#ff0000', '#e08a1e'])
+    expect(layerSpec(by('fx_leases'), { placeColours: {} }).layers[0].paint['fill-color']).toBe('#e08a1e')     // none: unchanged
+  })
+  it("a part the layer publishes no colour for falls back to MapLibre's own black", () => {
+    const bare = { ...by('fx_lines'), paint: { line: { 'line-width': 1 } } }
+    expect(layerSpec(bare, { placeColours: { L: '#ff0000' } }).layers[0].paint['line-color']).toEqual(['match', ['get', 'place_id'], 'L', '#ff0000', '#000000'])
+  })
+  it('a raster layer ignores placeColours and fillOpacity', () => {
+    expect(layerSpec(by('fx_ref'), { placeColours: { X: '#ff0000' }, fillOpacity: 0 }).layers[0].paint).toEqual({ 'raster-opacity': 0.8 })
+  })
 })
 
 describe('addLayer / removeLayer', () => {
@@ -68,6 +90,20 @@ describe('addLayer / removeLayer', () => {
     expect(map.layers.length).toBe(0)
     expect(map.sources.size).toBe(0)
     client.removeLayer(map, 'fx_leases')                    // absent: no throw
+  })
+  it('regression (0.8.0): a restyle unsets what the new options leave out (a line opacity, a place\'s own colour)', async () => {
+    const map = new FakeMap()
+    await client.addLayer(map, 'fx_leases', { opacity: 0.3, placeColours: { 'FX:A-1': '#ff0000' } })
+    expect(map.getLayer('places:fx_leases:line').paint['line-opacity']).toBe(0.3)
+    expect(map.getLayer('places:fx_leases:line').paint['line-color'][0]).toBe('match')
+    await client.addLayer(map, 'fx_leases', {})
+    expect(map.getLayer('places:fx_leases:line').paint).toEqual({ 'line-color': '#a85f00', 'line-width': 1, 'line-opacity': undefined })
+    expect(map.getLayer('places:fx_leases:fill').paint).toEqual({ 'fill-color': '#e08a1e', 'fill-opacity': 0.45 })
+    const lines = new FakeMap()
+    const bare = createClient({ fetch: (async () => new Response(JSON.stringify({ layers: [{ ...by('fx_lines'), paint: { line: { 'line-width': 1 } } }] }))) as typeof fetch })
+    await bare.addLayer(lines, 'fx_lines', { placeColours: { L: '#ff0000' } })
+    await bare.addLayer(lines, 'fx_lines', {})
+    expect(lines.getLayer('places:fx_lines:line').paint['line-color']).toBeUndefined()     // MapLibre's default again, not the match
   })
   it('adds and removes a raster layer', async () => {
     const map = new FakeMap()
@@ -171,6 +207,18 @@ describe('derived layers', () => {
       ['places:fx_hs:fill', 'fill', 'places:fx_hs', 'fx_leases', displayFilter(['FX:A-1', 'FX:B-2'])],
       ['places:fx_hs:line', 'line', 'places:fx_hs', 'fx_leases', displayFilter(['FX:A-1', 'FX:B-2'])]])
     expect(s.layers[0].paint).toEqual({ 'fill-color': '#2a7fb8', 'fill-opacity': 0.3 })     // not the via layer's orange
+  })
+  it("a derived layer's place colours go to the via features that draw them, keyed by source_id (0.8.0)", () => {
+    const d = derivedDisplay(hs, layers, rows)!
+    const s = layerSpec(hs, { placeColours: { 'FXH:B-2': '#ff0000', 'FXH:NO': '#00ff00', 'FX:A-1': '#0000ff' } }, d)
+    expect(s.layers[0].paint['fill-color']).toEqual(['match', ['get', 'place_id'], 'FX:B-2', '#ff0000', '#2a7fb8'])
+    expect(s.layers[1].paint['line-color']).toEqual(['match', ['get', 'place_id'], 'FX:B-2', '#ff0000', '#1b5a85'])
+  })
+  it('derivedColours: a feature that draws two places takes the colour of the first by place id', () => {
+    const pieces = [{ place_id: 'H:1', source_id: 'S:1' }, { place_id: 'H:2', source_id: 'S:1' }, { place_id: 'H:3', source_id: 'S:3' }]
+    expect([...derivedColours({ 'H:2': '#222222', 'H:1': '#111111', 'H:3': '#333333' }, pieces)]).toEqual([['S:1', '#111111'], ['S:3', '#333333']])
+    expect([...derivedColours({ 'H:2': '#222222' }, pieces)]).toEqual([['S:1', '#222222']])
+    expect(derivedColours(null, pieces).size).toBe(0)
   })
   it('a vector layer has no filter (regression: the derived branch must not touch ordinary layers)', () => {
     expect(layerSpec(by('fx_leases')).layers.every((l) => !('filter' in l))).toBe(true)

@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.3.3 (2026-12-22)
+
+- Takes `@oceanmetrics/places` 0.8.0 (the dependency is now `^0.8.0`, was `^0.7.0`): one places client in an app that
+  takes 0.8.0 for its place colours (`@oceanmetrics/places/style`), not a second, nested 0.7.0 with its own index cache.
+  The picker uses nothing new of it, so nothing here changes.
+
 ## 0.3.2 (2026-12-21)
 
 - Fix (a phone): **the pager is in view while the table is.** In the phone layout the pane scrolls, the map a band above

@@ -1,7 +1,7 @@
 {
   "name": "@oceanmetrics/places",
-  "version": "0.7.0",
-  "description": "client for the Ocean Metrics places gazetteer: layers manifest, MapLibre layers from PMTiles, parquet search and lookups, credits",
+  "version": "0.8.0",
+  "description": "client for the Ocean Metrics places gazetteer: layers manifest, MapLibre layers from PMTiles, parquet search and lookups, credits, and how a layer's places are coloured",
   "keywords": [
     "ocean",
     "gazetteer",
@@ -38,6 +38,10 @@
     "./search": {
       "types": "./dist/search.d.ts",
       "default": "./dist/search.js"
+    },
+    "./style": {
+      "types": "./dist/style.d.ts",
+      "default": "./dist/style.js"
     }
   },
   "dependencies": {
@@ -45,14 +49,19 @@
     "hyparquet-compressors": "^1.1.1"
   },
   "peerDependencies": {
+    "@oceanmetrics/map": "^0.5.2",
     "pmtiles": "^4.0.0"
   },
   "peerDependenciesMeta": {
+    "@oceanmetrics/map": {
+      "optional": true
+    },
     "pmtiles": {
       "optional": true
     }
   },
   "devDependencies": {
+    "@maplibre/maplibre-gl-style-spec": "^26.4.4",
     "@types/geojson": "^7946.0.16",
     "@types/node": "^24.13.3",
     "typescript": "~5.9.0",

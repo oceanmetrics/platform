@@ -35,11 +35,19 @@ Rscript packages/status/fixtures/ecoidx/build_iea_sd_fixtures.R ~/Github/noaa-ie
   word, 3 substring, 4 keyword only, 5 one typo per word (`oneEdit`, `nearWord`), the larger place first within a tier;
   the rows normalised once per loaded index. `client.search()` ranks by it, `searchWithTotal()` adds the count (after
   grouping and `keep`, before `limit`); Places reads its rows by range and calls `rankRows` itself. A ranking change is
-  made here, never in an app.
+  made here, never in an app. **How a layer's places are coloured is one rule for every app** (places 0.8.0,
+  `@oceanmetrics/places/style`, moved from the Atlas 0.11.0 with its tests): the style and its link grammar (the Atlas's
+  `ovs=` value), the palette (Okabe-Ito without black), the default colour by draw position, the ramps (A to Z by name,
+  refused over 1,000 places), the paint (`stylePaint`, `layerOptions` for `addLayer`'s `placeColours`/`fillOpacity`), the
+  control's words and gestures (`placeMatches` ranks by `matchScore`). Its ramps are `@oceanmetrics/map`'s (an optional
+  peer of places, needed by `/style` alone; the bundle takes map's `ramps.js` only, `test/style.size.test.ts`), so the root
+  build builds map before places. `addLayer` maps a derived layer's place colours to its `via` features (`derivedColours`)
+  and a restyle unsets what the new options leave out (`OPTION_PAINT`). A colouring change is made here, never in an app.
 - **The one sanctuary collection has one alias, `@oceanmetrics/places/alias`** (places 0.6.0; a module with no imports):
   the sanctuaries are the collection `noaa_sanctuaries` with ids `ONMS:<CODE>`, and the legacy `places` / `NMS:<CODE>`
   are read as them (`canonicalPlaceId`, `canonicalColl`, `samePlaceId`, `sameColl`). `catalog` depends on `places` for
-  that subpath alone (`^0.7.0` since catalog 0.8.2, as `places-ui` and `metric-card`, so an app holds one places) and
+  that subpath alone (`^0.8.0` since catalog 0.8.3, as `places-ui` and `metric-card`, so an app holds one places; a
+  places minor bump moves all three ranges in the same change) and
   builds its rule form on it (`@oceanmetrics/catalog/report`: `canonicalRule`, `canonicalRules`,
   `sameRules`, `SANCTUARIES_RULE`, `DEFAULT_RULES` = `coll:noaa_sanctuaries` since 0.7.0); `matchPlaces` compares
   canonical forms on both sides and rewrites nothing, so an old link or stored subscription and a new one select the
