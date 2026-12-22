@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.5.0 (2026-12-22)
+
+- **`<om-ramp>`, one colour scale for every app** (`@oceanmetrics/map/ramp`, registered by `@oceanmetrics/map/ramp/define`).
+  The places pages drew a 7rem bar with no values at its ends, the Dashboards Map a full bar with its ends but no ticks,
+  the Atlas a 280px bar with labels but no ticks, each with its own number format. The element's bar runs the width it is
+  given, with ticks under its ends (or ends and middle) carrying the low value and the high value with the units, in one
+  format (`rampNumber`: 0 decimals from 100, 1 from 10, else 2, two significant digits under 0.01, never "-0").
+- **A click on the scale changes the palette.** With `choose`, the bar opens a small menu of this package's palettes
+  (22 cmocean ramps, viridis, GEBCO), by kind with the kind drawn first, each with its swatch, and a **Reversed** switch
+  that turns the palette drawn round. A choice sends `palettechange`; the new colours fade in over 250 ms. Keyboard:
+  Down arrow opens, arrows move, Enter chooses, Escape closes back to the bar. The menu is in the top layer (Popover API).
+- `marker` and the `above` slot carry the Atlas's clicked value and histogram. Rules: `rampNumber`, `rampTicks`,
+  `rampWords`, `rampGradient`, `rampMenu`, `rampLabel`, `rampKindOf`, `flipRamp`, `isReversed`. Tests for each rule and
+  the element in a DOM (happy-dom). The entry is 6,786 B gzip bundled (budget 9,500), on its own size line.
+
 ## 0.4.3 (2026-12-22)
 
 - **Copernicus Marine's sea-ice layers only where sea ice can occur.** `withCmemsChoices(choices, { box, current })`

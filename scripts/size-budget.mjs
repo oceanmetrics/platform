@@ -10,6 +10,7 @@ import { PLACES_UI_BUNDLE_BUDGET, PLACES_UI_MAP_BUDGET, measurePlacesUi, measure
 import { METRIC_CARD_BUNDLE_BUDGET, measureMetricCard } from './metric-card-size.mjs'
 import { CMEMS_BUNDLE_BUDGET, CMEMS_FILES, CMEMS_NODE_ONLY, measureCmems } from './cmems-size.mjs'
 import { CMEMS_ARCO_BUNDLE_BUDGET, CMEMS_ARCO_FILES, measureCmemsArco } from './cmems-arco-size.mjs'
+import { RAMP_BUNDLE_BUDGET, RAMP_FILES, measureRamp } from './ramp-size.mjs'
 
 const ROOT = new URL('../packages/', import.meta.url).pathname
 // bytes, gzip. measured on 2026-10-22 (places 11_708, status 7_997), set at about 1.5 times the measurement, rounded up.
@@ -55,9 +56,9 @@ const BUDGET = { places: 18_000, status: 12_000, map: 48_000, catalog: 15_000, e
 // reached through the @oceanmetrics/catalog/validate subpath and the om-catalog bin, never from the package index;
 // map's cmemsBuild.js is the generator of its catalog (scripts/cmems-catalog.mjs)
 const NODE_ONLY = { catalog: /^(validate|cli)[^/]*\.js$/, map: CMEMS_NODE_ONLY }
-// files of a subpath measured on its own line below, left out of the package's: map's `./cmems` (0.4.0) and engine's
-// `./cmems-arco` (0.3.0), never imported by the package index
-const OWN_LINE = { map: CMEMS_FILES, engine: CMEMS_ARCO_FILES }
+// files of a subpath measured on its own line below, left out of the package's: map's `./cmems` (0.4.0) and `./ramp`
+// (0.5.0), and engine's `./cmems-arco` (0.3.0), never imported by the package index
+const OWN_LINE = { map: { test: (f) => CMEMS_FILES.test(f) || RAMP_FILES.test(f) }, engine: CMEMS_ARCO_FILES }
 
 const jsFiles = dir => readdirSync(dir, { withFileTypes: true }).flatMap(e =>
   e.isDirectory() ? jsFiles(join(dir, e.name)) : e.name.endsWith('.js') ? [join(dir, e.name)] : [])
@@ -85,6 +86,12 @@ const cm = await measureCmems()
 const cmok = cm.gzip <= CMEMS_BUNDLE_BUDGET
 over ||= !cmok
 console.log(`${cmok ? 'ok  ' : 'OVER'} ${'map/cmems'.padEnd(8)} ${String(cm.gzip).padStart(6)} B gzip (budget ${CMEMS_BUNDLE_BUDGET} B, the entry bundled and minified; its ${cm.files} dist files ${cm.distGzip} B, left out of the map line)`)
+
+// the colour scale, bundled (src/rampDefine.ts alone, minified): what an app fetches for `@oceanmetrics/map/ramp/define`
+const rp = await measureRamp()
+const rpok = rp.gzip <= RAMP_BUNDLE_BUDGET
+over ||= !rpok
+console.log(`${rpok ? 'ok  ' : 'OVER'} ${'map/ramp'.padEnd(8)} ${String(rp.gzip).padStart(6)} B gzip (budget ${RAMP_BUNDLE_BUDGET} B, the entry bundled and minified; its ${rp.files} dist files ${rp.distGzip} B, left out of the map line)`)
 
 // Copernicus Marine's stores read in the browser, bundled (src/cmemsArco.ts alone, minified): what an app fetches for
 // `@oceanmetrics/engine/cmems-arco`

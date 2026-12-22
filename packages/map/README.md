@@ -466,6 +466,35 @@ layer and draw nothing on these tiles (the islands are `earth` polygons of kind 
 `_r` reversed. `rampStops(min, max, id, n)` for MapLibre expressions, `classColors(values)` (reversed Spectral, as
 seascapeR), `colorAt(stops, t)`, `defaultRampFor(variable)`. A grid, a COG and the hexagons all use the same ramps.
 
+### The colour scale (`@oceanmetrics/map/ramp`, 0.5.0)
+
+`<om-ramp>` is the scale under a map in every app (the places pages, the Dashboards Map, the Atlas), so a scale reads the
+same everywhere: the bar runs the width it is given, ticks under its two ends (three with `ticks="3"`) carry the low value
+and the high value with the units, and a screen reader hears "Colour scale from 9.71 to 30.4 °C" (or the host's words,
+with `quiet`). With `choose`, a click on the bar (or Down arrow) opens a small menu of the palettes above, by kind, the
+kind drawn first (a diverging anomaly offers the diverging ones first), each with its swatch; a **Reversed** switch at its
+top turns the palette drawn round and lists them all reversed. A choice sends `palettechange` (`detail.palette`: the id,
+or `''` for the layer's own, `default-palette`); the host redraws the layer with it (`GridSlot.setRamp`) and passes the
+new colours, which fade in over 250 ms (none under reduced motion). The menu sits in the browser's top layer (the Popover
+API), so no ancestor's overflow or transform clips it; Escape, a press outside, Tab, a scroll or a resize close it.
+
+```ts
+import '@oceanmetrics/map/ramp/define'            // registers <om-ramp>; import() it to keep it out of a first load
+```
+
+```html
+<om-ramp min="9.71" max="30.4" units="°C" palette="thermal" default-palette="thermal" choose></om-ramp>
+```
+
+Properties (and attributes): `colors` (an array; the attribute is a comma or space separated list; else the colours of
+`palette`), `min`, `max`, `units`, `ticks` (2 or 3), `palette`, `default-palette`, `choose`, `marker` and `marker-label`
+(a value's line through the bar and the `above` slot, where a host puts a histogram), `label` (a title for the words),
+`quiet`, and `format` (a property only: the Atlas's scores). Colours come from the host's tokens (`--text-muted`,
+`--border-strong`, `--overlay-bg`, `--bg-tint`, `--focus`, ...) or `--om-ramp-<role>`, else the brand values in both
+themes; `--om-ramp-height` (12px) and `--om-ramp-font-size` (12px) size it. The rules are plain functions:
+`rampNumber` (0 decimals from 100, 1 from 10, else 2; two significant digits under 0.01; never "-0"), `rampTicks`,
+`rampWords`, `rampGradient`, `rampMenu`, `rampLabel`, `flipRamp`.
+
 ## What the app implements
 
 - **The data.** A `SliceSource` per grid layer (the engine), the STAC item of a COG, the archive url of an h3 layer.
@@ -528,6 +557,10 @@ themes, 390 px:
    request.
 
 ## Size
+
+`map/ramp` (0.5.0): `<om-ramp>` with its rules and the palettes, bundled alone and minified, 6 786 B gzip (16 406 B
+minified, the palettes about half), budget 9 500 B; its four dist files (7 961 B) are left out of the `map` line, as the
+`cmems` files are.
 
 Measured in a Vite 8 app (step 2a, `spikes/map-consumer/results/bundle.json`, minified, gzip -9, `maplibre-gl` and
 `pmtiles` bundled): the base (setup, `composeStyle`, the codec) +5.1 kB over `maplibre-gl` with the pmtiles protocol;
