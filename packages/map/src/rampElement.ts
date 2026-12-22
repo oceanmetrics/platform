@@ -69,6 +69,7 @@ const STYLE = `
 .opt[aria-selected=true]::after{content:'\\2713';margin-left:auto;color:var(--_strong)}
 .sw{flex:none;width:64px;height:10px;border-radius:2px;box-shadow:inset 0 0 0 1px var(--_edge)}
 @media (prefers-reduced-motion:reduce){.fill.b.go,.menu{transition:none}}
+.fill,.sw,.marker{-webkit-print-color-adjust:exact;print-color-adjust:exact}
 @media (forced-colors:active){.fill,.sw{forced-color-adjust:none}.bar,.sw{box-shadow:none;border:1px solid CanvasText}.marker{border-left-color:CanvasText}}
 `
 

@@ -187,6 +187,10 @@ describe('forced colours (Windows high contrast, map 0.5.2)', () => {
     expect(css).toContain('@media (forced-colors:active){.fill,.sw{forced-color-adjust:none}')
     expect(css).toContain('border:1px solid CanvasText')
   })
+  it('keeps them in print too: a browser leaves out backgrounds when it prints unless told they matter', async () => {
+    const el = await make({ colors: ['#000000', '#ffffff'], min: 0, max: 1 })
+    expect(el.shadowRoot!.querySelector('style')!.textContent).toContain('.fill,.sw,.marker{-webkit-print-color-adjust:exact;print-color-adjust:exact}')
+  })
 })
 
 describe('registration', () => {
