@@ -123,6 +123,31 @@ describe('the cmems slot', () => {
     expect(b.legend()?.ramp).toBeNull()
     expect(b.scale()).toContain('(capabilities)')
   })
+  it('a palette the server draws: the tiles and the legend in it, at mount or by setRamp; another, or null, is the layer\'s own (0.5.0)', async () => {
+    const { f, asked } = fakeFetch()
+    const { m, sources } = fakeMap()
+    const s = (await cmemsKind(spec, { fetch: f, palette: 'haline' } as never)) as CmemsSlot
+    s.mount(m as never, null, null)
+    await tick(); await tick()
+    expect(s.palettes).toContain('haline')
+    expect(s.palettes).not.toContain('deep')
+    expect(s.ramp()).toBe('haline')
+    expect(sources.get(CMEMS_SOURCE)!.tiles[0]).toContain('STYLE=cmap%3Ahaline')
+    expect(asked.filter(u => u.includes('GetLegend')).at(-1)).toContain('STYLE=cmap%3Ahaline')
+    expect(s.scale()).toContain('colours cmap:haline')
+    s.setRamp('balance')
+    await tick(); await tick()
+    expect(sources.get(CMEMS_SOURCE)!.tiles[0]).toContain('STYLE=cmap%3Abalance')
+    expect(asked.filter(u => u.includes('GetLegend')).at(-1)).toContain('STYLE=cmap%3Abalance')
+    s.setRamp('balance_r')                                            // reversed: the style's `inverse`
+    expect(sources.get(CMEMS_SOURCE)!.tiles[0]).toContain('STYLE=cmap%3Abalance%2Cinverse')
+    expect(s.ramp()).toBe('balance_r')
+    s.setRamp('deep')                                                 // Copernicus Marine draws it in its own palette
+    expect(sources.get(CMEMS_SOURCE)!.tiles[0]).toContain('STYLE=cmap%3Aalgae')
+    expect(s.ramp()).toBe('algae')
+    s.setRamp('thermal'); s.setRamp(null)
+    expect(sources.get(CMEMS_SOURCE)!.tiles[0]).toContain('STYLE=cmap%3Aalgae')
+  })
   it('a tile the server refuses is said once in the legend, with "no data:" so the app offers Retry; a retry clears it', async () => {
     const s = (await cmemsKind(spec, { fetch: fakeFetch().f })) as CmemsSlot
     const { m, layers } = fakeMap()

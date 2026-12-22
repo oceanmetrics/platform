@@ -10,7 +10,8 @@
 //
 // what server-drawn tiles cannot do: they are not cut to the places, their colour range is the server's (fixed per layer in
 // its capabilities; COLORSCALERANGE and VMIN/VMAX are ignored, measured 2026-12-20), and there is no slice in the browser, so
-// Compare, Difference and Palette are off for this kind (`SERVER_DRAWN_LINE`), said where those controls sit.
+// Compare and Difference are off for this kind (`SERVER_DRAWN_LINE`), said where those controls sit; the palette is one of
+// those Copernicus Marine draws (`CmemsSlot.palettes`, map 0.5.0).
 import { CMEMS_PRODUCTS, CMEMS_VARIABLES, GRID_TO_CMEMS } from './cmemsCatalog.js'
 import { unitText } from './cmemsUnits.js'
 import { formatLayerKey, parseLayerKey } from './slot.js'
@@ -137,5 +138,5 @@ export function withCmemsChoices(choices: readonly LayerChoice[], place: CmemsMe
   return [...choices.filter(c => !(keys.has(c.value) && c.group === 'From the link')), ...ours]
 }
 
-/** what the Map says where Compare, Difference and Palette sit when the layer is Copernicus Marine's */
-export const SERVER_DRAWN_LINE = 'Compare, Difference and Palette need a layer sliced in the browser; Copernicus Marine draws these tiles on its server, at its own colours.'
+/** what the Map says where Compare and Difference sit when the layer is Copernicus Marine's (its palettes: `CmemsSlot.palettes`, 0.5.0) */
+export const SERVER_DRAWN_LINE = 'Compare and Difference need a layer sliced in the browser; Copernicus Marine draws these tiles on its server, in the palettes it offers.'

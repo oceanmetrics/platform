@@ -3,15 +3,16 @@ import { classColors, colorAt, defaultRampFor, interpolateColors, parseRamp, RAM
 
 describe('the ramps as data', () => {
   it('every ramp has eleven stops of #rrggbb', () => {
-    expect(RAMP_IDS.length).toBe(25)
+    expect(RAMP_IDS.length).toBe(29)
     for (const id of RAMP_IDS) {
       expect(RAMPS[id].stops, id).toHaveLength(11)
       for (const s of RAMPS[id].stops) expect(s, id).toMatch(/^#[0-9A-Fa-f]{6}$/)
     }
   })
-  it('the families: 22 cmocean, viridis, GEBCO (oce) and Spectral (brewer)', () => {
+  it('the families: 22 cmocean, viridis and its four (map 0.5.0), GEBCO (oce) and Spectral (brewer)', () => {
     const n = (f: string) => RAMP_IDS.filter((id) => RAMPS[id].family === f).length
-    expect([n('cmocean'), n('viridis'), n('oce'), n('brewer')]).toEqual([22, 1, 1, 1])
+    expect([n('cmocean'), n('viridis'), n('oce'), n('brewer')]).toEqual([22, 5, 1, 1])
+    expect([rampHex('plasma')[0], rampHex('cividis')[10]]).toEqual(['#0d0887', '#ffea46'])
     expect(rampHex('gebco')[0]).toBe('#0f7cab')
   })
   it('_r reverses, an unknown id is viridis', () => {

@@ -1,8 +1,6 @@
 import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
-import {
-  allLayers, capabilitiesUrl, cmemsProblem, exceptionText, familyOf, featureInfoUrl, featureValue, layersOf, legendRamp, legendUrl, monthsOf, tilePixel, tileTemplate,
-} from './cmemsWmts.js'
+import { allLayers, capabilitiesUrl, cmemsProblem, exceptionText, familyOf, featureInfoUrl, featureValue, layersOf, legendRamp, legendUrl, monthsOf, tilePixel, tileTemplate, cmemsDraws, paletteOf, styleFor, CMEMS_PALETTES } from './cmemsWmts.js'
 
 // a product's capabilities, cut down to their shape as served on 2026-12-20 (two versions of the monthly dataset, a daily one, its interim twin)
 const layer = (id: string, times: string[], elev: string | null, def = 'cmap:thermal') => `<Layer queryable="1"><ows:Identifier>${id}</ows:Identifier><ows:Title>t</ows:Title>`
@@ -123,5 +121,23 @@ describe('a failure as the legend says it', () => {
   it('the text of an OGC exception report, else the status', () => {
     expect(exceptionText('<ExceptionReport><Exception exceptionCode="x">Dataset Y not found</Exception></ExceptionReport>', 500)).toBe('Dataset Y not found (HTTP 500)')
     expect(exceptionText('<html>oops</html>', 502)).toBe('HTTP 502')
+  })
+})
+
+
+describe('the palette in the style (map 0.5.0)', () => {
+  it('the palette asked in place of the layer\'s own, reversed by `inverse`, its other options kept', () => {
+    expect(styleFor({ style: 'cmap:algae' }, 'haline')).toBe('cmap:haline')
+    expect(styleFor({ style: 'cmap:algae' }, 'balance_r')).toBe('cmap:balance,inverse')
+    expect(styleFor({ style: 'cmap:algae,logScale,range:0.01/10' }, 'dense')).toBe('cmap:dense,logScale,range:0.01/10')
+    expect(styleFor({ style: 'cmap:algae,inverse' }, 'algae')).toBe('cmap:algae')
+  })
+  it('a palette the server does not draw, or none, is the layer\'s own style', () => {
+    expect([styleFor({ style: 'cmap:algae' }, 'deep'), styleFor({ style: 'cmap:algae' }, null), styleFor({ style: 'cmap:algae' }, 'gebco_r')]).toEqual(['cmap:algae', 'cmap:algae', 'cmap:algae'])
+    expect([cmemsDraws('haline_r'), cmemsDraws('curl'), cmemsDraws(null)]).toEqual([true, false, false])
+    expect(CMEMS_PALETTES).toHaveLength(19)
+  })
+  it('the palette a style draws', () => {
+    expect([paletteOf('cmap:algae'), paletteOf('cmap:balance,inverse'), paletteOf('cmap:dense,logScale'), paletteOf('boxfill/x')]).toEqual(['algae', 'balance_r', 'dense', ''])
   })
 })
