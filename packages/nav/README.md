@@ -60,7 +60,25 @@ The default items:
 - `el.items` (read only): the items on display, after `items` and `changes-href`.
 - `el.open`, `el.toggle(force?)`: the phone menu panel.
 - `el.search(text)`: the same as typing `text` and Enter.
-- `el.render()`: redraw (attribute changes already do).
+- `el.render()`: redraw (attribute changes already do); fires **`om-nav-render`** after each draw.
+- **`om-nav-pick`** (bubbles, composed, cancelable), `detail: { suggestion, q }`: a place chosen from the suggestions
+  (below). Unless a listener calls `preventDefault()`, the bar then goes to `suggestion.href`.
+
+### Place suggestions (`@oceanmetrics/nav/suggest`, 0.5.0)
+
+The bar knows no places. A host that can search them attaches its search, and the field then lists places as one
+types:
+
+```js
+const { attachSuggest } = await import('@oceanmetrics/nav/suggest')   // a lazy chunk, 2.3 kB gzip
+const off = attachSuggest(document.querySelector('om-nav'), async (q, signal) =>
+  (await mySearch(q, { signal })).map((p) => ({ label: p.name, detail: `${p.place_id} · ${p.layer}`, href: `/places/p/${p.place_id}` })))
+```
+
+From two characters, after 150 ms, at most 8 (`opts.min`, `opts.delay`, `opts.max`). The field is an ARIA combobox
+(`aria-expanded`, `aria-controls`, `aria-activedescendant`); ArrowDown and ArrowUp move through the list (it wraps),
+Enter or a click goes to the place, Escape closes the list, and Enter with nothing chosen is the search as before. A
+bar with `nosearch` is left alone until it has a field. `off()` takes it away.
 
 ### Keyboard
 
@@ -300,6 +318,9 @@ budget 12,000), and `nav/define`, what a page fetches: `src/define.ts` bundled a
 (`src/ga.ts` alone: 1,472 B minified, 880 gzip), small enough to ride in the bar, so `@oceanmetrics/nav/ga` is a
 convenience for a page without the bar, not a split. The mark is 1,100 B of it. The week 5 plan's 3 kB holds only without the
 inline mark (an `<img>` of the mark would not take the page's theme), so the budget is the target, 6 kB.
+
+The place suggestions (0.5.0) are a third line, `nav/suggest`: `src/suggest.ts` bundled alone (2,253 B at 0.5.0;
+budget 2,500), left out of the `nav` line; the bar itself grew by 11 B (5,842) for the `om-nav-render` event.
 
 ## Licence
 

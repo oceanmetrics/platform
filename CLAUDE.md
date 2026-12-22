@@ -93,7 +93,9 @@ Rscript packages/status/fixtures/ecoidx/build_iea_sd_fixtures.R ~/Github/noaa-ie
   `tokens.ts` (each role: `--om-nav-<role>`, then the host's semantic token, then the brand light-dark() pair); the mark
   and glyphs are generated into `src/glyphs.ts` by `packages/nav/scripts/glyphs.mjs` from the site checkout's brand kit
   (a test fails when stale). The element tests run in happy-dom (`// @vitest-environment happy-dom`); `dist/index.js`
-  loads in plain Node (the class extends an empty base without a DOM).
+  loads in plain Node (the class extends an empty base without a DOM). Since 0.5.0 the bar's field suggests places from the host's own search
+  (`@oceanmetrics/nav/suggest` `attachSuggest`, rules in `suggestRules.ts`): a separate entry on its own size line, never
+  imported by `define.ts`, so the bar stays under 6 kB; the bar knows no places and never gets a data source of its own.
 - **`timebar` is the time bar of a map** (0.2.0): `<om-timebar>`, framework-free in Shadow DOM like `nav`, lifted from the
   places page's `TimeBar.svelte` (the record as a chart, ◀ Play ▶, Step, Latest, Record high and low, the controls over
   the map through `onmap`). It holds no reader: the host sets `record` (or `steps`) and answers `om-timebar-change`

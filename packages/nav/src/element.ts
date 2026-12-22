@@ -84,6 +84,8 @@ export class OmNav extends Base {
     if (form) form.onsubmit = (e) => { e.preventDefault(); this.search(form.querySelector('input')!.value) }
     this.#scheme()
     this.#resize(this.#width)
+    // drawn again: `@oceanmetrics/nav/suggest` puts its list back under the new field
+    this.dispatchEvent(new Event('om-nav-render'))
   }
 
   /** is the phone menu open */

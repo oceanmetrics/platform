@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.5.0
+
+- Added: **places suggested as one types in the bar's search field**, from the host's own search:
+  `@oceanmetrics/nav/suggest`'s `attachSuggest(nav, suggest, opts?)`, where `suggest(q, signal)` returns
+  `{ label, detail?, href }[]`. A listbox under the field (the field a combobox: the arrows, Enter or a click to go, Escape
+  to close); Enter with nothing chosen is the search as before (`om-nav-search`). A pick fires `om-nav-pick`
+  (bubbles, composed, cancelable; `detail: { suggestion, q }`), else the bar goes to the place's `href`. From two
+  characters, after a pause of 150 ms, at most 8 places, an older answer never shown over a newer one. A separate entry
+  (2,253 B gzip bundled, its own size line), so the bar a page fetches stays under 6 kB (5,842 B). The bar fires
+  `om-nav-render` after each draw, so the list follows a redraw. Before, the bar's field only searched on Enter while
+  the apps' own boxes suggested (Ben 2026-12-22).
+
 ## 0.4.0
 
 - Changed: the second door reads "Dashboards" (it read "Reports") and links to `https://oceanmetrics.io/dashboards/`. The id

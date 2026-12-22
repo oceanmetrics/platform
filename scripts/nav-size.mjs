@@ -17,4 +17,17 @@ export async function measureNav() {
   return { chunks: chunks.length, bytes: code.length, gzip: gzipSync(code, { level: 9 }).length }
 }
 
-if (import.meta.url === `file://${process.argv[1]}`) console.log(await measureNav())
+// the place suggestions (0.5.0), `@oceanmetrics/nav/suggest`: src/suggest.ts bundled alone, minified, what a host that attaches
+// them fetches on top of the bar (a lazy chunk of its own in each app). its dist files are on this line, not the nav line
+export const SUGGEST_BUNDLE_BUDGET = 2_500
+export const SUGGEST_FILES = /^suggest(Rules)?\.js$/
+
+export async function measureSuggest() {
+  const input = new URL('../packages/nav/src/suggest.ts', import.meta.url).pathname
+  const r = await build({ input, write: false, platform: 'browser', treeshake: true, logLevel: 'silent', output: { format: 'es', minify: true, codeSplitting: false } })
+  const chunks = (r.output ?? r).filter((c) => c.type === 'chunk')
+  const code = chunks.map((c) => c.code).join('\n')
+  return { chunks: chunks.length, bytes: code.length, gzip: gzipSync(code, { level: 9 }).length }
+}
+
+if (import.meta.url === `file://${process.argv[1]}`) console.log(await measureNav(), await measureSuggest())

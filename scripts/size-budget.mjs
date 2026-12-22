@@ -4,7 +4,7 @@ import { readdirSync, readFileSync, existsSync } from 'node:fs'
 import { join } from 'node:path'
 import { gzipSync } from 'node:zlib'
 import { H3_WORKER_BUDGET, measureH3Worker } from './h3-worker-size.mjs'
-import { NAV_BUNDLE_BUDGET, measureNav } from './nav-size.mjs'
+import { NAV_BUNDLE_BUDGET, SUGGEST_BUNDLE_BUDGET, SUGGEST_FILES, measureNav, measureSuggest } from './nav-size.mjs'
 import { TIMEBAR_BUNDLE_BUDGET, measureTimebar } from './timebar-size.mjs'
 import { PLACES_UI_BUNDLE_BUDGET, PLACES_UI_MAP_BUDGET, measurePlacesUi, measurePlacesUiMap } from './places-ui-size.mjs'
 import { METRIC_CARD_BUNDLE_BUDGET, measureMetricCard } from './metric-card-size.mjs'
@@ -59,8 +59,8 @@ const BUDGET = { places: 18_000, status: 12_000, map: 50_000, catalog: 15_000, e
 // map's cmemsBuild.js is the generator of its catalog (scripts/cmems-catalog.mjs)
 const NODE_ONLY = { catalog: /^(validate|cli)[^/]*\.js$/, map: CMEMS_NODE_ONLY }
 // files of a subpath measured on its own line below, left out of the package's: map's `./cmems` (0.4.0) and `./ramp`
-// (0.5.0), and engine's `./cmems-arco` (0.3.0), never imported by the package index
-const OWN_LINE = { map: { test: (f) => CMEMS_FILES.test(f) || RAMP_FILES.test(f) }, engine: CMEMS_ARCO_FILES }
+// (0.5.0), engine's `./cmems-arco` (0.3.0) and nav's `./suggest` (0.5.0), never imported by the package index
+const OWN_LINE = { map: { test: (f) => CMEMS_FILES.test(f) || RAMP_FILES.test(f) }, engine: CMEMS_ARCO_FILES, nav: SUGGEST_FILES }
 
 const jsFiles = dir => readdirSync(dir, { withFileTypes: true }).flatMap(e =>
   e.isDirectory() ? jsFiles(join(dir, e.name)) : e.name.endsWith('.js') ? [join(dir, e.name)] : [])
@@ -107,6 +107,12 @@ const n = await measureNav()
 const nok = n.gzip <= NAV_BUNDLE_BUDGET
 over ||= !nok
 console.log(`${nok ? 'ok  ' : 'OVER'} ${'nav/define'.padEnd(8)} ${String(n.gzip).padStart(6)} B gzip (budget ${NAV_BUNDLE_BUDGET} B, one chunk bundled and minified)`)
+
+// the bar's place suggestions, bundled (suggest.ts alone, minified): what a host that attaches them fetches on top
+const sg = await measureSuggest()
+const sgok = sg.gzip <= SUGGEST_BUNDLE_BUDGET
+over ||= !sgok
+console.log(`${sgok ? 'ok  ' : 'OVER'} ${'nav/suggest'.padEnd(8)} ${String(sg.gzip).padStart(6)} B gzip (budget ${SUGGEST_BUNDLE_BUDGET} B, one chunk bundled and minified, left out of the nav line)`)
 
 // the time bar, bundled (define.ts alone, minified): what a page fetches for <om-timebar>
 const tb = await measureTimebar()
