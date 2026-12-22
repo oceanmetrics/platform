@@ -87,10 +87,53 @@ export function cmemsChoices(): LayerChoice[] {
   })
 }
 
-/** the select's choices with the Copernicus Marine layers after the others; one of them is never also "From the link" */
-export function withCmemsChoices(choices: readonly LayerChoice[]): LayerChoice[] {
-  const ours = cmemsChoices()
-  const keys = new Set(ours.map(c => c.value))
+// ---- sea ice: only where it can occur ----
+
+/** a box of the places a menu serves: [west, south, east, north], degrees */
+export type LatBox = readonly [number, number, number, number]
+
+/**
+ * the latitudes past which a box can hold sea ice. Copernicus Marine publishes no extent per variable, so its sea-ice fields
+ * would be offered at the Florida Keys; these bounds are ours, and loose on purpose (never hide ice where it can occur). The
+ * lowest-latitude seasonal sea ice of the world ocean is near 37 N: the Bohai Sea's Laizhou Bay (about 37.2 N) and, in hard
+ * winters, the Chesapeake Bay (36.9 N at its mouth); in the south the Antarctic winter ice edge reaches about 55 S at its
+ * farthest (NSIDC, "Sea Ice" quick facts). A margin of 2 and 5 degrees: 35 N, 50 S. Moved in from the places site
+ * (web 0.9.2, `web/src/lib/map/cmems.ts`), so every app reads one rule.
+ */
+export const SEA_ICE_NORTH = 35
+export const SEA_ICE_SOUTH = -50
+
+/** a sea-ice field, by its CF standard name (sea_ice_*, age_of_sea_ice, *_sea_ice_velocity) or, for snow on the ice, surface_snow_thickness */
+export const isSeaIce = (v: Pick<CmemsVariable, 'standardName'>): boolean =>
+  /(^|_)sea_ice(_|$)/.test(v.standardName ?? '') || v.standardName === 'surface_snow_thickness'
+
+/** whether a box reaches a latitude where sea ice can occur; no box (a menu for no place, or the whole ocean): yes */
+export const seaIceCanReach = (box: LatBox | null | undefined): boolean =>
+  !box || box[3] >= SEA_ICE_NORTH || box[1] <= SEA_ICE_SOUTH
+
+const seaIceKeys = (): Set<string> => new Set(CMEMS_VARIABLES.filter(isSeaIce).map(cmemsKey))
+
+/** where a menu is: the box of the places it serves (a union box for several), and the layer the link names (always kept) */
+export interface CmemsMenuPlace {
+  box?: LatBox | null
+  current?: string | null
+}
+
+/** the Copernicus Marine sea-ice layers a box cannot reach, less the one the link names: the keys a menu leaves out */
+export function cmemsLeftOut(place: CmemsMenuPlace = {}): string[] {
+  if (seaIceCanReach(place.box)) return []
+  return [...seaIceKeys()].filter(k => k !== place.current)
+}
+
+/**
+ * the select's choices with the Copernicus Marine layers after the others; one of them is never also "From the link". With
+ * the box of the places served, the sea-ice layers only where sea ice can occur (`seaIceCanReach`); the count left out is
+ * `cmemsLeftOut(place).length`, for the menu's "not offered" line
+ */
+export function withCmemsChoices(choices: readonly LayerChoice[], place: CmemsMenuPlace = {}): LayerChoice[] {
+  const out = new Set(cmemsLeftOut(place))
+  const ours = cmemsChoices().filter(c => !out.has(c.value))
+  const keys = new Set(cmemsChoices().map(c => c.value))
   return [...choices.filter(c => !(keys.has(c.value) && c.group === 'From the link')), ...ours]
 }
 

@@ -3,9 +3,9 @@
 // nothing for it; like the rest of the package, free of side effects and of a run-time maplibre-gl import.
 export {
   CMEMS_KIND, CMEMS_PRODUCTS, CMEMS_VARIABLES, cmemsChoices, cmemsGroup, cmemsKey, cmemsLayerOf, GRID_TO_CMEMS, gridToCmems, isCmemsLayer, SERVER_DRAWN_LINE,
-  withCmemsChoices,
+  withCmemsChoices, cmemsLeftOut, isSeaIce, seaIceCanReach, SEA_ICE_NORTH, SEA_ICE_SOUTH,
 } from './cmemsChoices.js'
-export type { CmemsProduct, CmemsVariable, LayerChoice } from './cmemsChoices.js'
+export type { CmemsMenuPlace, CmemsProduct, CmemsVariable, LatBox, LayerChoice } from './cmemsChoices.js'
 export {
   clickLine, CMEMS_VIA, cmemsCredit, cmemsLegendLine, cmemsTitle, datasetRole, datasetsOf, interimOf, levelOf, levelText, monthOf, monthWords, moveLine,
   nearestElevation, pickDataset, scaleText, stepOf, TILE_OPACITY, tileMaxZoom, wmtsTime,

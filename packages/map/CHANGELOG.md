@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.4.3 (2026-12-22)
+
+- **Copernicus Marine's sea-ice layers only where sea ice can occur.** `withCmemsChoices(choices, { box, current })`
+  leaves the nine sea-ice fields (by CF standard name: `isSeaIce`) out of the menu for a box of places that reaches
+  neither 35 N nor 50 S (`seaIceCanReach`, `SEA_ICE_NORTH`, `SEA_ICE_SOUTH`); the layer the link names is always kept, and
+  `cmemsLeftOut({ box, current })` lists what was left out for an app's "not offered" line. Without a box the menu is as
+  before. Moved in from the places site (web 0.9.2), so the Dashboards Map and the places pages read one rule: the
+  Dashboards Map offered sea ice at the Florida Keys. Tests: the Florida Keys, the Bohai Sea, the Sea of Okhotsk, both poles,
+  the 35 N and 50 S edges, the link's layer kept.
+- The `map/cmems` entry is 7,456 B gzip (budget 11,000).
+
 ## 0.4.2 (2026-12-21)
 
 - **A grid slot's cells are never simplified away** (`gridSlot`: the GeoJSON source has `tolerance: 0`). MapLibre's

@@ -316,7 +316,7 @@ registerSlotKind('cmems', cmemsKind)
 const key = gridToCmems(hash.layer) ?? hash.layer     // an old grid:cmems_* link opens its tile equivalent
 const slot = await slotFor(parseLayerKey(key)!, { onchange: redrawLegend })
 slot.mount(map, slotBeforeId(drawnIds, { fallback: seaSurfaceId(style) }), hash.t)
-picker.choices = withCmemsChoices(otherChoices)      // the 30 layers, named and grouped by product
+picker.choices = withCmemsChoices(otherChoices, { box, current: hash.layer })   // the 30 layers, by product; sea ice only where it can be
 ```
 
 To keep it out of the first load, register it lazily, as the Dashboards Map does:
@@ -341,6 +341,7 @@ them; `serverDrawn: true` tells an app to turn off Compare, Difference and Palet
 | the tiles' `maxzoom` from the dataset id's step (6 at 1/12°, 4 at 0.25°); opacity 0.8, nearest resampling | `stepOf`, `tileMaxZoom` | `cmemsLayer.test.ts` |
 | the legend: GetLegend's ramp (JSON, FORMAT encoded once), else the capabilities' range; the unit in words (`unitText`: `mmol m-3` is `mmol/m³`, `1e-3` is `PSU`, `1` nothing; its own module since 0.4.1, `cmemsUnits.ts`, so the menu's labels do not bring the layer's rules) | `legendRamp`, `scaleText`, `unitText` | both, `cmemsUnits.test.ts` |
 | the credit: "E.U. Copernicus Marine Service Information; <product title>; https://doi.org/<DOI>; tiles from Copernicus Marine's WMTS" | `cmemsCredit` | both |
+| sea ice only where it can occur (0.4.3, moved in from the places site's web 0.9.2): the nine sea-ice fields (by CF standard name, `isSeaIce`) are left out of the menu for a box of places that reaches neither 35 N nor 50 S (`seaIceCanReach`, `SEA_ICE_NORTH`, `SEA_ICE_SOUTH`; the lowest seasonal ice is near 37 N, the farthest Antarctic edge near 55 S); no box keeps them, and so does the layer the link names; `cmemsLeftOut(place)` lists what was left out for the "not offered" line | `cmemsChoices.ts` `withCmemsChoices(choices, { box, current })` | `cmemsChoices.test.ts` |
 | a failure in words: the host and the status, never the server's XML; a dataset it does not know as "does not have this dataset right now"; a tile error once in the legend with "no data:", cleared by `retry()` | `cmemsProblem`, `exceptionText` | both |
 
 Where a removed grid's variable lands (`GRID_TO_CMEMS`, 30 keys, none missing): `so` (both salinity grids), `fe`, `no3`,
