@@ -3,8 +3,9 @@
 The browser engine of Ocean Metrics: a live series for any polygon × ERDDAP grid. The place mask (which grid cells a
 polygon covers, with partial-area weights), the lobe split at ±180, the ERDDAP request URLs, the SQL templates shared
 with the Python engine (`om_extract`), DuckDB-WASM as the statistics engine, the chunked live preview and the map's grid
-slice; and, on its own subpath since 0.3.0, a place's series read from Copernicus Marine's ARCO stores
-(`@oceanmetrics/engine/cmems-arco`, below). TypeScript, ESM.
+slice; since 0.4.0 any ERDDAP grid named at run time (`readErddapDataset`, with CORS or as JSONP); and, on its own
+subpath since 0.3.0, a place's series read from Copernicus Marine's ARCO stores (`@oceanmetrics/engine/cmems-arco`, below).
+TypeScript, ESM.
 
 ```ts
 import { Engine, connectBrowser, placeLobes, lobeAxes, runPreview, sliceSource, toDataset } from '@oceanmetrics/engine'
@@ -41,6 +42,7 @@ From `oceanmetrics/erddap-places` on 2026-10-23 (app 0.3.12, commit 3b1868a):
 | `src/engine.ts` | `app/src/lib/engine.ts` | the app boots DuckDB, not the package: `new Engine(connect)` with `connect() -> { db, conn }`, and `connectBrowser(duckdb, bundles)` for a browser; no `engine` singleton; `toRows` scales DECIMAL columns (below) |
 | `src/preview.ts` | new: the precompute's `maskLobe` and `computeOne` chunk loop, for the browser | |
 | `src/cmemsArco.ts`, `src/zarrV2.ts`, `src/centres.ts` | new (0.3.0): `om_extract.readers.copernicus`'s rule, for the browser | the subpath `@oceanmetrics/engine/cmems-arco` (below) |
+| `src/erddapInfo.ts`, `src/jsonp.ts` | new (0.4.0): a dataset named at run time | the info table into the gazetteer's collection shape, read with CORS or as JSONP (below) |
 
 The moved tests came with them (`gridMask`, `wkb`, the lobe cases of `gazetteer`, `erddap`, `tabledap`, `extent`,
 `sql`, `cells`, `catalog`, `maskPerf`, `fetchRetry`, and the precompute's `window`/`chunks`/`chunkDaysFor` cases), with
@@ -146,6 +148,38 @@ for the same reads.
   the provenance's `citation` is the one om-extract writes. The Toolbox's documentation says a Copernicus Marine account
   is needed to download data; these reads, like the Toolbox's own, are anonymous at the HTTP level.
 
+## A grid dataset named at run time (0.4.0)
+
+A person pastes an ERDDAP dataset's address (`@oceanmetrics/map` `parseLayerUrl` gives the server's base and the dataset
+id); `readErddapDataset(base, datasetId, { fetch?, jsonp?, signal? })` reads its `info/<id>/index.json` into the STAC
+Collection the gazetteer publishes for its own ERDDAP datasets (`erddap/<id>/collection.json`), so `toDataset`, `lobeAxes`,
+`fetchTimeExtent`, `sliceSource` and an app's grid slot read it as they read a published one. It resolves
+`{ collection, cors, fetch }`: `fetch` is the route that worked, to pass to every later request to that server.
+
+- **CORS, else JSONP.** The info is asked for with the given fetch; when that throws (no `Access-Control-Allow-Origin`, as
+  NOAA CoastWatch's ERDDAP sends none) the same request goes as JSONP (`jsonpFetch`: a `<script>` with ERDDAP's `.jsonp=`
+  callback, resolved as a `Response`; ERDDAP serves `.json` with a callback on every endpoint), and `cors: false`.
+- **The slices.** With CORS, a one-value `.parquet` request tells whether the server serves Parquet to the page
+  (`erddap:formats`); without CORS or without Parquet, `toDataset` gives `format: 'jsonp'` and `sliceSource` reads each
+  lobe's slab as ERDDAP's `.json` table (the rows inserted with `Engine.insertRows`; `rowsSlab` casts the time to a
+  TIMESTAMP, the axes and value to DOUBLE and a missing value to NULL) through the same `last_step` SQL: the same cells
+  as the Parquet route, to the last bit on the test slab.
+- **The collection** (`parseErddapInfo`, pure): title, summary, the producer (`creator_name`, else `institution`) and the
+  host as providers, the dataset's licence text as `erddap:license` (`license: 'other'`), the producer's page (`infoUrl`,
+  https only) and the griddap page as links; the time extent and step (`durationOf`: the average spacing as `P1D`, `P8D`,
+  `P1M`, `P1Y`, `PT6H`), the latitude and longitude extents and steps, `erddap:lat_descending` from the sign of the
+  latitude's spacing, `erddap:lon_range` as the server has it (0..360 kept; the bbox in -180..180); a fourth axis between
+  time and latitude as a vertical dimension with its values (read with `fetchAxis` up to `MAX_LEVELS`, 200) and the level
+  nearest the surface as `erddap-places:depth`; the data variables on the grid's axes with their units and long names.
+- **Refused in a sentence** (`ErddapSourceError`, `code`): a table (no dimensions: tabledap, `not-grid`); a grid with no time
+  axis, axes not named latitude and longitude, or another order or more axes (`unsupported`); no such dataset (404,
+  `not-found`); no answer a browser can read (`no-access`); another status (`http`); not ERDDAP's answer (`unreadable`).
+
+Metadata read this way is someone else's text: render it as text, never as HTML. `test/moved.test.ts` is untouched: the
+moved modules (`erddap.ts`, `extent.ts`, `fetchRetry.ts`) are unchanged; the new code is `erddapInfo.ts`, `jsonp.ts` and
+the rows route in `preview.ts`. Tests: `src/erddapInfo.test.ts` (hand-written info tables in coastwatch's forms),
+`src/jsonp.test.ts` (a stub document), `test/preview.test.ts` "sliceSource over JSON rows".
+
 ## The SQL contract shared with Python
 
 Five templates in `sql/`, rendered by `render(name, params)` (`{{expr}}`, `{{slab}}` and `{{mask}}` spliced as they
@@ -242,7 +276,9 @@ would have read `points_tabledap`'s `1.0 AS weight` as 10 (the app reads `n` the
 ## Size
 
 `npm run size` measures the gzipped sum of `dist/**/*.js` (comments included, before an app minifies): 26 794 B on
-2026-10-23 at 0.1.0, budget 40 000 B (about 1.5×); 33 941 B at 0.2.0 (the time axis and the slice cache), budget unchanged. Only this package's own modules count: DuckDB-WASM and Apache
+2026-10-23 at 0.1.0, budget 40 000 B (about 1.5×); 33 941 B at 0.2.0 (the time axis and the slice cache), budget unchanged. 39 621 B at 0.4.0
+(`erddapInfo.js` 4 563 B and `jsonp.js` 1 487 B with their comments, the rows route in `preview.js`), budget unchanged and
+379 B left: the next addition needs a trim or a reason here. Bundled and minified, the run-time reader with JSONP is 4.2 kB gzip. Only this package's own modules count: DuckDB-WASM and Apache
 Arrow are peers, and turf is a dependency the app's bundler adds (as `@oceanmetrics/map`'s geotiff is). The five SQL
 templates do count (`sqlTemplates.js`, 2 285 B on their own).
 

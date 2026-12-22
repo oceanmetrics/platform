@@ -9,6 +9,10 @@ export {
 } from './slot.js'
 export type { LayerSlot, LayerSpec, LegendClass, LegendSpec, LegendStats, SlotFactory, SlotKind, SlotOptions } from './slot.js'
 
+// ---- a layer from a pasted address (0.6.0) ----
+export { LAYER_URL_HINT, parseLayerUrl } from './layerUrl.js'
+export type { CmemsSource, ErddapSource, LayerSource, LayerUrl } from './layerUrl.js'
+
 // ---- MapLibre setup ----
 export {
   COG_SCHEME, H3J_SCHEME, h3ModuleUrl, lazyCogProtocol, loadCogProtocol, mapLibre, PMTILES_SCHEME, pmtilesProtocol, registerProtocol,

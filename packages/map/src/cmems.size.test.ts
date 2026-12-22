@@ -22,6 +22,7 @@ describe('a host that imports the menu and the unit words statically and the slo
     expect(h.unitsFirst).toBe(true)
     expect(h.layerFirst).toBe(false)
     expect(h.firstFiles).toEqual(['cmemsCatalog.ts', 'cmemsChoices.ts', 'cmemsUnits.ts', 'slot.ts'])
-    expect(h.lazyFiles).toEqual(['cmemsKind.ts', 'cmemsLayer.ts', 'cmemsWmts.ts'])
+    // 0.6.0: the slot reads its capabilities through cmemsProduct.ts (one request a product, shared with `readCmemsProduct`)
+    expect(h.lazyFiles).toEqual(['cmemsKind.ts', 'cmemsLayer.ts', 'cmemsProduct.ts', 'cmemsWmts.ts'])
   }, 30_000)
 })

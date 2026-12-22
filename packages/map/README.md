@@ -369,6 +369,56 @@ two and last two times, the first two and last three elevations, the variable in
 `products.json` (each product STAC's `id`, `title`, `sci:doi`). The generator gave the same file from the live service and
 from the slice on 2026-12-21; `cmemsBuild.test.ts` fails when the committed file is not what the slice gives.
 
+#### Any product, read at run time (0.6.0)
+
+The catalog is the 30 layers the apps offer; since 0.6.0 any Copernicus Marine product draws, read in the browser when a
+person names it (`parseLayerUrl` below). `readCmemsProduct(id)` reads the product's capabilities
+(`wmts.marine.copernicus.eu/teroWmts/<PRODUCT>`) and its product STAC (`stac.marine.copernicus.eu/metadata/<PRODUCT>/product.stac.json`,
+for the title, DOI, licence link and producer; the layers draw without it) into the catalog's shape: the monthly and daily
+layers (`P1M`, `P1D`; a climatology, a static layer and an hourly or yearly one are left out), the newest version of
+each, an interim (`myint`) layer folded into its multi-year twin, each with its levels. `cmemsProductChoices(read)` lists
+them for a menu (`name (unit)`, grouped by dataset and grain); the keys stay `cmems:<dataset>:<variable>` (the codec allows no
+`/`), so the slot finds the product through `addCmemsProduct(read)` (a registry `cmemsLayerOf` and `cmemsProductOf` read
+after the catalog) or reads it itself from `cmemsSlot(spec, { product })`; the app keeps the product beside the key (the
+places site's `src=`). An unknown product is said as "Copernicus Marine has no product X" (`productProblem`); a product with
+no monthly or daily map layer is refused in a sentence. Metadata read this way is someone else's text: render it as text.
+
+**Daily layers.** A daily dataset's capabilities give one range (`2024-01-17T00:00:00Z/2026-12-20T00:00:00Z/P1D`) where a
+monthly one lists its months; `daysOf` reads it (`DayRange`: first, last and the time of day the server names), `grainOf`
+says a layer is daily or monthly (`admp_sample_period`, then `_P1D`/`_P1M` in the id), and the slot draws the day held
+(`pickDay`: the day itself, else the record's last or first day or the day before a gap, said in the legend as months are),
+with `TIME=<day>T00:00:00Z`. The day is in every line (`periodWords`: "5 Jun 2026"; a month stays "Jun 2026"). A dataset id
+with its step in kilometres or metres (`_4.2km_`, `-4km_`) gives its `maxzoom` as one in degrees does (`stepOf`); an id with
+none draws to `UNKNOWN_STEP` (0.05°). A product without a DOI is credited by its id.
+
+| rule | where | tested |
+|---|---|---|
+| the layers a product offers: monthly and daily only, the newest version of each, `myint` into its `my` twin, monthly first, levels as depths | `cmemsProduct.ts` `mapLayers`, `productVariables` | `cmemsProduct.test.ts` (a hand-written product, `fixtures/cmems-runtime/`) |
+| the product's words from its STAC: title (else its id), DOI (else none), an https licence link, the producer | `productInfo` | the same |
+| a daily time dimension: one range or a list of daily instants, its first and last day and time of day | `cmemsWmts.ts` `daysOf` | `cmemsWmts.test.ts` |
+| the day drawn and the move said | `cmemsLayer.ts` `pickDay`, `moveLine`, `periodWords` | `cmemsLayer.test.ts`, `cmemsKind.test.ts` |
+| a key not in the catalog: from the registry, else read from `opts.product`, else refused in a sentence | `cmemsKind.ts` | `cmemsKind.test.ts` |
+
+### A layer from a URL (`parseLayerUrl`, 0.6.0)
+
+`parseLayerUrl(text)` (root entry, no network, about 1.3 kB minified and gzipped) reads what a person pastes and says
+which source it names, or why it names none: `{ ok: true, source }` or `{ ok: false, why }`, `why` a sentence to show.
+
+- **ERDDAP**: a griddap, info, WMS, files or metadata address of a dataset gives `{ kind: 'erddap', base, datasetId }`, the
+  base being everything before `/griddap/` (or `/info/`, `/wms/`, ... after an `erddap` segment), so a server under
+  another path works; the extension (`.html`, `.nc`, `.json`) and the query are dropped. A tabledap address is refused
+  ("a table of points: only griddap datasets (grids) draw as a map layer"); a server page with no dataset is refused.
+- **Copernicus Marine**: a product page (`data.marine.copernicus.eu/product/<ID>/...`), its WMTS
+  (`wmts.marine.copernicus.eu/teroWmts/<ID>`, with a `LAYER=` naming the dataset and variable), its STAC
+  (`stac.marine.copernicus.eu/metadata/<ID>/...`), a bare product id or a bare `cmems_...` dataset id give
+  `{ kind: 'cmems', product, dataset, variable }`. A bare dataset id has no product (`product: null`): `cmemsProductOf`
+  finds it for the catalog's and registered products; for another the app asks for the product.
+- **Refused**: any scheme but https (http only for `localhost`), an address with a user name or password, and any other host
+  ("is not an address of an ERDDAP griddap dataset ... or a Copernicus Marine product ...", `LAYER_URL_HINT`).
+
+The readers are in the packages that draw: `readCmemsProduct` here (`/cmems`) and `readErddapDataset` in `@oceanmetrics/engine`
+(the info table into the gazetteer's collection shape, with CORS or as JSONP).
+
 ### The basemap
 
 `composeStyle(cartoStyle, { theme, tiles?, parts?, opacity?, land?, names?, baseLabels? })` (`basemap.ts`, a port of
@@ -604,6 +654,12 @@ Dashboards' own build the map line went from 328.4 kB to 327.5 kB and its cmems 
 
 **0.5.0 raises the package budget to 50 000 B**: 48 077 B measured, the four viridis-family palettes (about 330 B as
 data) and the Copernicus palette rules over 0.4.3's 47 749 B.
+
+**0.6.0 raises the package budget to 53 000 B**: 50 018 B measured, `layerUrl.ts` (`parseLayerUrl`: 2 232 B of dist with
+its comments, 1 324 B minified and gzipped, tree-shaken from an app that does not import it) over 0.5.2's 48 077 B. The
+`map/cmems` line is 9 602 B (7 874 B at 0.5.2; budget 11 000 B unchanged): `cmemsProduct.ts` (the run-time reader, 2 757 B
+of dist) and the daily rules; its eight dist files are 18 394 B. A host as the Dashboards viewer builds it still loads
+the reader with the slot, not in its first chunk (`measureCmemsHost`, `src/cmems.size.test.ts`).
 
 **0.3.0 raises the package budget to 48 000 B**: 41 877 B measured, +13.3 kB for the seven modules of the release
 provider (`h3Bits`, `h3Zoom`, `h3ReleaseLayer`, `h3Release`, `h3Parquet`, `h3Stats`, `parquetFile`), comment-heavy as

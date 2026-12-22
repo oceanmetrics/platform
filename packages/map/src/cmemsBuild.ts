@@ -5,6 +5,7 @@
 // `@oceanmetrics/map/cmems` entry, and the size budget leaves it out).
 import type { CmemsProduct, CmemsVariable } from './cmemsChoices.js'
 import { datasetRole, levelOf } from './cmemsLayer.js'
+import { productStacUrl } from './cmemsProduct.js'
 import { allLayers, familyOf } from './cmemsWmts.js'
 import type { WmtsLayer } from './cmemsWmts.js'
 
@@ -13,8 +14,8 @@ export const CMEMS_SOURCE_PRODUCTS = [
   'GLOBAL_MULTIYEAR_PHY_001_030', 'GLOBAL_MULTIYEAR_BGC_001_029', 'GLOBAL_ANALYSISFORECAST_PHY_001_024', 'GLOBAL_ANALYSISFORECAST_BGC_001_028',
 ] as const
 
-/** the product metadata of Copernicus Marine's STAC (`https://stac.marine.copernicus.eu/metadata/<product>/product.stac.json`) */
-export const productStacUrl = (product: string) => `https://stac.marine.copernicus.eu/metadata/${product}/product.stac.json`
+/** the product metadata of Copernicus Marine's STAC (`https://stac.marine.copernicus.eu/metadata/<product>/product.stac.json`); since 0.6.0 cmemsProduct.ts's */
+export { productStacUrl }
 
 const PHY_MY = 'cmems_mod_glo_phy_my_0.083deg_P1M-m'
 const BGC_MY = 'cmems_mod_glo_bgc_my_0.25deg_P1M-m'

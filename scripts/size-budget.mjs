@@ -55,7 +55,10 @@ const ROOT = new URL('../packages/', import.meta.url).pathname
 // `./ramp` and `./cmems` on lines of their own), so 50_000.
 // places 0.8.0: 16_972 on 2026-12-22: addLayer's place colours and fill opacity (dist/paint.js, map.js); `./style` on a line
 // of its own (below), budget unchanged, 1_028 left.
-const BUDGET = { places: 18_000, status: 12_000, map: 50_000, catalog: 15_000, engine: 40_000, nav: 12_000, timebar: 30_000, 'places-ui': 36_000, 'metric-card': 12_000 }
+// map 0.6.0: 50_018 on 2026-12-22: layerUrl.ts (parseLayerUrl, what a person pastes for a layer: 2_232 of dist with its
+// comments, 1_324 minified and gzipped, tree-shaken from an app that does not import it), so 53_000 (map README "Size").
+// engine 0.4.0: 39_621 on 2026-12-22 (erddapInfo.js and jsonp.js, the run-time ERDDAP reader), budget unchanged, 379 B left.
+const BUDGET = { places: 18_000, status: 12_000, map: 53_000, catalog: 15_000, engine: 40_000, nav: 12_000, timebar: 30_000, 'places-ui': 36_000, 'metric-card': 12_000 }
 
 // files a browser never loads, left out of a package's measure: catalog's validator (ajv) and CLI are Node only,
 // reached through the @oceanmetrics/catalog/validate subpath and the om-catalog bin, never from the package index;

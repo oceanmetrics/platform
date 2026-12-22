@@ -1,6 +1,6 @@
 {
   "name": "@oceanmetrics/places",
-  "version": "0.8.0",
+  "version": "0.8.1",
   "description": "client for the Ocean Metrics places gazetteer: layers manifest, MapLibre layers from PMTiles, parquet search and lookups, credits, and how a layer's places are coloured",
   "keywords": [
     "ocean",
@@ -49,7 +49,7 @@
     "hyparquet-compressors": "^1.1.1"
   },
   "peerDependencies": {
-    "@oceanmetrics/map": "^0.5.2",
+    "@oceanmetrics/map": "^0.5.2 || ^0.6.0",
     "pmtiles": "^4.0.0"
   },
   "peerDependenciesMeta": {

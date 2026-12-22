@@ -24,7 +24,7 @@ import { polygonCoordinates, wkbToGeoJSON } from './wkb.js'
 import { chunkKey, decodeChunk, zarrArrays, type NumArray, type ZArray } from './zarrV2.js'
 
 /** this package's version, in the provenance and the client tag (a test holds it to package.json) */
-export const ENGINE_VERSION = '0.3.0'
+export const ENGINE_VERSION = '0.4.0'
 /** Copernicus Marine's STAC: `<root><product>/product.stac.json` */
 export const STAC_ROOT = 'https://stac.marine.copernicus.eu/metadata/'
 /**

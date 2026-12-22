@@ -59,7 +59,14 @@ export interface WmtsLayer {
   elevation: number | null
   /** every elevation the layer offers, from the surface down (negative metres); empty for a 2-D field */
   elevations: number[]
+  /** a daily time dimension (`start/end/P1D`, or a list of days): its first and last day and the time of day of its steps (map 0.6.0) */
+  days?: DayRange | null
+  /** the capabilities' sample period (`admp_sample_period`: "month", "day", "hour", "year"); null when not given (map 0.6.0) */
+  period?: string | null
 }
+
+/** the days a daily layer holds: the first and last ("2024-01-17"), and the time of day each step is at ("T00:00:00Z") */
+export interface DayRange { first: string; last: string; at: string }
 
 export const capabilitiesUrl = (product: string) => `${WMTS_URL}/${product}?service=WMTS&request=GetCapabilities`
 
@@ -77,6 +84,25 @@ export function monthsOf(values: readonly string[]): string[] {
     } else if (/^\d{4}-\d{2}-01T[^/]*$/.test(v)) out.add(v.slice(0, 7))
   }
   return [...out].sort()
+}
+
+/**
+ * the days of a daily time dimension: `start/end/P1D` ranges (several: the first start to the last end), or a list of
+ * instants a day apart; null for anything else (a monthly list, an hourly range). the time of day is the first step's,
+ * seconds kept, fractions dropped
+ */
+export function daysOf(values: readonly string[]): DayRange | null {
+  if (!values.length) return null
+  const at = (v: string) => `T${/T(\d{2}:\d{2}:\d{2})/.exec(v)?.[1] ?? '00:00:00'}Z`
+  const ranges = values.map(v => /^(\d{4}-\d{2}-\d{2})(?:T[^/]*)?\/(\d{4}-\d{2}-\d{2})[^/]*\/P1D$/.exec(v))
+  if (ranges.every(Boolean)) {
+    const first = ranges.map(r => r![1]).sort()[0], last = ranges.map(r => r![2]).sort().at(-1)!
+    return first <= last ? { first, last, at: at(values[0]) } : null
+  }
+  const ds = values.filter(v => /^\d{4}-\d{2}-\d{2}T[^/]*$/.test(v)).map(v => v.slice(0, 10)).sort()
+  if (ds.length < 2 || ds.length !== values.length) return null
+  const gaps = ds.slice(1).map((d, i) => (Date.parse(d) - Date.parse(ds[i])) / 864e5)
+  return gaps.every(g => g >= 1 && g < 2) ? { first: ds[0], last: ds.at(-1)!, at: at(values[0]) } : null
 }
 
 /** a dataset id without its version suffix (`..._P1M-m_202311` -> `..._P1M-m`) */
@@ -109,6 +135,7 @@ export function allLayers(xml: string): WmtsLayer[] {
       months: monthsOf(values(time)),
       elevation: elev ? numOr(tag(elev, 'Default')) : null,
       elevations: values(elev).map(Number).filter(Number.isFinite).sort((a, b) => b - a),
+      days: daysOf(values(time)), period: tag(body, 'admp_sample_period'),
     })
   }
   return out

@@ -1,5 +1,24 @@
 # Changelog
 
+## 0.4.0 (2026-12-22)
+
+- **An ERDDAP grid named at run time.** `readErddapDataset(base, datasetId, { fetch?, jsonp?, signal? })` reads the dataset's
+  `info/<id>/index.json` into the STAC Collection shape the gazetteer publishes for its own ERDDAP datasets, so `toDataset`,
+  `lobeAxes`, `fetchTimeExtent`, `sliceSource` and an app's grid slot read a pasted dataset as a published one. With CORS,
+  else as JSONP (`jsonpFetch`, `jsonpUrl`: NOAA CoastWatch's ERDDAP sends no CORS header); the route that worked comes
+  back as `fetch` for every later request. A one-value `.parquet` probe says whether the server serves Parquet to the
+  page; the levels of a depth axis are read (up to `MAX_LEVELS`, 200) and the one nearest the surface is the level drawn.
+  The pure half is `parseErddapInfo`, `infoAxes`, `infoVariables`, `durationOf` (an average spacing as `P1D`, `P1M`, `P1Y`,
+  `PT6H`), `erddapInfoUrl`, `griddapPageUrl`. Refused in a sentence (`ErddapSourceError` with a `code`): a table
+  (tabledap), a grid with no time axis or no latitude and longitude axes or in another order, no such dataset, no answer
+  a browser can read, another status, an answer that is not ERDDAP's.
+- **`sliceSource` reads a server without Parquet** (`format: 'jsonp'`, as `toDataset` gives for `erddap:cors: false` or a
+  server with no `.parquet`): each lobe's slab as ERDDAP's `.json` table, inserted with `Engine.insertRows` and read through
+  the same `last_step` SQL (`rowsSlab`), the same cells as the Parquet route; the fetch defaults to `jsonpFetch` for a
+  dataset that says `cors: false`. Before, it refused any format but Parquet.
+- `ENGINE_VERSION` is 0.4.0: the `/cmems-arco` provenance and client tag name it.
+- Size: the `engine` line 39 621 B (33 941 B at 0.3.0), budget unchanged.
+
 ## 0.3.0 (2026-12-21)
 
 - New: `@oceanmetrics/engine/cmems-arco`, Copernicus Marine's ARCO stores read in the browser, on its own subpath (the

@@ -1,6 +1,6 @@
 {
   "name": "@oceanmetrics/engine",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "description": "the browser engine of Ocean Metrics: the place mask, ERDDAP requests, the SQL shared with the Python engine, DuckDB-WASM statistics, the chunked live preview and Copernicus Marine's ARCO stores read in the browser",
   "keywords": [
     "ocean",
