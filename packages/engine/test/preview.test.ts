@@ -295,3 +295,56 @@ describe('sliceSource', () => {
     await expect(src.slice('2026-01-01', AbortSignal.abort())).rejects.toMatchObject({ name: 'AbortError' })
   })
 })
+
+// ---- the slice as JSON rows (0.4.0) ----
+// the stub ERDDAP's answer as `.json` (the table ERDDAP writes: the time as an ISO string, a missing value as null), cut
+// from the same slab as the Parquet stub, so the rows route must give the Parquet route's cells to the last bit
+function erddapJson(file: string, opts: { hits?: string[] } = {}) {
+  const hits = opts.hits ?? []
+  const fetchFn = (async (input: string | URL) => {
+    const url = decodeURIComponent(String(input))
+    hits.push(url)
+    const m = /\[\(([^)]+)\):1:\(([^)]+)\)\]\[\(([^)]+)\):1:\(([^)]+)\)\]\[\(([^)]+)\):1:\(([^)]+)\)\]/.exec(url)
+    if (!m || !/\.json\?/.test(url)) return new Response('bad request', { status: 400 })
+    const [t0, t1, la0, la1, lo0, lo1] = m.slice(1)
+    const steps = (await stub.exec(`SELECT DISTINCT epoch_ms(time) AS ms FROM read_parquet('${file}') ORDER BY 1`)).map((r) => Number(r.ms))
+    const snap = (t: string) => t === 'last' ? steps[steps.length - 1] : steps.reduce((a, b) => (Math.abs(b - Date.parse(t)) < Math.abs(a - Date.parse(t)) ? b : a))
+    const rows = await stub.exec(`SELECT epoch_ms(time) AS ms, latitude, longitude, SST FROM read_parquet('${file}')
+      WHERE epoch_ms(time) BETWEEN ${snap(t0)} AND ${snap(t1)}
+        AND latitude BETWEEN ${Math.min(+la0, +la1) - 1e-4} AND ${Math.max(+la0, +la1) + 1e-4}
+        AND longitude BETWEEN ${Math.min(+lo0, +lo1) - 1e-4} AND ${Math.max(+lo0, +lo1) + 1e-4}
+      ORDER BY time, latitude, longitude`)
+    const table = {
+      columnNames: ['time', 'latitude', 'longitude', 'SST'],
+      rows: rows.map((r) => [new Date(Number(r.ms)).toISOString().replace(/\.000Z$/, 'Z'), r.latitude, r.longitude, r.SST ?? null]),
+    }
+    return new Response(JSON.stringify({ table }))
+  }) as unknown as typeof fetch
+  return { fetchFn, hits }
+}
+
+describe('sliceSource over JSON rows (0.4.0: a server without CORS or without .parquet)', () => {
+  const JDS: PreviewDataset = { ...DS, format: 'jsonp' }
+  it('asks for .json without a callback and gives the Parquet route\'s cells, a NULL kept', async () => {
+    const { fetchFn, hits } = erddapJson('stats_3x3x2.parquet')
+    const rows = await sliceSource({ dataset: JDS, variable: SST, mask: DIAGONAL, axes: AXES, engine: nodeEngine(), fetch: fetchFn }).slice('2026-01-02')
+    const parquet = await sliceSource({ dataset: DS, variable: SST, mask: DIAGONAL, axes: AXES, engine: nodeEngine(), fetch: erddap('stats_3x3x2.parquet').fetchFn }).slice('2026-01-02')
+    expect(rows).toEqual(parquet)
+    expect(rows.map((c) => c.value)).toEqual([null, 0, 2])
+    expect(hits[0]).toMatch(/\/griddap\/grid\.json\?SST\[/)
+    expect(hits[0]).not.toContain('.jsonp=')
+  }, 30_000)
+  it('two overlapping lobes give each cell once, and each step\'s tables are dropped', async () => {
+    const e = nodeEngine()
+    const { fetchFn, hits } = erddapJson('stats_3x3x2.parquet')
+    const mask = LATS.flatMap((lat) => LONS.map((lon) => ({ lat, lon, weight: 1 })))
+    const src = sliceSource({ dataset: JDS, variable: SST, mask, axes: [AXES[0], { lon: LONS.slice(1), lat: LATS }], engine: e, fetch: fetchFn })
+    const cells = await src.slice('2026-01-01')
+    expect([hits.length, cells.length, new Set(cells.map((c) => `${c.lat},${c.lon}`)).size]).toEqual([2, 9, 9])
+    expect((await tables(e)).filter((t) => t.startsWith('rows_'))).toEqual([])
+  }, 30_000)
+  it('a dataset that says cors: false reads through jsonpFetch when no fetch is given (no document in node: said as no answer)', async () => {
+    const src = sliceSource({ dataset: { ...JDS, cors: false }, variable: SST, mask: DIAGONAL, axes: AXES, engine: nodeEngine(), retry: { attempts: 1 } })
+    await expect(src.slice('2026-01-02')).rejects.toThrow(/did not answer \(network error: jsonp needs a browser document\)/)
+  }, 30_000)
+})

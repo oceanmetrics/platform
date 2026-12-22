@@ -5,16 +5,19 @@
 // come from the layer's GetLegend. a 3-D variable draws its top level, or the listed level nearest the depth asked
 // (`depth`, metres down). a tile the server refuses (or no answer) is said in the legend line, with a Retry. the rules are
 // cmemsLayer.ts and cmemsWmts.ts. no maplibre-gl at run time (types only). moved in from the Dashboards viewer
-// (`viewer/src/lib/map/cmemsKind.ts`, 2026-12-20); depths added 2026-12-21.
+// (`viewer/src/lib/map/cmemsKind.ts`, 2026-12-20); depths added 2026-12-21. since 0.6.0 a key may name a layer of a product read
+// at run time (cmemsProduct.ts: `addCmemsProduct`, or the slot's `product` option), and a daily layer draws the day of `t`
+// (`pickDay`) where a monthly one draws its month.
 import type { ErrorEvent, Map as MlMap } from 'maplibre-gl'
-import { CMEMS_KIND, cmemsLayerOf } from './cmemsChoices.js'
+import { addCmemsProduct, CMEMS_KIND, cmemsLayerOf } from './cmemsChoices.js'
 import {
-  clickLine, CMEMS_VIA, cmemsCredit, cmemsLegendLine, cmemsTitle, datasetsOf, levelText, monthOf, monthWords, moveLine, nearestElevation, pickDataset,
-  scaleText, stepOf, TILE_OPACITY, tileMaxZoom, wmtsTime,
+  clickLine, CMEMS_VIA, cmemsCredit, cmemsLegendLine, cmemsTitle, datasetsOf, dayOf, levelText, monthOf, moveLine, nearestElevation, periodWords, pickDataset,
+  pickDay, scaleText, stepOf, TILE_OPACITY, tileMaxZoom, UNKNOWN_STEP, wmtsTime,
 } from './cmemsLayer.js'
 import type { MonthPick } from './cmemsLayer.js'
+import { loadCaps, pageFetch, readCmemsProduct } from './cmemsProduct.js'
 import { unitText } from './cmemsUnits.js'
-import { capabilitiesUrl, CMEMS_MISSING, CMEMS_PALETTES, cmemsDraws, cmemsProblem, exceptionText, featureInfoUrl, featureValue, layersOf, legendRamp, legendUrl, paletteOf, styleFor, tileTemplate, WMTS_HOST } from './cmemsWmts.js'
+import { CMEMS_MISSING, CMEMS_PALETTES, cmemsDraws, cmemsProblem, featureInfoUrl, featureValue, layersOf, legendRamp, legendUrl, paletteOf, styleFor, tileTemplate, WMTS_HOST } from './cmemsWmts.js'
 import type { WmtsLayer } from './cmemsWmts.js'
 import type { LayerSlot, SlotFactory, SlotOptions } from './slot.js'
 
@@ -32,7 +35,7 @@ export interface CmemsSlot extends LayerSlot {
   /** draws the tiles and the legend in another of `palettes`, or one reversed; null or one it does not draw: the layer's own */
   setRamp(id: string | null): void
   update(arg: CmemsUpdate): void
-  /** the dataset and month drawn for the period asked, and whether it was moved into the record (null before mount) */
+  /** the dataset and month drawn for the period asked (and the day, on a daily layer), and whether it was moved into the record (null before mount) */
   drawn(): MonthPick | null
   /** the depths (metres, positive down, from the surface) a 3-D variable offers; empty for a 2-D one */
   depths(): number[]
@@ -48,7 +51,7 @@ export interface CmemsSlot extends LayerSlot {
   valueAt(lng: number, lat: number): Promise<{ value: number; units: string | null; lat: number; lon: number } | null>
   /** the legend's line (cmemsLayer.ts `cmemsLegendLine`), with what a month moved into the record says, `asked` being the period asked in words */
   legendLine(asked: string | null): string
-  /** the month drawn in words, for under a period scrubber; null when it was moved into the record, or nothing draws */
+  /** the month drawn in words (the day, on a daily layer), for under a period scrubber; null when it was moved into the record, or nothing draws */
   monthText(): string | null
   /** the legend's "Cell:" line for a click, the cell centre in the caller's words */
   valueLine(lng: number, lat: number, centre: (lat: number, lon: number) => string): Promise<string>
@@ -59,47 +62,43 @@ export interface CmemsSlotOptions extends SlotOptions {
   palette?: string | null
   /** the depth to draw a 3-D variable at, metres down (the nearest level the layer lists); null or absent: its top level */
   depth?: number | null
+  /**
+   * the product a key belongs to when it is not one of the catalog's (map 0.6.0: a product a person named, `readCmemsProduct`):
+   * the slot reads that product (once a page) and draws any monthly or daily layer of it. a product already kept with
+   * `addCmemsProduct` needs no option
+   */
+  product?: string | null
 }
 
 export const CMEMS_SOURCE = 'slot:cmems'
 
-// one capabilities document a product, for the page (a failure is not kept: a retry asks again); kept per fetch function,
-// so a test's fake server never answers for another's
-const caps = new WeakMap<typeof fetch, Map<string, Promise<string>>>()
-const pageFetch: typeof fetch = (u, i) => fetch(u, i)
-async function getText(url: string, fetchFn: typeof fetch): Promise<string> {
-  const r = await fetchFn(url)
-  const body = await r.text()
-  if (!r.ok) throw new Error(exceptionText(body, r.status))
-  return body
-}
-function loadCaps(product: string, fetchFn: typeof fetch): Promise<string> {
-  let byProduct = caps.get(fetchFn)
-  if (!byProduct) caps.set(fetchFn, (byProduct = new Map()))
-  let p = byProduct.get(product)
-  if (!p) {
-    p = getText(capabilitiesUrl(product), fetchFn)
-    byProduct.set(product, p)
-    p.catch(() => byProduct.delete(product))
-  }
-  return p
-}
-
 /** the slot of a `cmems:<dataset>:<variable>` spec (register it: `registerSlotKind('cmems', cmemsKind)`) */
 export async function cmemsSlot(spec: { id: string; variable: string | null }, opts: CmemsSlotOptions = {}): Promise<CmemsSlot> {
   const fetchFn = opts.fetch ?? pageFetch
-  const found = cmemsLayerOf(spec)
-  if (!found) throw new Error(`${spec.id}${spec.variable ? `:${spec.variable}` : ''} is not one of the Copernicus Marine layers offered here`)
+  const key = `${spec.id}${spec.variable ? `:${spec.variable}` : ''}`
+  let found = cmemsLayerOf(spec)
+  if (!found && opts.product) {
+    // the reader's failures are its own sentences (`productProblem`, or a product with no layer a slot can draw)
+    addCmemsProduct(await readCmemsProduct(opts.product, { fetch: fetchFn }))
+    found = cmemsLayerOf(spec)
+    if (!found) throw new Error(`${key} is not a monthly or daily map layer of ${opts.product}`)
+  }
+  if (!found) throw new Error(`${key} is not one of the Copernicus Marine layers offered here`)
   const { product, variable } = found
   let xml: string
   try { xml = await loadCaps(product.id, fetchFn) } catch (e) { throw new Error(cmemsProblem(e)) }
+  const grain = variable.grain ?? 'month'
   const layers = layersOf(xml, variable.variable, datasetsOf(variable.dataset))
-  if (!layers.some(l => l.months.length)) throw new Error(`${WMTS_HOST} ${CMEMS_MISSING}`)
+  if (!layers.some(l => (grain === 'day' ? l.days : l.months.length))) throw new Error(`${WMTS_HOST} ${CMEMS_MISSING}`)
   const byId = new Map(layers.map(l => [l.dataset, l]))
   const records = layers.map(l => ({ id: l.dataset, months: l.months }))
-  const title = cmemsTitle(variable, product)
+  const dayRecords = layers.flatMap(l => (l.days ? [{ id: l.dataset, first: l.days.first, last: l.days.last }] : []))
+  const title = `${cmemsTitle(variable, product)}${grain === 'day' ? ', daily' : ''}`
   const units = unitText(variable.units)
-  const maxzoom = tileMaxZoom(stepOf(variable.dataset) ?? 0.25)
+  const maxzoom = tileMaxZoom(stepOf(variable.dataset) ?? UNKNOWN_STEP)
+  // the WMTS TIME of a pick: a month at its first day, a day at the time of day its layer lists
+  const timeOf = (p: MonthPick) => (p.day ? `${p.day}${byId.get(p.dataset)?.days?.at ?? 'T00:00:00Z'}` : wmtsTime(p.month))
+  const drawnPeriod = (p: MonthPick | null) => p?.day ?? p?.month ?? null
   // the colours of each layer drawn, from its GetLegend (null when it did not answer: the range is then the capabilities')
   // and of each palette asked: the legend is the server's own for the style drawn
   const ramps = new Map<string, Promise<ReturnType<typeof legendRamp>>>()
@@ -127,13 +126,13 @@ export async function cmemsSlot(spec: { id: string; variable: string | null }, o
   const elevationNow = () => { const l = layerNow(); return l ? nearestElevation(depthAsked, l.elevations) : null }
 
   function choose(t: string | null) {
-    pick = pickDataset(monthOf(t), records)
+    pick = grain === 'day' ? pickDay(dayOf(t), dayRecords) : pickDataset(monthOf(t), records)
     const l = layerNow()
     if (!l) return
     const asked = palette
     void rampOf(l).then(r => { if (layerNow() === l && palette === asked) { ramp = r; changed() } })
   }
-  const tiles = () => { const l = layerNow(); return l && pick ? [tileTemplate(styled(l), wmtsTime(pick.month), elevationNow())] : [] }
+  const tiles = () => { const l = layerNow(); return l && pick ? [tileTemplate(styled(l), timeOf(pick), elevationNow())] : [] }
   // a tile the server refused, or no answer: said once in the legend, until the next period or a retry
   const onError = (e: ErrorEvent & { sourceId?: string }) => {
     if (e.sourceId !== CMEMS_SOURCE || problem) return
@@ -204,7 +203,7 @@ export async function cmemsSlot(spec: { id: string; variable: string | null }, o
     legend() {
       const l = layerNow()
       return {
-        title, t: pick ? `${pick.month}-01` : null, via: CMEMS_VIA, problem, units: units || null,
+        title, t: pick ? (pick.day ?? `${pick.month}-01`) : null, via: CMEMS_VIA, problem, units: units || null,
         ramp: ramp ? { min: ramp.min, max: ramp.max, colors: ramp.colors } : null,
         stats: l?.min != null && l.max != null ? { minimum: l.min, maximum: l.max } : null,
       }
@@ -228,16 +227,16 @@ export async function cmemsSlot(spec: { id: string; variable: string | null }, o
     async valueAt(lng, lat) {
       const l = layerNow()
       if (!l || !pick) return null
-      const r = await fetchFn(featureInfoUrl(l, wmtsTime(pick.month), lng, lat, maxzoom, elevationNow()))
+      const r = await fetchFn(featureInfoUrl(l, timeOf(pick), lng, lat, maxzoom, elevationNow()))
       return r.ok ? featureValue(await r.json()) : null
     },
     legendLine(asked) {
-      const line = cmemsLegendLine({ title, month: pick?.month ?? null, level: slot.level(), scale: slot.scale(), problem })
-      return pick?.clamped && asked ? `${line} · ${moveLine(asked, pick.month, pick.clamped)}` : line
+      const line = cmemsLegendLine({ title, month: drawnPeriod(pick), level: slot.level(), scale: slot.scale(), problem })
+      return pick?.clamped && asked ? `${line} · ${moveLine(asked, drawnPeriod(pick)!, pick.clamped)}` : line
     },
-    monthText: () => (pick && !pick.clamped && !problem ? monthWords(pick.month) : null),
+    monthText: () => (pick && !pick.clamped && !problem ? periodWords(drawnPeriod(pick)!) : null),
     async valueLine(lng, lat, centre) {
-      const month = pick?.month
+      const month = drawnPeriod(pick)
       try {
         const v = month ? await slot.valueAt(lng, lat) : null
         return v && month ? clickLine(v, centre(v.lat, v.lon), units, month) : 'Cell: no value here (land, or outside the record)'

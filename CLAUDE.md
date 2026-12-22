@@ -79,7 +79,11 @@ Rscript packages/status/fixtures/ecoidx/build_iea_sd_fixtures.R ~/Github/noaa-ie
   module of their own (`cmemsUnits.ts`, 0.4.1), so a host whose first chunk holds the menu does not take the layer's rules
   (`cmemsLayer.ts`; `measureCmemsHost` in `scripts/cmems-size.mjs` and `src/cmems.size.test.ts` hold that split); its
   catalog (`src/cmemsCatalog.ts`, the layers offered and `GRID_TO_CMEMS`, the tile equivalent of each removed USF IMaRS ERDDAP grid) is generated from the
-  capabilities and product STAC (`npm run cmems:catalog -w packages/map`), never typed. The spike conditions are tests: geojson-vt `tolerance: 0`, the antimeridian unwrap on
+  capabilities and product STAC (`npm run cmems:catalog -w packages/map`), never typed. Since 0.6.0 any product is read at run time
+  (`readCmemsProduct` in `cmemsProduct.ts`: capabilities and product STAC, monthly and daily layers; `addCmemsProduct` is the
+  registry the slot reads after the catalog, since a key cannot carry the product: the codec allows no `/`), daily layers draw
+  (`daysOf`, `pickDay`), and `parseLayerUrl` (`layerUrl.ts`, root entry) reads a pasted ERDDAP or Copernicus Marine address;
+  its fixtures (`fixtures/cmems-runtime/`) are hand-written. The spike conditions are tests: geojson-vt `tolerance: 0`, the antimeridian unwrap on
   `fixtures/h3/crossing55.json`, the 3857 guard, legends from STAC only. The basemap tiers come from
   `scripts/basemap/build_gebco.sh`.
 - **`engine` is the browser engine** (0.1.1): erddap-places' `gridMask`, `wkb`, `placeLobes`, `erddap`, `extent`, `fetchRetry`,
@@ -94,6 +98,9 @@ Rscript packages/status/fixtures/ecoidx/build_iea_sd_fixtures.R ~/Github/noaa-ie
   bit by `fixtures/arco/make_fixture.py` and live against the published Florida Keys series; its own Zarr v2 and blosc-lz4
   reader, `zarrV2.ts`; a centre on a boundary counts, `centres.ts`, unlike `gridMask`). The root never imports it and its
   files have their own size line (`scripts/cmems-arco-size.mjs`); requests carry `x-cop-client=oceanmetrics-engine`, never a user.
+  Since 0.4.0 `readErddapDataset` (`erddapInfo.ts`) reads any ERDDAP grid's info table into the gazetteer's collection shape,
+  with CORS or as JSONP (`jsonp.ts`), and `sliceSource` reads a server without Parquet as `.json` rows through the same
+  `last_step` SQL (`rowsSlab`). New code goes in new modules: the moved ones stay byte for byte (`test/moved.test.ts`).
   The SQL strings are generated into `src/sqlTemplates.ts` by `scripts/sql-templates.mjs` at build; a test fails when stale.
 - **`nav` is the one bar of the apps and the site** (0.2.0, decision D7): `<om-nav>`, a framework-free custom element
   in Shadow DOM. Since 0.2.0 it is also the one analytics loader (`src/ga.ts`, `data-ga`, `@oceanmetrics/nav/ga`): no

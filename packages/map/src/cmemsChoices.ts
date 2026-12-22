@@ -43,6 +43,10 @@ export interface CmemsVariable {
   units: string
   /** where the tile draws it: the top level of a 3-D variable (another depth on request), the sea floor, or a 2-D field */
   level: 'surface' | 'floor' | 'field'
+  /** the time step of its dataset; absent is monthly, as every layer of the catalog (map 0.6.0: a product read at run time can be daily) */
+  grain?: 'month' | 'day'
+  /** the depths a 3-D variable offers, metres down from the surface (a product read at run time; the catalog's slot reads them) */
+  depths?: number[]
 }
 
 /** one entry of a layer picker: the hash `layer` value, the words, and the group it sits under */
@@ -55,11 +59,32 @@ export const cmemsKey = (v: Pick<CmemsVariable, 'dataset' | 'variable'>) => `${C
 /** whether a hash `layer` is a Copernicus Marine one (server-drawn tiles) */
 export const isCmemsLayer = (layer: string | null | undefined): boolean => !!layer && layer.startsWith(`${CMEMS_KIND}:`)
 
-/** the product and the variable a key names; null for anything not offered */
+/** the product and the variable a key names, from the catalog, else from a product read at run time (`addCmemsProduct`); null for anything not offered */
 export function cmemsLayerOf(spec: { id: string; variable: string | null }): { product: CmemsProduct; variable: CmemsVariable } | null {
   const variable = CMEMS_VARIABLES.find(v => v.dataset === spec.id && v.variable === spec.variable)
   const product = variable && CMEMS_PRODUCTS.find(p => p.id === variable.product)
-  return product && variable ? { product, variable } : null
+  if (product && variable) return { product, variable }
+  for (const r of RUNTIME.values()) {
+    const v = r.variables.find(x => x.dataset === spec.id && x.variable === spec.variable)
+    if (v) return { product: r.product, variable: v }
+  }
+  return null
+}
+
+// ---- products read at run time (map 0.6.0) ----
+
+/** a product read at run time (`readCmemsProduct`): its metadata and every map layer its capabilities offer */
+export interface CmemsProductLayers { product: CmemsProduct; variables: readonly CmemsVariable[] }
+
+const RUNTIME = new Map<string, CmemsProductLayers>()
+
+/** keep a product read at run time for the page, so its keys resolve as the catalog's do (`cmemsLayerOf`, the slot) */
+export function addCmemsProduct(p: CmemsProductLayers): void { RUNTIME.set(p.product.id, p) }
+
+/** the product a dataset (its id with or without the version suffix) belongs to, from the catalog or a product read at run time; null when neither knows it */
+export function cmemsProductOf(dataset: string): string | null {
+  const d = dataset.replace(/_\d{6}$/, '')
+  return CMEMS_VARIABLES.find(v => v.dataset === d)?.product ?? [...RUNTIME.values()].find(r => r.variables.some(v => v.dataset === d))?.product.id ?? null
 }
 
 /**

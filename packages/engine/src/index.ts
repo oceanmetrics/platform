@@ -17,6 +17,10 @@ export {
 } from './extent.js'
 export type { ClampResult, InfoTable, TimeExtent, Window, WindowOpts } from './extent.js'
 export { ErddapUnreachable, fetchRetry, hostOf, mapFailMessage } from './fetchRetry.js'
+// a grid dataset named at run time (0.4.0): its info read with CORS or as JSONP into the gazetteer's collection shape
+export { durationOf, ErddapSourceError, erddapInfoUrl, griddapPageUrl, infoAxes, infoVariables, MAX_LEVELS, parseErddapInfo, readErddapDataset } from './erddapInfo.js'
+export type { ErddapCollection, ErddapDatasetRead, ErddapProblem, InfoAxis, InfoVariable, ReadErddapOptions } from './erddapInfo.js'
+export { jsonpFetch, jsonpUrl } from './jsonp.js'
 export type { RetryOpts } from './fetchRetry.js'
 export { PatientFetchError, UNKNOWN_DATASET, isRetryable, isUnknownDataset, patientFetch } from './patient.js'
 export type { PatientOpts, PatientRetry } from './patient.js'
@@ -33,7 +37,7 @@ export type { Param, Params, TemplateName } from './sql.js'
 export { TEMPLATES } from './sqlTemplates.js'
 export { Engine, connectBrowser, toRows } from './engine.js'
 export type { Duck, DuckConnLike, DuckDbLike, EngineEvent, Row } from './engine.js'
-export { isoDay, lobeAxes, lobeMasks, previewWindow, runPreview, sliceSource } from './preview.js'
+export { isoDay, lobeAxes, lobeMasks, previewWindow, rowsSlab, runPreview, sliceSource } from './preview.js'
 export type {
   LobeAxes, PreviewChunk, PreviewDataset, PreviewOptions, PreviewResult, SliceCell, SliceSource, SliceSourceOptions,
 } from './preview.js'

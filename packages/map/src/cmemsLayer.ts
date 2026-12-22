@@ -26,6 +26,31 @@ export function monthWords(month: string): string {
   return `${MONTH_WORDS[m - 1]} ${y}`
 }
 
+/** a month or a day in words: "2026-06" -> "Jun 2026", "2026-06-05" -> "5 Jun 2026" (map 0.6.0) */
+export function periodWords(p: string): string {
+  const d = /^\d{4}-\d{2}-(\d{2})$/.exec(p)
+  return d ? `${Number(d[1])} ${monthWords(p.slice(0, 7))}` : monthWords(p)
+}
+
+/**
+ * the day a period draws on a daily layer, "YYYY-MM-DD": a day is itself, a month its first day and a year its 1 January
+ * (the month rule's choice: the start of the period, as the grid kind's `stepDate`); null stays null (the latest)
+ */
+export function dayOf(t: string | null | undefined): string | null {
+  if (!t) return null
+  const m = /^(\d{4})(?:-(\d{1,2})(?:-(\d{1,2}))?)?/.exec(t)
+  return m ? `${m[1]}-${(m[2] ?? '1').padStart(2, '0')}-${(m[3] ?? '1').padStart(2, '0')}` : null
+}
+
+/** the time grain of a layer: its sample period when the capabilities give one, else its dataset id (`_P1D`, `_P1M`), else its time values */
+export function grainOf(l: { dataset: string; months: readonly string[]; days?: { first: string } | null; period?: string | null }): 'month' | 'day' | null {
+  if (l.period === 'month' || l.period === 'day') return l.period === 'month' ? (l.months.length ? 'month' : null) : (l.days ? 'day' : null)
+  if (l.period) return null
+  if (/_P1D(?:-m)?(?:_|$)/.test(l.dataset)) return l.days ? 'day' : null
+  if (/_P1M(?:-m)?(?:_|$)/.test(l.dataset)) return l.months.length ? 'month' : null
+  return l.days ? 'day' : null
+}
+
 /** the WMTS `TIME` of a month: "2026-06" -> "2026-06-01T00:00:00Z" (a monthly layer lists each month at its first day) */
 export const wmtsTime = (month: string) => `${month}-01T00:00:00Z`
 
@@ -42,8 +67,34 @@ export const interimOf = (id: string) => id.replace('_my_', '_myint_')
 /** the datasets a key's dataset draws from: a multi-year one and its interim twin, any other alone */
 export const datasetsOf = (dataset: string): string[] => (datasetRole(dataset) === 'my' ? [dataset, interimOf(dataset)] : [dataset])
 
-/** which dataset draws a month and which month it draws; `clamped` says how a month outside the records was moved */
-export interface MonthPick { dataset: string; month: string; clamped: 'end' | 'start' | 'gap' | null }
+/**
+ * which dataset draws a month and which month it draws; `clamped` says how a month outside the records was moved. on a daily
+ * layer (map 0.6.0) `day` is the day drawn and `month` its month
+ */
+export interface MonthPick { dataset: string; month: string; clamped: 'end' | 'start' | 'gap' | null; day?: string }
+
+/** one daily dataset's record: its versioned id and its first and last day */
+export interface DayRecord { id: string; first: string; last: string }
+
+/**
+ * the daily dataset that holds the day asked and the day drawn: `pickDataset`'s rule on days. a day held by a record is drawn
+ * from it (`my` first); none (null) is the latest day of all; a day after every record draws the last, before every record
+ * the first; a day between the records the last day before it. null when there is no record
+ */
+export function pickDay(day: string | null, records: readonly DayRecord[]): MonthPick | null {
+  const rs = [...records].sort((a, b) => Number(datasetRole(a.id) === 'myint') - Number(datasetRole(b.id) === 'myint'))
+  if (!rs.length) return null
+  const at = (dataset: string, d: string, clamped: MonthPick['clamped']): MonthPick => ({ dataset, month: d.slice(0, 7), clamped, day: d })
+  const last = rs.reduce((b, r) => (r.last > b.last ? r : b))
+  if (!day) return at(last.id, last.last, null)
+  const holds = rs.find(r => r.first <= day && day <= r.last)
+  if (holds) return at(holds.id, day, null)
+  if (day > last.last) return at(last.id, last.last, 'end')
+  const first = rs.reduce((b, r) => (r.first < b.first ? r : b))
+  if (day < first.first) return at(first.id, first.first, 'start')
+  const before = rs.filter(r => r.last < day).reduce((b, r) => (r.last > b.last ? r : b))
+  return at(before.id, before.last, 'gap')
+}
 
 /**
  * the dataset that holds the month asked and the month drawn. the multi-year (`my`) and interim (`myint`) datasets cover
@@ -68,10 +119,10 @@ export function pickDataset(month: string | null, records: readonly DatasetRecor
 
 /** what the legend adds when the month asked is not in the record: the grid kind's words (gridLayer.ts `clampLine`), and a gap's */
 export function moveLine(asked: string, drawn: string, clamped: 'end' | 'start' | 'gap'): string {
-  const d = monthWords(drawn)
-  if (clamped === 'end') return `${asked} is past the record of this layer: its last month, ${d}, is drawn`
-  if (clamped === 'start') return `${asked} is before the record of this layer: its first month, ${d}, is drawn`
-  return `${asked} is not in the record of this layer: the month before it, ${d}, is drawn`
+  const d = periodWords(drawn), unit = drawn.length > 7 ? 'day' : 'month'
+  if (clamped === 'end') return `${asked} is past the record of this layer: its last ${unit}, ${d}, is drawn`
+  if (clamped === 'start') return `${asked} is before the record of this layer: its first ${unit}, ${d}, is drawn`
+  return `${asked} is not in the record of this layer: the ${unit} before it, ${d}, is drawn`
 }
 
 // ---- the level drawn ----
@@ -96,13 +147,22 @@ export function nearestElevation(depth: number | null | undefined, elevations: r
 
 // ---- the tiles ----
 
-/** the grid step in degrees of a dataset id (`..._0.083deg_...` is 1/12°, `..._0.25deg_...` a quarter degree) */
+/**
+ * the grid step in degrees of a dataset id (`..._0.083deg_...` is 1/12°, `..._0.25deg_...` a quarter degree); since map
+ * 0.6.0 also a step in kilometres or metres (`_4.2km_`, `-4km_`, `_300m_`) at 111.32 km a degree
+ */
 export function stepOf(dataset: string): number | null {
   const m = /_(\d+(?:\.\d+)?)deg[_-]/.exec(dataset)
-  if (!m) return null
-  const s = Number(m[1])
-  return s === 0.083 ? 1 / 12 : s
+  if (m) {
+    const s = Number(m[1])
+    return s === 0.083 ? 1 / 12 : s
+  }
+  const k = /[_-](\d+(?:\.\d+)?)(km|m)[_-]/.exec(dataset)
+  return k ? Number(k[1]) / (k[2] === 'km' ? 111.32 : 111_320) : null
 }
+
+/** the step a dataset id does not state (`METOFFICE-GLO-SST-L4-NRT-OBS-SST-V2`): fine enough for tiles to zoom 6 */
+export const UNKNOWN_STEP = 0.05
 
 /**
  * the deepest zoom the tiles are asked at: the first zoom whose 256-px tiles hold a pixel per grid cell, plus one (finer tiles
@@ -124,8 +184,12 @@ export const cmemsTitle = (v: Pick<CmemsVariable, 'name'>, p: Pick<CmemsProduct,
 /** how it is drawn, said honestly: the server's tiles, the whole ocean, not cut to the places */
 export const CMEMS_VIA = 'tiles drawn by Copernicus Marine for the whole ocean, not cut to the places'
 
-/** the credit line: Copernicus Marine Service, the product and its DOI (the citation form of eco_indicators.py), and where the tiles come from */
-export const cmemsCredit = (p: Pick<CmemsProduct, 'title' | 'doi'>) => `E.U. Copernicus Marine Service Information; ${p.title}; https://doi.org/${p.doi}; tiles from Copernicus Marine's WMTS`
+/**
+ * the credit line: Copernicus Marine Service, the product and its DOI (the citation form of eco_indicators.py), and where the
+ * tiles come from; a product whose metadata gives no DOI is named by its id (map 0.6.0)
+ */
+export const cmemsCredit = (p: Pick<CmemsProduct, 'title' | 'doi'> & { id?: string }) =>
+  `E.U. Copernicus Marine Service Information; ${p.title}; ${p.doi ? `https://doi.org/${p.doi}` : `product ${p.id ?? p.title}`}; tiles from Copernicus Marine's WMTS`
 
 const metres = (v: number) => (v >= 100 ? v.toFixed(0) : v >= 10 ? v.toFixed(1) : v.toFixed(2))
 
@@ -163,7 +227,7 @@ export function scaleText(o: { style: string; min: number; max: number; units: s
  * went wrong, "loading…" until the capabilities are in
  */
 export function cmemsLegendLine(o: { title: string; month: string | null; level: string; scale: string; problem: string | null }): string {
-  const bits = [`Layer: ${o.title}${o.month ? ` at ${monthWords(o.month)}` : ''}`, o.level, CMEMS_VIA, o.scale].filter(Boolean)
+  const bits = [`Layer: ${o.title}${o.month ? ` at ${periodWords(o.month)}` : ''}`, o.level, CMEMS_VIA, o.scale].filter(Boolean)
   return bits.join(' · ') + (o.problem ? ` · ${o.problem}` : o.month ? '' : ' · loading…')
 }
 
@@ -171,5 +235,5 @@ export function cmemsLegendLine(o: { title: string; month: string | null; level:
  * gridLayer.ts `latLonText`, given by the caller so this module stays apart from the grid kind's), and its source */
 export function clickLine(v: { value: number }, centre: string, units: string, month: string): string {
   const val = Math.abs(v.value) >= 1000 ? v.value.toFixed(0) : Math.abs(v.value) >= 100 ? v.value.toFixed(1) : Math.abs(v.value) >= 0.1 ? v.value.toFixed(2) : v.value.toPrecision(2)
-  return `Cell: ${val}${units ? ` ${units}` : ''} in ${monthWords(month)} · ${centre} (Copernicus Marine GetFeatureInfo)`
+  return `Cell: ${val}${units ? ` ${units}` : ''} ${month.length > 7 ? 'on' : 'in'} ${periodWords(month)} · ${centre} (Copernicus Marine GetFeatureInfo)`
 }

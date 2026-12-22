@@ -4,19 +4,21 @@
 // the per-lobe masking (the 0..360 shift included) is the precompute's `maskLobe` and the App's run(); the slab of a
 // chunk is `(SELECT DISTINCT * FROM read_parquet([...one file per lobe]))` and the SQL is `stats_daily` or
 // `stats_categorical`, exactly as `precompute/src/stats.ts` `computeOne` runs them. `sliceSource` is the map's half: one
-// step's `last_step` rows for `@oceanmetrics/map`'s grid slot.
+// step's `last_step` rows for `@oceanmetrics/map`'s grid slot; since 0.4.0 it also reads a server that serves no Parquet to
+// the page (no CORS, so JSONP; or an ERDDAP without .parquet) as `.json` rows, through the same `last_step` SQL.
 import { chunkDaysFor, chunks, type ChunkLimits } from './chunks.js'
 import { lobeLonSpan, statsTemplate, toDatasetLon, valueExpr, type CubeVariable, type Dataset } from './dataset.js'
 import type { Engine, Row } from './engine.js'
-import { AXIS_TIMEOUT_MS, SLICE_TIMEOUT_MS, fetchAxis, fetchSlab, griddapSliceUrl, griddapUrl, isParquet, noonZ, type Format } from './erddap.js'
+import { AXIS_TIMEOUT_MS, SLICE_TIMEOUT_MS, fetchAxis, fetchSlab, griddapSliceUrl, griddapUrl, isParquet, noonZ, tableToRows, type Format } from './erddap.js'
 import { timeInstant, type TimeExtent } from './extent.js'
-import type { RetryOpts } from './fetchRetry.js'
+import { fetchRetry, type RetryOpts } from './fetchRetry.js'
+import { jsonpFetch } from './jsonp.js'
 import type { Lobe } from './lobes.js'
 import { gridMask, type MaskCell } from './mask.js'
 
 /** what a preview reads of a dataset (a `toDataset()` result has all of it) */
 export type PreviewDataset = Pick<Dataset, 'baseUrl' | 'datasetId' | 'latDescending' | 'lonRange'> &
-  Partial<Pick<Dataset, 'depth' | 'protocol'>> & { format?: Format }
+  Partial<Pick<Dataset, 'depth' | 'protocol' | 'cors'>> & { format?: Format }
 
 /** one lobe's axis vectors as the server returns them: its own order, its own longitude frame */
 export interface LobeAxes { lon: number[]; lat: number[] }
@@ -79,13 +81,15 @@ export function isoDay(v: unknown): string {
   return String(v).slice(0, 10)
 }
 
-function slabUrl(dataset: PreviewDataset, variable: string, ax: LobeAxes, time: [string, string] | { at: string }): string {
+function slabUrl(dataset: PreviewDataset, variable: string, ax: LobeAxes, time: [string, string] | { at: string }, json = false): string {
   const grid = {
     base: dataset.baseUrl, datasetId: dataset.datasetId, variable,
     lat : [ax.lat[ax.lat.length - 1], ax.lat[0]] as [number, number], lon: [ax.lon[0], ax.lon[ax.lon.length - 1]] as [number, number],
-    latDescending: dataset.latDescending, depth: dataset.depth, format: dataset.format ?? 'parquet',
+    latDescending: dataset.latDescending, depth: dataset.depth, format: json ? 'jsonp' as const : dataset.format ?? 'parquet',
   }
-  return Array.isArray(time) ? griddapUrl({ ...grid, time }) : griddapSliceUrl({ ...grid, at: time.at })
+  const url = Array.isArray(time) ? griddapUrl({ ...grid, time }) : griddapSliceUrl({ ...grid, at: time.at })
+  // as JSON rows: the `.json` request without a callback (the fetch given adds its own when it is `jsonpFetch`)
+  return json ? url.replace(/&\.jsonp=[^&]*$/, '') : url
 }
 
 function parquetFormat(dataset: PreviewDataset): Format {
@@ -108,6 +112,40 @@ async function loadSlabs(engine: Engine, urls: string[], format: Format, signal:
   }
   return files
 }
+/**
+ * fetch every lobe's slab as ERDDAP's `.json` table (0.4.0) and insert each that has rows as a table; the tables' names. the
+ * fetch is the caller's (`jsonpFetch` for a server without CORS)
+ */
+async function loadRows(engine: Engine, urls: string[], signal: AbortSignal | undefined, retry: Omit<RetryOpts, 'signal'>): Promise<string[]> {
+  const sets = await Promise.all(urls.map((u) => fetchRetry(u, { ...retry, signal }, async (res) => {
+    if (!res.ok) {
+      const msg = (await res.text().catch(() => '')).slice(0, 400)
+      throw new Error(`${res.status} ${res.statusText} from ERDDAP: ${msg}`)
+    }
+    return tableToRows(await res.json())
+  })))
+  aborted(signal)
+  const tables: string[] = []
+  for (const rows of sets) {
+    if (!rows.length) continue
+    const t = uid('rows')
+    await engine.insertRows(rows, t)
+    tables.push(t)
+  }
+  return tables
+}
+
+/**
+ * the rows' tables as the relation the SQL reads, as a Parquet slab is read: the time as a TIMESTAMP (ERDDAP writes it as an
+ * ISO string in JSON), the axes and the value as DOUBLE, a missing value (NaN once inserted) as NULL, each row once
+ */
+export function rowsSlab(tables: string[], variable: string): string {
+  const v = `"${variable.replace(/"/g, '""')}"`
+  const one = (t: string) => `SELECT CAST("time" AS TIMESTAMP) AS "time", CAST(latitude AS DOUBLE) AS latitude, CAST(longitude AS DOUBLE) AS longitude, `
+    + `CASE WHEN isnan(CAST(${v} AS DOUBLE)) THEN NULL ELSE CAST(${v} AS DOUBLE) END AS ${v} FROM ${t}`
+  return `(SELECT DISTINCT * FROM (${tables.map(one).join(' UNION ALL ')}))`
+}
+
 const readList = (files: string[]) => `read_parquet([${files.map((f) => `'${f}'`).join(', ')}])`
 // the lobes' slabs as one relation without a row twice: where two places' boxes overlap (Channel Islands and Chumash)
 // both slabs hold the cells of the overlap, and the join over the mask would return each of them twice
@@ -250,13 +288,19 @@ export interface SliceSourceOptions {
  * A `SliceSource` for the grid slot: `slice(t)` fetches the one step `t` (a yyyy-mm-dd day or an ISO instant; null for
  * the newest) of every lobe and runs `last_step` over the mask: the masked cells with their own lat/lon, the area
  * weight and the value (null where the step has no data). The mask goes into the engine once, at the first slice.
+ * A dataset whose `format` is not Parquet (0.4.0: `jsonp`, as `toDataset` gives for a server without CORS, or one with
+ * no .parquet) is read as `.json` rows through `fetch` (default `jsonpFetch` when the dataset says `cors: false`).
  */
 export function sliceSource(o: SliceSourceOptions): SliceSource {
-  const format = parquetFormat(o.dataset)
+  if (o.dataset.protocol === 'tabledap') throw new Error(`${o.dataset.datasetId}: the slice is for griddap datasets (tabledap has no lattice)`)
+  const format = o.dataset.format ?? 'parquet'
+  // a server that serves no Parquet to the page (0.4.0): the slabs as `.json` rows, through the fetch given (JSONP without CORS)
+  const viaRows = !isParquet(format)
+  const fetchFn = o.fetch ?? (o.dataset.cors === false ? jsonpFetch : undefined)
   const cells = o.mask ?? lobeMasks(o.dataset, o.lobes ?? [], o.axes).cells
   const mask = uid('slice_mask')
   let inserted: Promise<void> | null = null
-  const retry = { timeoutMs: SLICE_TIMEOUT_MS, ...o.retry, ...(o.fetch ? { fetchFn: o.fetch } : {}) }
+  const retry = { timeoutMs: SLICE_TIMEOUT_MS, ...o.retry, ...(fetchFn ? { fetchFn } : {}) }
   return {
     async slice(t, signal) {
       aborted(signal)
@@ -264,18 +308,20 @@ export function sliceSource(o: SliceSourceOptions): SliceSource {
       const at = t === null ? (o.extent ? o.extent.end : 'last')
         : t.length <= 10 ? timeInstant(t, o.extent ?? null, noonZ) : t
       inserted ??= o.engine.insertMask(cells, mask).catch((e) => { inserted = null; throw e })
-      const urls = o.axes.map((ax) => slabUrl(o.dataset, o.variable.name, ax, { at }))
-      const files = await loadSlabs(o.engine, urls, format, signal, retry)
+      const urls = o.axes.map((ax) => slabUrl(o.dataset, o.variable.name, ax, { at }, viaRows))
+      const files = viaRows ? await loadRows(o.engine, urls, signal, retry) : await loadSlabs(o.engine, urls, format, signal, retry)
       try {
+        if (!files.length) return []
         await inserted
         aborted(signal)
-        const rows = await o.engine.runTemplate('last_step', { expr: valueExpr(o.variable), slab: distinctSlab(files), mask })
+        const slab = viaRows ? rowsSlab(files, o.variable.name) : distinctSlab(files)
+        const rows = await o.engine.runTemplate('last_step', { expr: valueExpr(o.variable), slab, mask })
         return rows.map((r) => ({
           lat: Number(r.latitude), lon: Number(r.longitude), weight: Number(r.weight),
           value: r.value === null || r.value === undefined ? null : Number(r.value),
         }))
       } finally {
-        for (const f of files) await o.engine.dropFile(f).catch(() => {})
+        for (const f of files) await (viaRows ? o.engine.exec(`DROP TABLE IF EXISTS ${f}`, 'drop') : o.engine.dropFile(f)).catch(() => {})
       }
     },
   }

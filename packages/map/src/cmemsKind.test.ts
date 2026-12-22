@@ -215,3 +215,61 @@ describe('the cmems slot', () => {
     expect((await slotFor(key!, { fetch: fakeFetch().f })).title).toBe('Total Chlorophyll, Global Ocean Biogeochemistry Hindcast')
   })
 })
+
+// a product read at run time (0.6.0), over the hand-written excerpt of fixtures/cmems-runtime/: a key of it draws when the slot
+// is told its product, and a daily layer draws the day of t
+describe('the cmems slot of a product read at run time (0.6.0)', () => {
+  const RP = 'SYNTH_MULTIYEAR_PHY_999_001'
+  const RDAY = 'cmems_mod_syn_phy_my_4.2km_P1D-m'
+  const caps = readFileSync(new URL(`../fixtures/cmems-runtime/${RP}.xml`, import.meta.url), 'utf8')
+  const stac = readFileSync(new URL('../fixtures/cmems-runtime/product.stac.json', import.meta.url), 'utf8')
+  function runtimeFetch() {
+    const asked: string[] = []
+    const f = (async (u: string) => {
+      asked.push(u)
+      if (u.includes('GetCapabilities')) return u.includes(RP) ? new Response(caps) : new Response('<ExceptionReport><Exception>Product X not found</Exception></ExceptionReport>', { status: 500 })
+      if (u.includes('product.stac.json')) return new Response(stac)
+      if (u.includes('GetLegend')) return new Response(JSON.stringify(LEGEND))
+      if (u.includes('GetFeatureInfo')) return new Response(JSON.stringify({ features: [{ properties: { lat: 36.02, lon: 14.98, value: 15.25, units: 'degrees_C' } }] }))
+      return new Response('', { status: 404 })
+    }) as unknown as typeof fetch
+    return { f, asked }
+  }
+  it('a key not in the catalog is refused without its product, and read with it', async () => {
+    const day = { kind: 'cmems' as const, id: RDAY, variable: 'thetao' }
+    await expect(cmemsSlot({ ...day, variable: 'nope' }, { fetch: runtimeFetch().f })).rejects.toThrow(`${RDAY}:nope is not one of the Copernicus Marine layers offered here`)
+    await expect(cmemsSlot(day, { fetch: runtimeFetch().f, product: 'OTHER_PRODUCT_001_002' })).rejects.toThrow('Copernicus Marine has no product OTHER_PRODUCT_001_002')
+    await expect(cmemsSlot({ ...day, variable: 'nope' }, { fetch: runtimeFetch().f, product: RP })).rejects.toThrow(`${RDAY}:nope is not a monthly or daily map layer of ${RP}`)
+    const s = await cmemsSlot(day, { fetch: runtimeFetch().f, product: RP })
+    expect([s.id, s.title]).toEqual([`cmems:${RDAY}:thetao`, 'Temperature, Synthetic Physics Reanalysis, daily'])
+    expect(s.credit).toBe("E.U. Copernicus Marine Service Information; Synthetic Physics Reanalysis; https://doi.org/10.0000/synth-001; tiles from Copernicus Marine's WMTS")
+  })
+  it('a daily layer draws the day of t at its time of day, a month at its first day, a day past the record at the last, and says so in days', async () => {
+    const { f, asked } = runtimeFetch()
+    const s = await cmemsSlot({ id: RDAY, variable: 'thetao' }, { fetch: f, product: RP })
+    const { m, sources } = fakeMap()
+    s.mount(m as never, null, '2020-07-15')
+    expect(sources.get(CMEMS_SOURCE)!.tiles[0]).toMatch(/TIME=2020-07-15T00%3A00%3A00Z$/)
+    expect(sources.get(CMEMS_SOURCE)!.maxzoom).toBe(7)
+    expect(s.drawn()).toEqual({ dataset: `${RDAY}_202311`, month: '2020-07', day: '2020-07-15', clamped: null })
+    expect([s.legend()?.t, s.monthText()]).toEqual(['2020-07-15', '15 Jul 2020'])
+    s.update('2020-08')
+    expect(s.drawn()?.day).toBe('2020-08-01')
+    s.update({ t: '2026-12-20', depth: 12 })
+    expect(s.drawn()).toMatchObject({ day: '2021-06-30', clamped: 'end' })
+    expect(sources.get(CMEMS_SOURCE)!.tiles[0]).toMatch(/TIME=2021-06-30T00%3A00%3A00Z&ELEVATION=-10.536567687988281$/)
+    expect(s.legendLine('20 Dec 2026')).toContain('20 Dec 2026 is past the record of this layer: its last day, 30 Jun 2021, is drawn')
+    expect([s.level(), s.depths()]).toEqual(['at 10.5 m depth', [1.0182366371154785, 10.536567687988281, 107.37889862060547]])
+    expect(await s.valueLine(15, 36, (la, lo) => `${la}, ${lo}`)).toBe('Cell: 15.25 °C on 30 Jun 2021 · 36.02, 14.98 (Copernicus Marine GetFeatureInfo)')
+    expect(asked.at(-1)).toMatch(/TIME=2021-06-30T00%3A00%3A00Z&ELEVATION=-10.536567687988281$/)
+  })
+  it('a product kept for the page needs no option; its monthly layer draws from the multi-year dataset and its interim twin', async () => {
+    const { f } = runtimeFetch()
+    await cmemsSlot({ id: RDAY, variable: 'bottomT' }, { fetch: f, product: RP })
+    const s = await cmemsSlot({ id: 'cmems_mod_syn_phy_my_4.2km_P1M-m', variable: 'thetao' }, { fetch: f })
+    s.mount(fakeMap().m as never, null, '2024-03')
+    expect(s.drawn()).toEqual({ dataset: 'cmems_mod_syn_phy_myint_4.2km_P1M-m_202311', month: '2021-07', clamped: 'gap' })
+    s.update(null)
+    expect(s.drawn()).toEqual({ dataset: 'cmems_mod_syn_phy_myint_4.2km_P1M-m_202311', month: '2026-10', clamped: null })
+  })
+})

@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
-import { allLayers, capabilitiesUrl, cmemsProblem, exceptionText, familyOf, featureInfoUrl, featureValue, layersOf, legendRamp, legendUrl, monthsOf, tilePixel, tileTemplate, cmemsDraws, paletteOf, styleFor, CMEMS_PALETTES } from './cmemsWmts.js'
+import { allLayers, capabilitiesUrl, cmemsProblem, daysOf, exceptionText, familyOf, featureInfoUrl, featureValue, layersOf, legendRamp, legendUrl, monthsOf, tilePixel, tileTemplate, cmemsDraws, paletteOf, styleFor, CMEMS_PALETTES } from './cmemsWmts.js'
 
 // a product's capabilities, cut down to their shape as served on 2026-12-20 (two versions of the monthly dataset, a daily one, its interim twin)
 const layer = (id: string, times: string[], elev: string | null, def = 'cmap:thermal') => `<Layer queryable="1"><ows:Identifier>${id}</ows:Identifier><ows:Title>t</ows:Title>`
@@ -40,7 +40,7 @@ describe('the capabilities', () => {
     expect(ls[0]).toEqual({
       id: `${P}/cmems_mod_glo_phy_my_0.083deg_P1M-m_202311/thetao`, product: P, dataset: 'cmems_mod_glo_phy_my_0.083deg_P1M-m_202311', variable: 'thetao',
       name: 't', standardName: null, style: 'cmap:thermal', min: -1.79, max: 29.43, units: 'degrees_C', months: ['1993-01', '1993-02', '2026-10'],
-      elevation: -0.49402499198913574, elevations: [-0.49402499198913574, -5000],
+      elevation: -0.49402499198913574, elevations: [-0.49402499198913574, -5000], days: null, period: null,
     })
     expect(ls[1].months).toEqual(['2026-11', '2026-12', '2027-01'])
   })
@@ -139,5 +139,30 @@ describe('the palette in the style (map 0.5.0)', () => {
   })
   it('the palette a style draws', () => {
     expect([paletteOf('cmap:algae'), paletteOf('cmap:balance,inverse'), paletteOf('cmap:dense,logScale'), paletteOf('boxfill/x')]).toEqual(['algae', 'balance_r', 'dense', ''])
+  })
+})
+
+describe('a daily time dimension (0.6.0)', () => {
+  it('a P1D range is its first and last day, at the time of day of its start (fractions of a second dropped)', () => {
+    expect(daysOf(['2024-01-17T00:00:00.000000000Z/2026-12-20T00:00:00Z/P1D'])).toEqual({ first: '2024-01-17', last: '2026-12-20', at: 'T00:00:00Z' })
+    expect(daysOf(['1993-01-01T12:00:00Z/1993-03-31T12:00:00Z/P1D'])).toEqual({ first: '1993-01-01', last: '1993-03-31', at: 'T12:00:00Z' })
+  })
+  it('several ranges run from the first start to the last end', () => {
+    expect(daysOf(['2020-01-01T00:00:00Z/2020-06-30T00:00:00Z/P1D', '2021-01-01T00:00:00Z/2021-02-01T00:00:00Z/P1D']))
+      .toEqual({ first: '2020-01-01', last: '2021-02-01', at: 'T00:00:00Z' })
+  })
+  it('a list of instants a day apart is daily too', () => {
+    expect(daysOf(['2026-12-02T00:00:00Z', '2026-12-01T00:00:00Z', '2026-12-03T00:00:00Z'])).toEqual({ first: '2026-12-01', last: '2026-12-03', at: 'T00:00:00Z' })
+  })
+  it('a monthly list, an hourly range, a single instant or nothing is not', () => {
+    expect(daysOf(['1993-01-01T00:00:00Z', '1993-02-01T00:00:00Z'])).toBeNull()
+    expect(daysOf(['2024-01-01T00:00:00Z/2024-02-01T00:00:00Z/PT1H'])).toBeNull()
+    expect(daysOf(['2024-01-01T00:00:00Z'])).toBeNull()
+    expect(daysOf([])).toBeNull()
+  })
+  it('allLayers reads the days and the sample period of each layer', () => {
+    const x = `<Layer><ows:Identifier>P_001_001/d_P1D-m_202511/sst</ows:Identifier><Dimension><ows:Identifier>time</ows:Identifier>`
+      + `<Value>2024-01-17T00:00:00Z/2024-02-20T00:00:00Z/P1D</Value></Dimension><DataCubeInformation><admp_sample_period>day</admp_sample_period></DataCubeInformation></Layer>`
+    expect(allLayers(x)[0]).toMatchObject({ months: [], days: { first: '2024-01-17', last: '2024-02-20', at: 'T00:00:00Z' }, period: 'day' })
   })
 })

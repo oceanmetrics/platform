@@ -1,5 +1,31 @@
 # Changelog
 
+## 0.6.0 (2026-12-22)
+
+- **A layer from a URL.** `parseLayerUrl(text)` (root entry) reads what a person pastes: an ERDDAP griddap, info, WMS,
+  files or metadata address gives `{ kind: 'erddap', base, datasetId }` (the base is whatever comes before `/griddap/`,
+  so a server under another path works); a Copernicus Marine product page, WMTS or STAC address, a bare product id or a
+  bare `cmems_...` dataset id gives `{ kind: 'cmems', product, dataset, variable }`. Refused, each in a sentence for the
+  page (`why`): a tabledap dataset (a table of points), a server page with no dataset, any scheme but https (http only for
+  localhost), an address with a user name or password, and any other host (`LAYER_URL_HINT` says what is read).
+- **Any Copernicus Marine product, read at run time** (`/cmems`). `readCmemsProduct(id, { fetch })` reads the product's
+  capabilities and its product STAC (title, DOI, licence link, producer; the layers draw without it) into the catalog's
+  shape (`CmemsProductRead`: the monthly and daily layers, the newest version of each, an interim layer folded into its
+  multi-year twin, each with its levels); `cmemsProductChoices` lists them for a menu; `addCmemsProduct` registers a
+  product, which `cmemsLayerOf` and `cmemsProductOf` then read after the catalog. Keys stay `cmems:<dataset>:<variable>`:
+  `cmemsSlot(spec, { product })` reads a product the registry does not hold. An unknown product is "Copernicus Marine has no
+  product X" (`productProblem`). Also `buildCmemsProduct`, `mapLayers`, `productInfo`, `productVariables`, `productRole`,
+  `productPageUrl`, `PRODUCT_ID`, `CMEMS_STAC`; `productStacUrl` moved here from `cmemsBuild` (still exported there).
+- **Daily Copernicus Marine layers.** The slot draws a daily dataset (one `P1D` range in the capabilities) at the day held:
+  `daysOf` (its first and last day and the server's time of day), `grainOf`, `pickDay` (the day, else the record's last or
+  first day or the day before a gap, said as months are), `dayOf`; `TIME=<day>T00:00:00Z`; the day in the legend, the move
+  line, the click line and `monthText()` (`periodWords`: "5 Jun 2026"). `WmtsLayer` gains `days` and `period`;
+  `CmemsVariable` gains `grain` and `depths`.
+- A dataset id with its step in kilometres or metres (`_4.2km_`, `-4km_`, `_300m_`) gives its `maxzoom` (`stepOf`); an id
+  with none draws to `UNKNOWN_STEP` (0.05°). `cmemsCredit` credits a product without a DOI by its id.
+- Size: the `map` line 50 018 B, budget raised to 53 000 B (`layerUrl.ts`, README "Size"); `map/cmems` 9 602 B (budget
+  11 000 B unchanged).
+
 ## 0.5.2 (2026-12-22)
 
 - `<om-ramp>` keeps its colours in forced-colors mode (Windows high contrast). The browser removes background gradients

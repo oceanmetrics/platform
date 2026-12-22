@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.8.1 (2026-12-22)
+
+- Changed: the optional peer `@oceanmetrics/map` accepts ^0.6.0 too (`^0.5.2 || ^0.6.0`). `/style` reads only map's
+  `ramps.js`, unchanged in map 0.6.0 (a layer from a URL), so either serves.
+
 ## 0.8.0 (2026-12-22)
 
 Each place of a layer in a colour of its own, the same way in every app. The Atlas coloured its boundary collections

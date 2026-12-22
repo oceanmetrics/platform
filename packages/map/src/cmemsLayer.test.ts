@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import { CMEMS_PRODUCTS, CMEMS_VARIABLES } from './cmemsChoices.js'
 import {
-  clickLine, CMEMS_VIA, cmemsCredit, cmemsLegendLine, cmemsTitle, datasetRole, datasetsOf, interimOf, levelOf, levelText, monthOf, monthWords, moveLine,
-  nearestElevation, paletteWords, pickDataset, scaleText, stepOf, tileMaxZoom, wmtsTime,
+  clickLine, CMEMS_VIA, cmemsCredit, cmemsLegendLine, cmemsTitle, datasetRole, datasetsOf, dayOf, grainOf, interimOf, levelOf, levelText, monthOf, monthWords,
+  moveLine, nearestElevation, paletteWords, periodWords, pickDataset, pickDay, scaleText, stepOf, tileMaxZoom, UNKNOWN_STEP, wmtsTime,
 } from './cmemsLayer.js'
 
 const PHY = 'cmems_mod_glo_phy_my_0.083deg_P1M-m'
@@ -125,5 +125,65 @@ describe('the tiles, the legend and the credit', () => {
     expect(clickLine({ value: 0.10692733526229858 }, '24.75° N, 82.25° W', 'mg/m³', '2026-06')).toBe('Cell: 0.11 mg/m³ in Jun 2026 · 24.75° N, 82.25° W (Copernicus Marine GetFeatureInfo)')
     expect(clickLine({ value: 8.0512 }, '1.00° S, 10.00° E', '', '2026-06')).toBe('Cell: 8.05 in Jun 2026 · 1.00° S, 10.00° E (Copernicus Marine GetFeatureInfo)')
     expect(clickLine({ value: 1234.5 }, 'c', 'dbar', '2026-06')).toBe('Cell: 1235 dbar in Jun 2026 · c (Copernicus Marine GetFeatureInfo)')
+  })
+})
+
+describe('a daily layer (0.6.0)', () => {
+  it('the day a period draws: a day is itself, a month its first day, a year its 1 January, none the latest', () => {
+    expect([dayOf('2024-07-15'), dayOf('2024-07-15T12:00:00Z'), dayOf('2024-07'), dayOf('2024'), dayOf('2024-7-5'), dayOf(null), dayOf('latest')])
+      .toEqual(['2024-07-15', '2024-07-15', '2024-07-01', '2024-01-01', '2024-07-05', null, null])
+  })
+  it('says a month or a day in words', () => {
+    expect([periodWords('2026-06'), periodWords('2026-06-05'), periodWords('2026-12-20')]).toEqual(['Jun 2026', '5 Jun 2026', '20 Dec 2026'])
+  })
+  it('the grain: the sample period first, then the dataset id, then the time values; null for an hourly or yearly layer', () => {
+    const days = { first: '2024-01-01' }
+    expect(grainOf({ dataset: 'x_P1M-m_202311', months: ['1993-01'], period: 'month' })).toBe('month')
+    expect(grainOf({ dataset: 'x_P1M-m_202311', months: [], days, period: 'day' })).toBe('day')
+    expect(grainOf({ dataset: 'x_P1D-m_202311', months: ['2024-01'], days: null, period: 'hour' })).toBeNull()
+    expect(grainOf({ dataset: 'x_P1Y-m_202211', months: ['1993-01'], period: 'year' })).toBeNull()
+    expect(grainOf({ dataset: 'cmems_obs-oc_glo_bgc-plankton_my_l4-multi-4km_P1M_202611', months: ['1997-09'] })).toBe('month')
+    expect(grainOf({ dataset: 'cmems_mod_med_phy-sal_my_4.2km_P1D-m_202511', months: [], days })).toBe('day')
+    expect(grainOf({ dataset: 'METOFFICE-GLO-SST-L4-NRT-OBS-SST-V2', months: [], days })).toBe('day')
+    expect(grainOf({ dataset: 'METOFFICE-GLO-SST-L4-NRT-OBS-SST-V2', months: ['2024-01'] })).toBeNull()
+  })
+  const my = { id: 'x_my_4km_P1D-m_202511', first: '1993-01-01', last: '2021-06-30' }
+  const myint = { id: 'x_myint_4km_P1D-m_202511', first: '2021-08-01', last: '2026-11-30' }
+  it('a day held by a record is drawn from it, by my when both hold it; none is the latest day', () => {
+    expect(pickDay('2000-02-29', [myint, my])).toEqual({ dataset: my.id, month: '2000-02', day: '2000-02-29', clamped: null })
+    expect(pickDay('2024-07-15', [my, myint])).toEqual({ dataset: myint.id, month: '2024-07', day: '2024-07-15', clamped: null })
+    expect(pickDay('2021-06-30', [myint, { ...my, last: '2021-09-01' }])).toMatchObject({ dataset: my.id, clamped: null })
+    expect(pickDay(null, [my, myint])).toEqual({ dataset: myint.id, month: '2026-11', day: '2026-11-30', clamped: null })
+  })
+  it('a day past every record draws the last day, before every record the first, in a gap the day before it', () => {
+    expect(pickDay('2026-12-20', [my, myint])).toEqual({ dataset: myint.id, month: '2026-11', day: '2026-11-30', clamped: 'end' })
+    expect(pickDay('1980-01-01', [my, myint])).toEqual({ dataset: my.id, month: '1993-01', day: '1993-01-01', clamped: 'start' })
+    expect(pickDay('2021-07-15', [my, myint])).toEqual({ dataset: my.id, month: '2021-06', day: '2021-06-30', clamped: 'gap' })
+    expect(pickDay('2021-07-15', [])).toBeNull()
+  })
+  it('says a moved day as a day', () => {
+    expect(moveLine('Dec 2026', '2026-11-30', 'end')).toBe('Dec 2026 is past the record of this layer: its last day, 30 Nov 2026, is drawn')
+    expect(moveLine('15 Jul 2021', '2021-06-30', 'gap')).toBe('15 Jul 2021 is not in the record of this layer: the day before it, 30 Jun 2021, is drawn')
+  })
+  it('the legend line and the click line name the day', () => {
+    expect(cmemsLegendLine({ title: 'SST', month: '2026-12-20', level: '', scale: '', problem: null })).toBe(`Layer: SST at 20 Dec 2026 · ${CMEMS_VIA}`)
+    expect(clickLine({ value: 24.512 }, '24.75 N, 82.25 W', '°C', '2026-12-20')).toBe('Cell: 24.51 °C on 20 Dec 2026 · 24.75 N, 82.25 W (Copernicus Marine GetFeatureInfo)')
+  })
+})
+
+describe('the step of a dataset id in kilometres or metres (0.6.0)', () => {
+  it('reads km and m at 111.32 km a degree; nothing for an id that states no step', () => {
+    expect(stepOf('cmems_mod_med_phy-sal_my_4.2km_P1D-m')).toBeCloseTo(4.2 / 111.32, 12)
+    expect(stepOf('cmems_obs-oc_glo_bgc-plankton_my_l4-multi-4km_P1M')).toBeCloseTo(4 / 111.32, 12)
+    expect(stepOf('cmems_obs-oc_glo_bgc-plankton_my_l4-olci-300m_P1M')).toBeCloseTo(0.3 / 111.32, 12)
+    expect(stepOf('METOFFICE-GLO-SST-L4-NRT-OBS-SST-V2')).toBeNull()
+    expect([tileMaxZoom(4.2 / 111.32), tileMaxZoom(UNKNOWN_STEP)]).toEqual([7, 6])
+  })
+})
+
+describe('the credit of a product with no DOI (0.6.0)', () => {
+  it('names the product by its id', () => {
+    expect(cmemsCredit({ id: 'SST_GLO_SST_L4_NRT_OBSERVATIONS_010_001', title: 'Global Ocean OSTIA', doi: '' }))
+      .toBe("E.U. Copernicus Marine Service Information; Global Ocean OSTIA; product SST_GLO_SST_L4_NRT_OBSERVATIONS_010_001; tiles from Copernicus Marine's WMTS")
   })
 })
