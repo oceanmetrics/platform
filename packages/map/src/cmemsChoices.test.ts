@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import {
-  CMEMS_PRODUCTS, CMEMS_VARIABLES, cmemsChoices, cmemsGroup, cmemsKey, cmemsLayerOf, GRID_TO_CMEMS, gridToCmems, isCmemsLayer, withCmemsChoices,
+  CMEMS_PRODUCTS, CMEMS_VARIABLES, cmemsChoices, cmemsGroup, cmemsKey, cmemsLayerOf, cmemsLeftOut, GRID_TO_CMEMS, gridToCmems, isCmemsLayer, isSeaIce,
+  SEA_ICE_NORTH, SEA_ICE_SOUTH, seaIceCanReach, withCmemsChoices,
 } from './cmemsChoices.js'
+import type { LatBox } from './cmemsChoices.js'
 
 const PHY = 'cmems_mod_glo_phy_my_0.083deg_P1M-m'
 const BGC = 'cmems_mod_glo_bgc_my_0.25deg_P1M-m'
@@ -84,5 +86,41 @@ describe('the tile equivalent of a removed grid (gridToCmems)', () => {
     expect(gridToCmems('grid:cmems_salinity:thetao')).toBeNull()
     expect(gridToCmems(`cmems:${PHY}:so`)).toBeNull()
     expect(gridToCmems(null)).toBeNull()
+  })
+})
+
+describe('sea ice only where it can occur (moved in from places web 0.9.2)', () => {
+  const ICE = ['siconc', 'sithick', 'usi', 'vsi', 'sialb', 'siage', 'ist', 'sivelo', 'sisnthick'].sort()
+  const iceOf = (box: LatBox | null, current: string | null = null) =>
+    withCmemsChoices([], { box, current }).filter(c => isCmemsLayer(c.value) && ICE.includes(c.value.split(':')[2])).map(c => c.value.split(':')[2]).sort()
+  const FKNMS: LatBox = [-83.1, 24.3, -80.1, 25.8], BOHAI: LatBox = [117.5, 37.1, 122.3, 41.0], OKHOTSK: LatBox = [135, 43.5, 157, 62]
+  const ANTARCTIC: LatBox = [-60, -78, -20, -60], ARCTIC: LatBox = [-170, 66, -140, 75], STRADDLE: LatBox = [-125, 30, -118, 35.2]
+
+  it('names the sea-ice fields by their CF standard names (the 9 of the physics products), and nothing else', () => {
+    expect(CMEMS_VARIABLES.filter(isSeaIce).map(v => v.variable).sort()).toEqual(ICE)
+    expect(isSeaIce({ standardName: 'mole_concentration_of_silicate_in_sea_water' })).toBe(false)
+    expect(isSeaIce({ standardName: null })).toBe(false)
+  })
+  it('the Florida Keys get none of them, and the count left out says so', () => {
+    expect(iceOf(FKNMS)).toEqual([])
+    expect(cmemsLeftOut({ box: FKNMS })).toHaveLength(9)
+  })
+  it('the Bohai Sea, the Sea of Okhotsk, the Antarctic and the Arctic keep them all', () => {
+    for (const b of [BOHAI, OKHOTSK, ANTARCTIC, ARCTIC]) expect(iceOf(b)).toEqual(ICE)
+    expect(cmemsLeftOut({ box: BOHAI })).toEqual([])
+  })
+  it('a box that only reaches 35 N (or 50 S) keeps them; one just short does not', () => {
+    expect(iceOf(STRADDLE)).toEqual(ICE)
+    expect(seaIceCanReach([-125, 30, -118, 34.9])).toBe(false)
+    expect(seaIceCanReach([150, -50, 160, -45])).toBe(true)
+    expect(seaIceCanReach([150, -49.9, 160, -45])).toBe(false)
+    expect([SEA_ICE_NORTH, SEA_ICE_SOUTH]).toEqual([35, -50])
+  })
+  it('no box keeps them, and a sea-ice layer the link names is kept at any place', () => {
+    expect(iceOf(null)).toEqual(ICE)
+    expect(withCmemsChoices([])).toEqual(withCmemsChoices([], {}))
+    const SICONC = 'cmems:cmems_mod_glo_phy_my_0.083deg_P1M-m:siconc'
+    expect(iceOf(FKNMS, SICONC)).toEqual(['siconc'])
+    expect(cmemsLeftOut({ box: FKNMS, current: SICONC })).toHaveLength(8)
   })
 })
