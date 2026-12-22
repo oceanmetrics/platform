@@ -6,6 +6,8 @@
   there, so the bar and the menu's swatches went blank. They are data, so they take `forced-color-adjust: none`, with
   their edges and the marker in `CanvasText`; the Atlas legend did this before it took the element. The bar's edge also
   reads the Atlas's `--border-control`.
+- It keeps them in print too (`print-color-adjust: exact` on the bar, the swatches and the marker): a browser leaves out
+  backgrounds when it prints a page, so a printed report showed an empty scale.
 
 ## 0.5.1 (2026-12-22)
 
