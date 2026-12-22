@@ -331,10 +331,12 @@ statically keeps only the catalog, the choices and the unit words (`cmemsUnits.t
 `valueLine(lng, lat, centre)` (GetFeatureInfo), `scale()`, `level()`, `drawn()` and `retry()`, as the Dashboards Map used
 them; `serverDrawn: true` tells an app to turn off Compare and Difference (`SERVER_DRAWN_LINE` says why). Since 0.5.0
 the tiles take a palette: `cmemsSlot(spec, { palette })` and `slot.setRamp(id)` draw the tiles and read the legend in
-`STYLE=cmap:<id>` for the 15 palettes Copernicus Marine draws (`CMEMS_PALETTES`, `slot.palettes`: viridis, thermal,
-haline, solar, ice, gray, dense, algae, matter, speed, amp, tempo, phase, balance, delta; each checked against a live tile
-on 2026-12-22). The others, GEBCO and every reversed form fall back to the layer's own, so `<om-ramp>` is given
-`palettes` and `no-reverse` for these layers.
+`STYLE=cmap:<id>` for the 19 palettes Copernicus Marine draws (`CMEMS_PALETTES`, `slot.palettes`: viridis, cividis, plasma,
+magma, inferno, thermal, haline, solar, ice, gray, dense, algae, matter, speed, amp, tempo, phase, balance, delta; each
+checked against a live tile and its GetLegend `cmapName` on 2026-12-22). A reversed id (`balance_r`) is the style's
+`inverse` option (`cmap:balance,inverse`); `styleFor` keeps any other option of the layer's style (a range, a log scale).
+oxy, deep, turbid, rain, topo, curl, diff, tarn and GEBCO come back as the server's thermal, and no stepped (binned)
+option was found, so `<om-ramp>` is given `palettes` for these layers.
 
 | rule | where | tested |
 |---|---|---|
@@ -467,7 +469,8 @@ layer and draw nothing on these tiles (the islands are `earth` polygons of kind 
 
 ### Ramps
 
-`ramps.ts` holds the ramps as data: 22 cmocean ramps, viridis, GEBCO (oce) and ColorBrewer Spectral, eleven stops each,
+`ramps.ts` holds the ramps as data: 22 cmocean ramps, viridis with plasma, magma, inferno and cividis (viridisLite),
+GEBCO (oce) and ColorBrewer Spectral, eleven stops each,
 `_r` reversed. `rampStops(min, max, id, n)` for MapLibre expressions, `classColors(values)` (reversed Spectral, as
 seascapeR), `colorAt(stops, t)`, `defaultRampFor(variable)`. A grid, a COG and the hexagons all use the same ramps.
 
@@ -476,9 +479,12 @@ seascapeR), `colorAt(stops, t)`, `defaultRampFor(variable)`. A grid, a COG and t
 `<om-ramp>` is the scale under a map in every app (the places pages, the Dashboards Map, the Atlas), so a scale reads the
 same everywhere: the bar runs the width it is given, ticks under its two ends (three with `ticks="3"`) carry the low value
 and the high value with the units, and a screen reader hears "Colour scale from 9.71 to 30.4 °C" (or the host's words,
-with `quiet`). With `choose`, a click on the bar (or Down arrow) opens a small menu of the palettes above, by kind, the
-kind drawn first (a diverging anomaly offers the diverging ones first), each with its swatch; a **Reversed** switch at its
-top turns the palette drawn round and lists them all reversed. A choice sends `palettechange` (`detail.palette`: the id,
+with `quiet`). With `choose`, a click on the bar (or Down arrow) opens a small menu of the palettes above, each with its
+swatch. It first lists those that suit the layer (`rampSuits(default-palette)`): its own, then the general ones of its kind
+(`GENERAL_RAMPS`; cmocean's other ramps are each made for one variable, algae for chlorophyll, haline for salinity). **All
+palettes** lists every one by kind, the kind drawn first; it is pressed already when the palette drawn is not on the short
+list. A **Reversed** switch at its top turns the palette drawn round and lists them all reversed (`no-reverse` hides it).
+`palettes` keeps only those a server draws. A choice sends `palettechange` (`detail.palette`: the id,
 or `''` for the layer's own, `default-palette`); the host redraws the layer with it (`GridSlot.setRamp`) and passes the
 new colours, which fade in over 250 ms (none under reduced motion). The menu sits in the browser's top layer (the Popover
 API), so no ancestor's overflow or transform clips it; Escape, a press outside, Tab, a scroll or a resize close it.
@@ -563,8 +569,8 @@ themes, 390 px:
 
 ## Size
 
-`map/ramp` (0.5.0): `<om-ramp>` with its rules and the palettes, bundled alone and minified, 6 924 B gzip (16 8xx B
-minified, the palettes about half), budget 9 500 B; its four dist files (8 334 B) are left out of the `map` line, as the
+`map/ramp` (0.5.0): `<om-ramp>` with its rules and the palettes, bundled alone and minified, 7 507 B gzip (about 18 kB
+minified, the palettes about half), budget 9 500 B; its four dist files (9 128 B) are left out of the `map` line, as the
 `cmems` files are.
 
 Measured in a Vite 8 app (step 2a, `spikes/map-consumer/results/bundle.json`, minified, gzip -9, `maplibre-gl` and
@@ -595,6 +601,9 @@ are left out of the `map` line, which would otherwise go over 48 000 B for a sub
 built as the Dashboards viewer is (`measureCmemsHost` in `scripts/cmems-size.mjs`: the menu and the unit words static, the
 slot by `import()`) loads 2 791 B gzip first and 4 484 B with the slot, where 0.4.0 made it 4 027 B and 3 473 B; in the
 Dashboards' own build the map line went from 328.4 kB to 327.5 kB and its cmems line from 3.5 kB to 4.5 kB.
+
+**0.5.0 raises the package budget to 50 000 B**: 48 077 B measured, the four viridis-family palettes (about 330 B as
+data) and the Copernicus palette rules over 0.4.3's 47 749 B.
 
 **0.3.0 raises the package budget to 48 000 B**: 41 877 B measured, +13.3 kB for the seven modules of the release
 provider (`h3Bits`, `h3Zoom`, `h3ReleaseLayer`, `h3Release`, `h3Parquet`, `h3Stats`, `parquetFile`), comment-heavy as

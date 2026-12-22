@@ -1,6 +1,6 @@
 // the rules of the colour scale (rampScale.ts): one number format, the ticks, the words, the palettes of the menu
 import { describe, expect, it } from 'vitest'
-import { flipRamp, isReversed, rampGradient, rampKindOf, rampLabel, rampMenu, rampNumber, rampTicks, rampWords } from './rampScale.js'
+import { flipRamp, GENERAL_RAMPS, isReversed, rampGradient, rampKindOf, rampLabel, rampMenu, rampNumber, rampSuits, rampTicks, rampWords } from './rampScale.js'
 import { RAMPS } from './ramps.js'
 
 describe('rampNumber: the value at a tick', () => {
@@ -67,5 +67,21 @@ describe('a server\'s palettes only', () => {
   it('keeps those listed, and lists no kind left empty', () => {
     const m = rampMenu('algae', false, ['thermal', 'algae', 'balance'])
     expect(m.map((g) => [g.kind, g.options.map((o) => o.id)])).toEqual([['sequential', ['thermal', 'algae']], ['diverging', ['balance']]])
+  })
+})
+
+describe('the palettes that suit a layer (the short list)', () => {
+  it('its own, then the general ones of its kind', () => {
+    expect(rampSuits('thermal')).toEqual(['thermal', 'viridis', 'cividis', 'plasma', 'magma', 'inferno', 'gray'])
+    expect(rampSuits('balance_r')).toEqual(['balance', 'curl', 'delta', 'diff', 'tarn'])
+    expect(rampSuits('viridis')).toEqual(GENERAL_RAMPS.sequential)
+    expect(rampSuits('phase')).toEqual(['phase'])
+  })
+  it('the menu lists only those, its own first, reversed with the switch, and a server\'s only', () => {
+    expect(rampMenu('algae', false, null, 'algae').map((g) => [g.kind, g.options.map((o) => o.id)])).toEqual([['sequential', ['algae', 'viridis', 'cividis', 'plasma', 'magma', 'inferno', 'gray']]])
+    expect(rampMenu('curl', true, null, 'balance')[0].options.map((o) => o.id)).toEqual(['balance_r', 'curl_r', 'delta_r', 'diff_r', 'tarn_r'])
+    expect(rampMenu('dense', false, ['dense', 'viridis', 'oxy'], 'dense')[0].options.map((o) => o.id)).toEqual(['dense', 'viridis'])
+    expect(rampMenu('oxy', false, ['viridis'], 'oxy')[0].options.map((o) => o.id)).toEqual(['viridis'])
+    expect(rampMenu('oxy', false, ['balance'], 'oxy')).toEqual([])
   })
 })

@@ -72,8 +72,10 @@ describe('the palette menu', () => {
     bar.click()
     expect(el.isOpen).toBe(true)
     expect(bar.getAttribute('aria-expanded')).toBe('true')
-    expect($$(el, '.grp').map((g) => g.textContent)).toEqual(['Sequential', 'Diverging', 'Cyclic'])
+    expect($$(el, '.grp').map((g) => g.textContent)).toEqual(['Sequential'])     // the short list: those that suit thermal
     expect($(el, '.opt[aria-selected=true]').dataset.id).toBe('thermal')
+    $(el, '.more').click()                                                        // All palettes: by kind, its own first
+    expect($$(el, '.grp').map((g) => g.textContent)).toEqual(['Sequential', 'Diverging', 'Cyclic'])
     const sent: string[] = []
     el.addEventListener('palettechange', (e) => sent.push((e as CustomEvent<PaletteChangeDetail>).detail.palette))
     $(el, '.opt[data-id=haline]').click()
@@ -90,11 +92,11 @@ describe('the palette menu', () => {
     expect((el.shadowRoot!.activeElement as HTMLElement).dataset.id).toBe('thermal')
     key(menu, 'ArrowDown')
     const next = (el.shadowRoot!.activeElement as HTMLElement).dataset.id
-    expect(next).toBe('haline')                                     // the package's order: thermal, haline, solar, ...
+    expect(next).toBe('viridis')                                    // the short list: thermal, then viridis and its family, gray
     const sent: string[] = []
     el.addEventListener('palettechange', (e) => sent.push((e as CustomEvent<PaletteChangeDetail>).detail.palette))
     key(menu, 'Enter')
-    expect(sent).toEqual(['haline'])
+    expect(sent).toEqual(['viridis'])
     bar.click()
     key(menu, 'Escape')
     expect(el.isOpen).toBe(false)
@@ -129,10 +131,34 @@ describe('the palette menu', () => {
   })
 })
 
+describe('the short list and All palettes', () => {
+  it('lists the palettes that suit the layer, then every one at a press of All palettes, and back', async () => {
+    const el = await make({ defaultPalette: 'thermal', min: 0, max: 1, choose: true })
+    $(el, '.bar').click()
+    const ids = () => $$(el, '.opt').map((o) => o.dataset.id)
+    expect(ids()).toEqual(['', 'thermal', 'viridis', 'cividis', 'plasma', 'magma', 'inferno', 'gray'])
+    expect($(el, '.more')!.textContent).toBe('All palettes')
+    $(el, '.more')!.click()
+    expect(ids()).toContain('algae')
+    expect(ids()).toContain('balance')
+    expect($(el, '.more')!.getAttribute('aria-pressed')).toBe('true')
+    $(el, '.more')!.click()
+    expect(ids()).not.toContain('algae')
+  })
+  it('opens on every palette when the one drawn is not on the short list', async () => {
+    const el = await make({ defaultPalette: 'thermal', palette: 'algae', min: 0, max: 1, choose: true })
+    $(el, '.bar').click()
+    expect($$(el, '.opt').map((o) => o.dataset.id)).toContain('algae')
+    expect($(el, '.more')!.textContent).toBe('Fewer palettes')
+  })
+})
+
 describe('a server\'s palettes (Copernicus Marine\'s tiles)', () => {
   it('the menu offers only those, with no Reversed switch', async () => {
     const el = await make({ palette: 'algae', min: 0, max: 1, choose: true, palettes: ['algae', 'thermal', 'balance'], noReverse: true })
     $(el, '.bar').click()
+    expect($$(el, '.opt').map((o) => o.dataset.id)).toEqual(['algae'])           // the short list: algae; no other that suits it
+    $(el, '.more').click()
     expect($$(el, '.opt').map((o) => o.dataset.id)).toEqual(['thermal', 'algae', 'balance'])
     expect($(el, '.rev')).toBeNull()
   })

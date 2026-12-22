@@ -1,6 +1,7 @@
 // <om-ramp>: the colour scale under a map, one element for the places pages, the Dashboards Map and the Atlas (map 0.5.0,
 // 2026-12-22). the bar runs the width it is given, ticks under its ends (and its middle with ticks=3) carry the values, and
-// with `choose` a click on the bar opens a small menu of this package's palettes (cmocean, viridis, GEBCO; `rampMenu`),
+// with `choose` a click on the bar opens a small menu of this package's palettes (cmocean, viridis's family, GEBCO; `rampMenu`):
+// those that suit the layer first (`rampSuits`), every one under "All palettes",
 // which sends `palettechange` for the host to redraw with. a change of colours fades over 250 ms (none under reduced
 // motion). the rules are rampScale.ts; this file is the DOM. a host that draws a histogram puts it in the `above` slot,
 // and `marker` draws a value's line through it and the bar.
@@ -11,8 +12,8 @@
 // own text says the range); `format` is a property only. colours come from the host's tokens (`--text-muted`, `--border`,
 // `--overlay-bg`, ...) or `--om-ramp-<role>`, else the Ocean Metrics brand values in both themes.
 
-import { rampHex } from './ramps.js'
-import { flipRamp, isReversed, rampGradient, rampLabel, rampMenu, rampNumber, rampTicks, rampWords, type RampTick } from './rampScale.js'
+import { parseRamp, rampHex } from './ramps.js'
+import { flipRamp, isReversed, rampGradient, rampLabel, rampMenu, rampNumber, rampSuits, rampTicks, rampWords, type RampTick } from './rampScale.js'
 
 /** role -> [the host's tokens, in order; light value; dark value] */
 const TOKENS: Record<string, [string[], string, string]> = {
@@ -58,7 +59,8 @@ const STYLE = `
 .head strong{font-weight:600}
 .rev{all:unset;cursor:pointer;font-size:12px;padding:2px 8px;border-radius:999px;box-shadow:inset 0 0 0 1px var(--_edge)}
 .rev[aria-pressed=true]{background:var(--_tint);font-weight:600}
-.rev:focus-visible{outline:2px solid var(--_focus);outline-offset:1px}
+.rev:focus-visible,.more:focus-visible{outline:2px solid var(--_focus);outline-offset:1px}
+.more{all:unset;display:block;cursor:pointer;margin:6px 4px 2px;font-size:12px;color:var(--_strong);text-decoration:underline;text-underline-offset:2px}
 .grp{margin:6px 4px 2px;color:var(--_ink);font-size:11.5px;text-transform:uppercase;letter-spacing:.04em}
 .opt{display:flex;align-items:center;gap:8px;padding:4px;border-radius:5px;cursor:pointer;outline:none}
 .opt:hover,.opt:focus-visible{background:var(--_tint)}
@@ -104,6 +106,8 @@ export class OmRamp extends Base {
   #drawn = ''
   #queued = false
   #reversed = false
+  /** the menu lists every palette, not only those that suit the layer */
+  #all = false
   #outside = (e: Event) => { if (!e.composedPath().includes(this)) this.close() }
   #away = () => this.close()
 
@@ -241,6 +245,9 @@ export class OmRamp extends Base {
   open() {
     if (!this.choose || this.isOpen) return
     this.#reversed = !this.noReverse && isReversed(this.palette || this.defaultPalette)
+    // the short list, unless the palette drawn is not on it
+    const own = this.defaultPalette || this.palette
+    this.#all = !!this.palette && !rampSuits(own).includes(parseRamp(this.palette).base)
     this.#fillMenu()
     this.#menu.hidden = false
     // in the top layer where the browser has it, so no ancestor's overflow or transform clips or moves the menu
@@ -287,13 +294,16 @@ export class OmRamp extends Base {
     const opt = (id: string, label: string, css: string, selected: boolean) =>
       `<div class="opt" role="option" tabindex="-1" data-id="${esc(id)}" aria-selected="${selected}"><span class="sw" style="background:${esc(css)}"></span><span>${esc(label)}</span></div>`
     const only = this.palettes.length ? this.palettes : null
-    const groups = rampMenu(cur || def, this.#reversed, only)
+    const suits = def || cur || null
+    const groups = rampMenu(cur || def, this.#reversed, only, this.#all ? null : suits)
+    const more = suits ? rampMenu(cur || def, this.#reversed, only).reduce((n, g) => n + g.options.length, 0) > rampMenu(cur || def, this.#reversed, only, suits).reduce((n, g) => n + g.options.length, 0) : false
     let html = `<div class="head"><strong>Palette</strong>${this.noReverse ? '' : `<button class="rev" type="button" aria-pressed="${this.#reversed}">Reversed</button>`}</div>`
     if (def) html += opt('', `The layer’s own (${rampLabel(def)})`, rampGradient(rampHex(def)), !cur)
     for (const g of groups) {
       html += `<div class="grp" role="presentation">${g.label}</div>`
       html += g.options.map((o) => opt(o.id, o.label, o.css, o.id === cur)).join('')
     }
+    if (more) html += `<button class="more" type="button" aria-pressed="${this.#all}">${this.#all ? 'Fewer palettes' : 'All palettes'}</button>`
     this.#menu.innerHTML = html
     this.#menu.setAttribute('aria-label', 'Palette')
   }
@@ -317,9 +327,17 @@ export class OmRamp extends Base {
     this.#menu.querySelector<HTMLElement>('.rev')?.focus()
   }
 
+  /** "All palettes" / "Fewer palettes": the menu lists every palette, or those that suit the layer */
+  #widen() {
+    this.#all = !this.#all
+    this.#fillMenu()
+    this.#menu.querySelector<HTMLElement>('.more')?.focus()
+  }
+
   #menuClick(e: MouseEvent) {
     const t = e.target as HTMLElement
     if (t.closest('.rev')) { this.#flip(); return }
+    if (t.closest('.more')) { this.#widen(); return }
     const o = t.closest<HTMLElement>('.opt')
     if (o) this.#pick(o.dataset.id ?? '')
   }
@@ -337,6 +355,7 @@ export class OmRamp extends Base {
       case 'End': go(opts.length - 1); break
       case 'Enter': case ' ':
         if ((this.#root.activeElement as HTMLElement)?.classList.contains('rev')) { e.preventDefault(); this.#flip() }
+        else if ((this.#root.activeElement as HTMLElement)?.classList.contains('more')) { e.preventDefault(); this.#widen() }
         else if (i >= 0) { e.preventDefault(); this.#pick(opts[i].dataset.id ?? '') }
         break
     }

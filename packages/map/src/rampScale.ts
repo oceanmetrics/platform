@@ -1,6 +1,6 @@
 // the rules of the colour scale under a map (<om-ramp>, rampElement.ts), shared by the places pages, the Dashboards Map and
 // the Atlas so a scale reads the same in each (map 0.5.0, 2026-12-22): one number format for its ends, the ticks, and the
-// palettes a reader may switch to, which are this package's own (`RAMPS`: cmocean, viridis, GEBCO). no DOM here
+// palettes a reader may switch to, which are this package's own (`RAMPS`: cmocean, viridis's family, GEBCO). no DOM here
 
 import { parseRamp, RAMPS, rampHex, type RampKind } from './ramps.js'
 
@@ -59,12 +59,37 @@ export interface RampGroup { kind: RampKind; label: string; options: RampOption[
 const GROUP_LABEL: Record<RampKind, string> = { sequential: 'Sequential', diverging: 'Diverging', cyclic: 'Cyclic' }
 
 /**
+ * the palettes made for any data of a kind: perceptually uniform and tied to no variable (cmocean's thermal is for
+ * temperature, algae for chlorophyll; viridis and its family, gray, and the diverging ones are for any). topo is for
+ * elevation, so it is not among them
+ */
+export const GENERAL_RAMPS: Readonly<Record<RampKind, readonly string[]>> = {
+  sequential: ['viridis', 'cividis', 'plasma', 'magma', 'inferno', 'gray'],
+  diverging: ['balance', 'curl', 'delta', 'diff', 'tarn'],
+  cyclic: ['phase'],
+}
+
+/** the palettes that suit a layer whose own palette is `own` (its variable's, `defaultRampFor`): that one, then the
+ * general ones of its kind; a temperature offers thermal and viridis's family, an anomaly the diverging ones */
+export function rampSuits(own: string | null | undefined): string[] {
+  const { base } = parseRamp(own)
+  return [...new Set([base, ...GENERAL_RAMPS[RAMPS[base]?.kind ?? 'sequential']])]
+}
+
+/**
  * the palettes of the menu, by kind, the kind of the palette drawn first (an anomaly's diverging ramp offers the diverging
  * ones before the rest). `reversed` gives each palette's reverse ("_r"); a cyclic palette has none. the class palette
  * (`spectral`) is for classes, not a scale, and is left out. `only` keeps the palettes a server draws (Copernicus Marine's
- * tiles: `CMEMS_PALETTES`); a kind left with none is not listed
+ * tiles: `CMEMS_PALETTES`); a kind left with none is not listed. `suits` (the layer's own palette) keeps only those that suit
+ * the layer (`rampSuits`), its own first: the menu's short list, before "All palettes"
  */
-export function rampMenu(current: string | null | undefined, reversed = false, only?: readonly string[] | null): RampGroup[] {
+export function rampMenu(current: string | null | undefined, reversed = false, only?: readonly string[] | null, suits?: string | null): RampGroup[] {
+  const rev = (id: string, kind: RampKind) => (reversed && kind !== 'cyclic' ? `${id}_r` : id)
+  if (suits) {
+    const kind = rampKindOf(suits)
+    const ids = rampSuits(suits).filter((id) => id !== 'spectral' && (!only || only.includes(id)))
+    return ids.length ? [{ kind, label: GROUP_LABEL[kind], options: ids.map((id) => rev(id, kind)).map((id) => ({ id, label: rampLabel(id), css: rampGradient(rampHex(id)) })) }] : []
+  }
   const first = rampKindOf(current)
   const kinds: RampKind[] = [first, ...(['sequential', 'diverging', 'cyclic'] as RampKind[]).filter((k) => k !== first)]
   return kinds.map((kind) => ({
@@ -72,7 +97,7 @@ export function rampMenu(current: string | null | undefined, reversed = false, o
     label: GROUP_LABEL[kind],
     options: Object.entries(RAMPS)
       .filter(([id, r]) => r.kind === kind && id !== 'spectral' && (!only || only.includes(id)))
-      .map(([id]) => (reversed && kind !== 'cyclic' ? `${id}_r` : id))
+      .map(([id]) => rev(id, kind))
       .map((id) => ({ id, label: rampLabel(id), css: rampGradient(rampHex(id)) })),
   })).filter((g) => g.options.length)
 }

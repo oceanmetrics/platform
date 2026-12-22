@@ -139,6 +139,9 @@ describe('the cmems slot', () => {
     await tick(); await tick()
     expect(sources.get(CMEMS_SOURCE)!.tiles[0]).toContain('STYLE=cmap%3Abalance')
     expect(asked.filter(u => u.includes('GetLegend')).at(-1)).toContain('STYLE=cmap%3Abalance')
+    s.setRamp('balance_r')                                            // reversed: the style's `inverse`
+    expect(sources.get(CMEMS_SOURCE)!.tiles[0]).toContain('STYLE=cmap%3Abalance%2Cinverse')
+    expect(s.ramp()).toBe('balance_r')
     s.setRamp('deep')                                                 // Copernicus Marine draws it in its own palette
     expect(sources.get(CMEMS_SOURCE)!.tiles[0]).toContain('STYLE=cmap%3Aalgae')
     expect(s.ramp()).toBe('algae')

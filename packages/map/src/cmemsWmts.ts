@@ -7,18 +7,34 @@
 export const WMTS_URL = 'https://wmts.marine.copernicus.eu/teroWmts'
 
 /**
- * the palettes Copernicus Marine draws its tiles in (STYLE=cmap:<id>), of this package's (ramps.ts): each drew a tile other
- * than the default's on 2026-12-22 (GLOBAL_MULTIYEAR_PHY_001_030 thetao, z 3). oxy, deep, turbid, rain, topo, curl, diff,
- * tarn and GEBCO fell back to the layer's own palette, and no reversed form (`_r`, `inverted:true`, `reverse:true`) drew
+ * the palettes Copernicus Marine draws its tiles in (STYLE=cmap:<id>), of this package's (ramps.ts), each one reversed too
+ * (`<id>_r` is the style's `inverse` option). checked on 2026-12-22 against a live tile and the GetLegend answer
+ * (GLOBAL_MULTIYEAR_PHY_001_030 thetao): these 19 each drew their own (its legend's `cmapName`); oxy, deep, turbid, rain, topo,
+ * curl, diff, tarn and GEBCO came back as the server's `thermal`, so they are not offered (nor jet and rainbow, which it draws:
+ * they are not perceptually uniform, and this package has neither). No stepped option was found (`nbins`, `steps`, `levels`…). `inverse` turned the legend's
+ * colour map and the tile round; `_r`, `inverted`, `reverse` and `-thermal` did nothing
  */
-export const CMEMS_PALETTES: readonly string[] = ['viridis', 'thermal', 'haline', 'solar', 'ice', 'gray', 'dense', 'algae', 'matter', 'speed', 'amp', 'tempo', 'phase', 'balance', 'delta']
+export const CMEMS_PALETTES: readonly string[] = ['viridis', 'cividis', 'plasma', 'magma', 'inferno', 'thermal', 'haline', 'solar', 'ice', 'gray', 'dense', 'algae', 'matter', 'speed', 'amp', 'tempo', 'phase', 'balance', 'delta']
 
-/** the layer's style, or the palette asked when Copernicus Marine draws it (`cmap:haline`) */
-export const styleFor = (layer: Pick<WmtsLayer, 'style'>, palette: string | null | undefined): string =>
-  palette && CMEMS_PALETTES.includes(palette) ? `cmap:${palette}` : layer.style
+/** whether Copernicus Marine draws a palette id (`haline`, `balance_r`) */
+export const cmemsDraws = (palette: string | null | undefined): boolean => !!palette && CMEMS_PALETTES.includes(palette.replace(/_r$/, ''))
 
-/** the palette a style names (`cmap:algae` -> algae), '' for another */
-export const paletteOf = (style: string): string => /^cmap:([a-z_]+)$/i.exec(style)?.[1] ?? ''
+/**
+ * the layer's style with the palette asked in place of its own (`cmap:haline`, `cmap:balance,inverse`), its other options
+ * kept (a range, a log scale); a palette the server does not draw, or none: the layer's own style
+ */
+export function styleFor(layer: Pick<WmtsLayer, 'style'>, palette: string | null | undefined): string {
+  if (!palette || !cmemsDraws(palette)) return layer.style
+  const rest = layer.style.split(',').filter((p) => p && !/^cmap:/i.test(p) && p !== 'inverse')
+  return [`cmap:${palette.replace(/_r$/, '')}`, ...rest, ...(palette.endsWith('_r') ? ['inverse'] : [])].join(',')
+}
+
+/** the palette a style draws (`cmap:algae` -> algae, `cmap:balance,inverse` -> balance_r), '' for none */
+export function paletteOf(style: string): string {
+  const parts = style.split(',')
+  const base = /^cmap:([a-z0-9_]+)$/i.exec(parts[0] ?? '')?.[1] ?? ''
+  return base && parts.includes('inverse') ? `${base}_r` : base
+}
 export const WMTS_HOST = 'wmts.marine.copernicus.eu'
 
 /** one layer of the capabilities: `<product>/<dataset with version>/<variable>` */

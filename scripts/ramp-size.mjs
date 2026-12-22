@@ -6,7 +6,7 @@ import { join } from 'node:path'
 import { gzipSync } from 'node:zlib'
 import { build } from 'rolldown'
 
-// bytes, gzip. measured on 2026-12-22 at 0.5.0: 6,924 (about 16.8 kB minified; the palettes are about half); set at about 1.4
+// bytes, gzip. measured on 2026-12-22 at 0.5.0: 7,507 (about 18 kB minified; the palettes are about half); set at about 1.4
 // times the bundle, rounded up (packages/map/README.md "Size")
 export const RAMP_BUNDLE_BUDGET = 9_500
 

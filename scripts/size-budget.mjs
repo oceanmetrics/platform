@@ -50,7 +50,9 @@ const ROOT = new URL('../packages/', import.meta.url).pathname
 // define 14_608, map 2_788), budgets unchanged.
 // metric-card: 8_623 on 2026-12-21 (0.1.0: the element, its stylesheet, the theme file, the glyphs and the rules; the catalog and
 // status packages are dependencies and not counted), so 12_000; what a page fetches is the bundled line below.
-const BUDGET = { places: 18_000, status: 12_000, map: 48_000, catalog: 15_000, engine: 40_000, nav: 12_000, timebar: 30_000, 'places-ui': 36_000, 'metric-card': 12_000 }
+// map 0.5.0: 48_077 on 2026-12-22 (plasma, magma, inferno and cividis as data, about 330 B, and the Copernicus palette rules;
+// `./ramp` and `./cmems` on lines of their own), so 50_000.
+const BUDGET = { places: 18_000, status: 12_000, map: 50_000, catalog: 15_000, engine: 40_000, nav: 12_000, timebar: 30_000, 'places-ui': 36_000, 'metric-card': 12_000 }
 
 // files a browser never loads, left out of a package's measure: catalog's validator (ajv) and CLI are Node only,
 // reached through the @oceanmetrics/catalog/validate subpath and the om-catalog bin, never from the package index;

@@ -1,5 +1,6 @@
 // colour ramps as data: a typed port of CalCOFI explore `src/ramps.ts` (eleven stops each, interpolated in RGB) plus
 // erddap-places' class palette. cmocean 0.3.2 (Thyng et al. 2016, MIT) via the R package; viridis from viridisLite;
+// plasma, magma, inferno and cividis from viridisLite 0.4 (`viridisLite::plasma(11)`: Copernicus Marine's tiles draw them too);
 // GEBCO from oce::oceColorsGebco(); ColorBrewer Spectral (Cynthia Brewer, Apache 2.0) for classes, as seascapeR draws
 // them. A ramp id ending in "_r" is the same ramp reversed; an unknown id is viridis. The same ramp colours a grid slice,
 // a COG and the hexagons, so a layer looks the same whichever provider draws it.
@@ -13,6 +14,10 @@ const c = (label: string, kind: RampKind, s: string): Ramp => ({ label, family: 
 
 export const RAMPS: Readonly<Record<string, Ramp>> = {
   viridis: { label: 'viridis', family: 'viridis', kind: 'sequential', stops: '#440154,#482576,#414487,#35608D,#2A788E,#21908C,#22A884,#43BF71,#7AD151,#BBDF27,#FDE725'.split(',') },
+  cividis: { label: 'cividis', family: 'viridis', kind: 'sequential', stops: '#00204D,#00326F,#31446B,#4E576C,#666970,#7C7B78,#958F78,#B0A473,#CBBA69,#E7D159,#FFEA46'.split(',') },
+  plasma: { label: 'plasma', family: 'viridis', kind: 'sequential', stops: '#0D0887,#42049E,#6A00A8,#900DA4,#B12A90,#CC4678,#E16462,#F1844B,#FCA636,#FCCE25,#F0F921'.split(',') },
+  magma: { label: 'magma', family: 'viridis', kind: 'sequential', stops: '#000004,#150E37,#3B0F70,#641A80,#8C2981,#B63679,#DE4968,#F76F5C,#FE9F6D,#FECE91,#FCFDBF'.split(',') },
+  inferno: { label: 'inferno', family: 'viridis', kind: 'sequential', stops: '#000004,#170C3A,#420A68,#6B186E,#932667,#BB3754,#DD513A,#F3771A,#FCA50A,#F6D645,#FCFFA4'.split(',') },
   thermal: c('thermal', 'sequential', '#042333,#0F326B,#40349F,#684396,#8B538D,#B05F82,#D66C6B,#F2814D,#FCA63C,#F7CF45,#E8FA5B'),
   haline: c('haline', 'sequential', '#2A186C,#2828A2,#0D4E96,#18668C,#2D7C89,#3B9287,#4AAA81,#64C072,#94D35D,#CFE06C,#FDEF9A'),
   solar: c('solar', 'sequential', '#331418,#531E22,#732724,#8F341E,#A54A17,#B66313,#C47F15,#CF9B1D,#D8BA2A,#DEDA39,#E1FD4B'),

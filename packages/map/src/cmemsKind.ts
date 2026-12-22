@@ -14,7 +14,7 @@ import {
 } from './cmemsLayer.js'
 import type { MonthPick } from './cmemsLayer.js'
 import { unitText } from './cmemsUnits.js'
-import { capabilitiesUrl, CMEMS_MISSING, CMEMS_PALETTES, cmemsProblem, exceptionText, featureInfoUrl, featureValue, layersOf, legendRamp, legendUrl, paletteOf, styleFor, tileTemplate, WMTS_HOST } from './cmemsWmts.js'
+import { capabilitiesUrl, CMEMS_MISSING, CMEMS_PALETTES, cmemsDraws, cmemsProblem, exceptionText, featureInfoUrl, featureValue, layersOf, legendRamp, legendUrl, paletteOf, styleFor, tileTemplate, WMTS_HOST } from './cmemsWmts.js'
 import type { WmtsLayer } from './cmemsWmts.js'
 import type { LayerSlot, SlotFactory, SlotOptions } from './slot.js'
 
@@ -23,13 +23,13 @@ export type CmemsUpdate = string | null | { t?: string | null; depth?: number | 
 
 /** a cmems slot with what an app adds to its legend */
 export interface CmemsSlot extends LayerSlot {
-  /** tiles drawn by the server: no slice, no compare; a palette only of those it draws (`palettes`, map 0.5.0) */
+  /** tiles drawn by the server: no slice, no compare; a palette of those it draws, or one reversed (`palettes`, map 0.5.0) */
   serverDrawn: true
-  /** the palettes the server draws (`CMEMS_PALETTES`), none reversed */
+  /** the palettes the server draws (`CMEMS_PALETTES`), each also reversed (`<id>_r`: the style's `inverse`) */
   palettes: readonly string[]
   /** the palette drawn: the one asked (`opts.palette`, `setRamp`), else the layer's own style's (`algae`) */
   ramp(): string
-  /** draws the tiles and the legend in another of `palettes`; null or one it does not draw: the layer's own */
+  /** draws the tiles and the legend in another of `palettes`, or one reversed; null or one it does not draw: the layer's own */
   setRamp(id: string | null): void
   update(arg: CmemsUpdate): void
   /** the dataset and month drawn for the period asked, and whether it was moved into the record (null before mount) */
@@ -103,7 +103,7 @@ export async function cmemsSlot(spec: { id: string; variable: string | null }, o
   // the colours of each layer drawn, from its GetLegend (null when it did not answer: the range is then the capabilities')
   // and of each palette asked: the legend is the server's own for the style drawn
   const ramps = new Map<string, Promise<ReturnType<typeof legendRamp>>>()
-  let palette: string | null = opts.palette && CMEMS_PALETTES.includes(opts.palette) ? opts.palette : null
+  let palette: string | null = cmemsDraws(opts.palette) ? opts.palette! : null
   const styled = (l: WmtsLayer): WmtsLayer => ({ ...l, style: styleFor(l, palette) })
   const rampOf = (l: WmtsLayer) => {
     const s = styled(l), key = `${s.id}|${s.style}`
@@ -159,7 +159,7 @@ export async function cmemsSlot(spec: { id: string; variable: string | null }, o
     palettes: CMEMS_PALETTES,
     ramp: () => palette ?? paletteOf(layerNow()?.style ?? layers[0]?.style ?? ''),
     setRamp(id) {
-      const next = id && CMEMS_PALETTES.includes(id) ? id : null
+      const next = cmemsDraws(id) ? id : null
       if (next === palette) return
       palette = next
       choose(tNow)

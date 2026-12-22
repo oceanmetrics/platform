@@ -7,18 +7,24 @@
   the Atlas a 280px bar with labels but no ticks, each with its own number format. The element's bar runs the width it is
   given, with ticks under its ends (or ends and middle) carrying the low value and the high value with the units, in one
   format (`rampNumber`: 0 decimals from 100, 1 from 10, else 2, two significant digits under 0.01, never "-0").
-- **A click on the scale changes the palette.** With `choose`, the bar opens a small menu of this package's palettes
-  (22 cmocean ramps, viridis, GEBCO), by kind with the kind drawn first, each with its swatch, and a **Reversed** switch
-  that turns the palette drawn round. A choice sends `palettechange`; the new colours fade in over 250 ms. Keyboard:
+- **A click on the scale changes the palette.** With `choose`, the bar opens a small menu, each palette with its swatch.
+  It first lists the palettes that suit the layer (`rampSuits`): its own (the variable's, `defaultRampFor`), then the
+  general ones of its kind (`GENERAL_RAMPS`: viridis, cividis, plasma, magma, inferno and gray for a magnitude; balance,
+  curl, delta, diff and tarn for an anomaly). **All palettes** lists the rest by kind. A **Reversed** switch turns the
+  palette drawn round. A choice sends `palettechange`; the new colours fade in over 250 ms. Keyboard:
   Down arrow opens, arrows move, Enter chooses, Escape closes back to the bar. The menu is in the top layer (Popover API).
 - **Copernicus Marine's tiles take a palette too.** `cmemsSlot(spec, { palette })` and `CmemsSlot.setRamp(id)` draw the
-  tiles and read the legend in `STYLE=cmap:<id>`, for the 15 palettes its server draws (`CMEMS_PALETTES`, `slot.palettes`,
-  each checked against a live tile); another, or null, is the layer's own; `slot.ramp()` names the one drawn. No reversed
-  form draws, so `<om-ramp>` takes `palettes` (the menu offers only those) and `no-reverse`. `SERVER_DRAWN_LINE` now
-  names Compare and Difference only.
+  tiles and read the legend in `STYLE=cmap:<id>`, for the 19 palettes its server draws (`CMEMS_PALETTES`, `slot.palettes`,
+  each checked against a live tile and its legend), reversed by the style's `inverse` option (`balance_r` is
+  `cmap:balance,inverse`; `styleFor` keeps the style's other options). Another palette, or null, is the layer's own, and
+  `slot.ramp()` names the one drawn. `<om-ramp>` takes `palettes`, so the menu offers only those, and `no-reverse` for a
+  server that cannot reverse. `SERVER_DRAWN_LINE` now names Compare and Difference only.
+- **Four more palettes**: plasma, magma, inferno and cividis (viridisLite 0.4, eleven stops). They are perceptually
+  uniform, and Copernicus Marine draws them too.
 - `marker` and the `above` slot carry the Atlas's clicked value and histogram. Rules: `rampNumber`, `rampTicks`,
   `rampWords`, `rampGradient`, `rampMenu`, `rampLabel`, `rampKindOf`, `flipRamp`, `isReversed`. Tests for each rule and
-  the element in a DOM (happy-dom). The entry is 6,924 B gzip bundled (budget 9,500); `map/cmems` 7,723 B (budget 11,000), on its own size line.
+  the element in a DOM (happy-dom). The entry is 7,507 B gzip bundled (budget 9,500); `map/cmems` 7,844 B (budget 11,000); the package 48,077 B, its budget
+  raised to 50,000 B (the four palettes as data), on its own size line.
 
 ## 0.4.3 (2026-12-22)
 
