@@ -1,5 +1,58 @@
 # Changelog
 
+## 0.7.0 (2026-12-22)
+
+The data layer under a map, the same rules in every app. The places page's rules for its "Layer under the map" control
+(the menu, what fits a place, the period control, the legend line, where the data is, a layer added from a URL and the
+words of a clicked cell) move here with their tests and their words, so the Atlas offers the same layers the same way;
+the Dashboards Map's swipe moves here too, made general, with a sync for two maps side by side. Nothing is removed.
+
+- New subpath **`@oceanmetrics/map/layers`** (not in the index; no dependency, no side effect), five modules a host's
+  bundler can place apart:
+  - `layersData.ts`, the gazetteer's ERDDAP grids: `erddapEntries`, `erddapCollectionUrl(id, root)`, `toErddapLayer`,
+    `layerTitle`, `producersOf`, `hostOf`, and `loadErddapLayer(root, id, fetch)` / `loadErddapLayers(root, fetch)`
+    (read once a page, under the STAC root the app names); the key (`gridKeyParts`, `isAuxVariable`); the cell budget
+    (`MAX_LOBE_CELLS`, `MAX_SLICE_CELLS`, `boxCells`, `overBudget`, `axisSteps`); the period (`stepDate`, `stepKind`,
+    `periodOf`, `periodLabel`, `stepLabel`); the loading words (`stageLine`); the title and credit (`gridTitle`,
+    `gridCredit`, `gridVia`, `unitLabel`); a server that drops requests (`withRetries`, `problemText`, `datasetMissing`,
+    `saysDatasetMissing`, `MISSING_DATASET`); `boxesMeet` and type `Box`.
+  - `layersLink.ts`, the link keys: `parseLayerParam` (`layer=`), `parsePeriod` (`t=`), `parseSrc` and `SRC_PARAM`
+    (`src=`), `parsePal` and `PAL_PARAM` (`pal=`), `parseDepth` and `LEVEL_PARAM` (`lvl=`).
+  - `layersMenu.ts`, the control: `layerChoices`, `variableLabel`, `fits`, `hiddenCount` (a place's fit is a parameter,
+    `PlaceFit`: its box, the variables with no value there, the measured bands), `gridBands`, `gridExtentsUrl(root)`,
+    `readGridBands(url, fetch)`, `controlValue`, `atLabel`, `legendLine`, `sourceLinks`, and `LAYER_RULES` (the rules
+    `layersPaste` is handed).
+  - `layersPaste.ts`, a layer added from a URL: `readPaste(text, rules, cmems, reader)`, `readingLine`, `layerSrc`,
+    `loadUrlLayer`, `toUrlLayer`, `urlChoices`, `urlNote`, `urlQuery`, `NO_PRODUCT`; its depth (`levelAt`, `atLevel`,
+    `levelDepth`, `levelLabel`, `levelChoices`, `levelValue`, `depthChoices`); `erddapReader({ readErddapDataset,
+    jsonpFetch, patientFetch })` makes the live reader from `@oceanmetrics/engine`'s three functions (map does not depend
+    on the engine). It imports none of the other four at run time: the rules come in as `LayerRules`.
+  - `layersCell.ts`, a clicked cell: `cellWords`, `cellNumber`, `latLonText`, `shareText`, `tileCellLines`.
+  - The barrel also re-exports `parseLayerUrl` and `LAYER_URL_HINT`.
+- New in **`@oceanmetrics/map/cmems`** (`cmemsControl.ts`), what a control needs of a Copernicus Marine layer: `capsFetch`
+  (one capabilities read a product for the page) and `pageCapsFetch` (the page's one, made on first use), `cmemsSpec`,
+  `ensureCmemsProduct` (a product read once a page and registered), `cmemsProductMenu` (its layers as choices carrying
+  `src`), `cmemsInfo` and `cmemsSpan` (the months or days and depths a layer holds), `depthKey`, `depthValue`,
+  `depthLabel`, `cmemsMenu`, `cmemsHidden`, `withoutReplaced`, `cmemsSources`, type `CmemsInfo`.
+- New subpath **`@oceanmetrics/map/compare`** (not in the index; no dependency, no side effect), two views of a map
+  compared, now that two apps compare:
+  - the swipe, moved from the Dashboards Map (its `compare.ts` geometry and keys and `swipeLayers.ts`, cases and words
+    unchanged): `clampSwipe`, `swipeX`, `swipeAt`, `scissorBox`, `keySwipe`, `SWIPE_MIN`, `SWIPE_MAX`, the handle's words
+    (`swipeLabel`, `swipePercent`, `swipeValueText`), and `placeSwipePairs` (its two-slot form);
+  - made general, two sets of layer ids instead of two grid slots: `swipeScissor(prefix, fraction)` makes the scissor
+    layers and places a pair around each run of a side's layers (`place(map, { left, right })`, `set(fraction, map)`,
+    `remove(map)`, `ids`); `swipeRuns` finds the runs; a layer of neither side (boundaries, labels) is drawn whole;
+    `isSwipeLayer` names its layers. One map, never a second canvas, never a `setFilter` per frame;
+  - side by side: `syncMaps(a, b, ...)` keeps maps in step (centre, zoom, bearing, pitch on `move`; one flag, so no
+    echo), returning the function that stops it; `cameraOf`, `sameCamera`, `SIDE_BY_SIDE_MIN_WIDTH` (900) and
+    `sideBySideFits`.
+- Renamed on the way, words unchanged: the places page's `spanOf`, `ensureProduct`, `productMenu`, `productOf` are
+  `cmemsSpan`, `ensureCmemsProduct`, `cmemsProductMenu` and the existing `cmemsProductOf`; `readGridBands` takes the url
+  first; the gazetteer root is a parameter where the page defaulted to its own.
+- Size: `map/compare` 1 436 B bundled (budget 2 200 B, its own line); `map/layers` 7 360 B bundled (budget 10 500 B, its own line; in the places page's split 1 853 B first, the rest
+  in the control's, the paste form's and the map's chunks); `map/cmems` 10 520 B (9 602 B at 0.6.0, budget 11 000 B
+  unchanged); the `map` line 50 018 B, unchanged.
+
 ## 0.6.0 (2026-12-22)
 
 - **A layer from a URL.** `parseLayerUrl(text)` (root entry) reads what a person pastes: an ERDDAP griddap, info, WMS,

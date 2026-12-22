@@ -11,6 +11,8 @@ import { METRIC_CARD_BUNDLE_BUDGET, measureMetricCard } from './metric-card-size
 import { CMEMS_BUNDLE_BUDGET, CMEMS_FILES, CMEMS_NODE_ONLY, measureCmems } from './cmems-size.mjs'
 import { CMEMS_ARCO_BUNDLE_BUDGET, CMEMS_ARCO_FILES, measureCmemsArco } from './cmems-arco-size.mjs'
 import { RAMP_BUNDLE_BUDGET, RAMP_FILES, measureRamp } from './ramp-size.mjs'
+import { LAYERS_BUNDLE_BUDGET, LAYERS_FILES, measureLayers } from './layers-size.mjs'
+import { COMPARE_BUNDLE_BUDGET, COMPARE_FILES, measureCompare } from './compare-size.mjs'
 import { PLACES_STYLE_BUNDLE_BUDGET, PLACES_STYLE_FILES, measurePlacesStyle } from './places-style-size.mjs'
 
 const ROOT = new URL('../packages/', import.meta.url).pathname
@@ -58,16 +60,20 @@ const ROOT = new URL('../packages/', import.meta.url).pathname
 // map 0.6.0: 50_018 on 2026-12-22: layerUrl.ts (parseLayerUrl, what a person pastes for a layer: 2_232 of dist with its
 // comments, 1_324 minified and gzipped, tree-shaken from an app that does not import it), so 53_000 (map README "Size").
 // engine 0.4.0: 39_621 on 2026-12-22 (erddapInfo.js and jsonp.js, the run-time ERDDAP reader), budget unchanged, 379 B left.
+// map 0.7.0: the data layer's rules moved from the places site land on lines of their own: `./layers` (below) and
+// cmemsControl.js in `./cmems`; the swipe moved from the Dashboards Map and the side-by-side sync are `./compare` (below);
+// the map line is unchanged by them, budget unchanged.
+// places 0.8.2: its map peer range widened to ^0.7.0, no code, budget unchanged.
 const BUDGET = { places: 18_000, status: 12_000, map: 53_000, catalog: 15_000, engine: 40_000, nav: 12_000, timebar: 30_000, 'places-ui': 36_000, 'metric-card': 12_000 }
 
 // files a browser never loads, left out of a package's measure: catalog's validator (ajv) and CLI are Node only,
 // reached through the @oceanmetrics/catalog/validate subpath and the om-catalog bin, never from the package index;
 // map's cmemsBuild.js is the generator of its catalog (scripts/cmems-catalog.mjs)
 const NODE_ONLY = { catalog: /^(validate|cli)[^/]*\.js$/, map: CMEMS_NODE_ONLY }
-// files of a subpath measured on its own line below, left out of the package's: map's `./cmems` (0.4.0) and `./ramp`
-// (0.5.0), engine's `./cmems-arco` (0.3.0), nav's `./suggest` (0.5.0) and places' `./style` (0.8.0), never imported by the
-// package index
-const OWN_LINE = { map: { test: (f) => CMEMS_FILES.test(f) || RAMP_FILES.test(f) }, engine: CMEMS_ARCO_FILES, nav: SUGGEST_FILES, places: PLACES_STYLE_FILES }
+// files of a subpath measured on its own line below, left out of the package's: map's `./cmems` (0.4.0), `./ramp` (0.5.0),
+// `./layers` and `./compare` (0.7.0), engine's `./cmems-arco` (0.3.0), nav's `./suggest` (0.5.0) and places' `./style` (0.8.0), never
+// imported by the package index
+const OWN_LINE = { map: { test: (f) => CMEMS_FILES.test(f) || RAMP_FILES.test(f) || LAYERS_FILES.test(f) || COMPARE_FILES.test(f) }, engine: CMEMS_ARCO_FILES, nav: SUGGEST_FILES, places: PLACES_STYLE_FILES }
 
 const jsFiles = dir => readdirSync(dir, { withFileTypes: true }).flatMap(e =>
   e.isDirectory() ? jsFiles(join(dir, e.name)) : e.name.endsWith('.js') ? [join(dir, e.name)] : [])
@@ -101,6 +107,19 @@ const rp = await measureRamp()
 const rpok = rp.gzip <= RAMP_BUNDLE_BUDGET
 over ||= !rpok
 console.log(`${rpok ? 'ok  ' : 'OVER'} ${'map/ramp'.padEnd(8)} ${String(rp.gzip).padStart(6)} B gzip (budget ${RAMP_BUNDLE_BUDGET} B, the entry bundled and minified; its ${rp.files} dist files ${rp.distGzip} B, left out of the map line)`)
+
+// the data layer's rules, bundled (src/layers.ts alone, minified): what an app fetches for `@oceanmetrics/map/layers` when it
+// takes every part at once (a host that splits them pays each part where it is used: packages/map/README.md "Size")
+const ly = await measureLayers()
+const lyok = ly.gzip <= LAYERS_BUNDLE_BUDGET
+over ||= !lyok
+console.log(`${lyok ? 'ok  ' : 'OVER'} ${'map/layers'.padEnd(8)} ${String(ly.gzip).padStart(6)} B gzip (budget ${LAYERS_BUNDLE_BUDGET} B, the entry bundled and minified; its ${ly.files} dist files ${ly.distGzip} B, left out of the map line)`)
+
+// two views compared, bundled (src/compare.ts alone, minified): what an app fetches for `@oceanmetrics/map/compare`
+const co = await measureCompare()
+const cook = co.gzip <= COMPARE_BUNDLE_BUDGET
+over ||= !cook
+console.log(`${cook ? 'ok  ' : 'OVER'} ${'map/compare'.padEnd(8)} ${String(co.gzip).padStart(6)} B gzip (budget ${COMPARE_BUNDLE_BUDGET} B, the entry bundled and minified; its dist file ${co.distGzip} B, left out of the map line)`)
 
 // a places layer's style, bundled (src/style.ts alone, minified, with the ramps it reads from map): what an app fetches for
 // `@oceanmetrics/places/style`
