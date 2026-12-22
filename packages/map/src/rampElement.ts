@@ -69,10 +69,10 @@ const STYLE = `
 @media (prefers-reduced-motion:reduce){.fill.b.go,.menu{transition:none}}
 `
 
-const PROPS = ['colors', 'min', 'max', 'units', 'ticks', 'format', 'palette', 'defaultPalette', 'choose', 'marker', 'markerLabel', 'label', 'quiet'] as const
+const PROPS = ['colors', 'min', 'max', 'units', 'ticks', 'format', 'palette', 'defaultPalette', 'palettes', 'noReverse', 'choose', 'marker', 'markerLabel', 'label', 'quiet'] as const
 const ATTRS: Record<string, (typeof PROPS)[number]> = {
   colors: 'colors', min: 'min', max: 'max', units: 'units', ticks: 'ticks', palette: 'palette', 'default-palette': 'defaultPalette',
-  choose: 'choose', marker: 'marker', 'marker-label': 'markerLabel', label: 'label', quiet: 'quiet',
+  palettes: 'palettes', 'no-reverse': 'noReverse', choose: 'choose', marker: 'marker', 'marker-label': 'markerLabel', label: 'label', quiet: 'quiet',
 }
 
 /** the detail of `palettechange`: the palette id chosen, '' for the layer's own */
@@ -133,7 +133,7 @@ export class OmRamp extends Base {
 
   attributeChangedCallback(name: string, _old: string | null, value: string | null) {
     const p = ATTRS[name]
-    this.#v[p] = p === 'choose' || p === 'quiet' ? value !== null : value
+    this.#v[p] = p === 'choose' || p === 'quiet' || p === 'noReverse' ? value !== null : value
     this.#schedule()
   }
 
@@ -154,6 +154,12 @@ export class OmRamp extends Base {
   set palette(v: string | null) { this.#v.palette = v; this.#schedule() }
   get defaultPalette(): string { return String(this.#v.defaultPalette ?? '') }
   set defaultPalette(v: string | null) { this.#v.defaultPalette = v; this.#schedule() }
+  /** the palettes the menu offers (a server's: Copernicus Marine's tiles); empty: every one of the package's */
+  get palettes(): string[] { return colorList(this.#v.palettes) }
+  set palettes(v: string[] | string | null) { this.#v.palettes = v; this.#schedule() }
+  /** no Reversed switch (a server that cannot draw a palette reversed) */
+  get noReverse(): boolean { return flag(this.#v.noReverse) }
+  set noReverse(v: boolean) { this.#v.noReverse = !!v; this.#schedule() }
   get choose(): boolean { return flag(this.#v.choose) }
   set choose(v: boolean) { this.#v.choose = !!v; this.#schedule() }
   get marker(): number | null { return num(this.#v.marker) }
@@ -234,7 +240,7 @@ export class OmRamp extends Base {
   // ---- the palette menu ----
   open() {
     if (!this.choose || this.isOpen) return
-    this.#reversed = isReversed(this.palette || this.defaultPalette)
+    this.#reversed = !this.noReverse && isReversed(this.palette || this.defaultPalette)
     this.#fillMenu()
     this.#menu.hidden = false
     // in the top layer where the browser has it, so no ancestor's overflow or transform clips or moves the menu
@@ -280,8 +286,9 @@ export class OmRamp extends Base {
     const esc = (s: string) => s.replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`)
     const opt = (id: string, label: string, css: string, selected: boolean) =>
       `<div class="opt" role="option" tabindex="-1" data-id="${esc(id)}" aria-selected="${selected}"><span class="sw" style="background:${esc(css)}"></span><span>${esc(label)}</span></div>`
-    const groups = rampMenu(cur || def, this.#reversed)
-    let html = `<div class="head"><strong>Palette</strong><button class="rev" type="button" aria-pressed="${this.#reversed}">Reversed</button></div>`
+    const only = this.palettes.length ? this.palettes : null
+    const groups = rampMenu(cur || def, this.#reversed, only)
+    let html = `<div class="head"><strong>Palette</strong>${this.noReverse ? '' : `<button class="rev" type="button" aria-pressed="${this.#reversed}">Reversed</button>`}</div>`
     if (def) html += opt('', `The layer’s own (${rampLabel(def)})`, rampGradient(rampHex(def)), !cur)
     for (const g of groups) {
       html += `<div class="grp" role="presentation">${g.label}</div>`

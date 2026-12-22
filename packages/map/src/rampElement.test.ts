@@ -129,6 +129,15 @@ describe('the palette menu', () => {
   })
 })
 
+describe('a server\'s palettes (Copernicus Marine\'s tiles)', () => {
+  it('the menu offers only those, with no Reversed switch', async () => {
+    const el = await make({ palette: 'algae', min: 0, max: 1, choose: true, palettes: ['algae', 'thermal', 'balance'], noReverse: true })
+    $(el, '.bar').click()
+    expect($$(el, '.opt').map((o) => o.dataset.id)).toEqual(['thermal', 'algae', 'balance'])
+    expect($(el, '.rev')).toBeNull()
+  })
+})
+
 describe('the marker', () => {
   it('a value\'s line at its place along the bar, its label, kept inside at the ends', async () => {
     const el = await make({ colors: ['#000000', '#ffffff'], min: 0, max: 10, marker: 2.5 })

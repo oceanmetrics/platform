@@ -5,6 +5,20 @@
 // capabilities are read with regular expressions, so the tests run in node. moved in from the Dashboards viewer
 // (`viewer/src/lib/map/cmemsWmts.ts`, measured 2026-12-20); the names, standard names and elevations added 2026-12-21.
 export const WMTS_URL = 'https://wmts.marine.copernicus.eu/teroWmts'
+
+/**
+ * the palettes Copernicus Marine draws its tiles in (STYLE=cmap:<id>), of this package's (ramps.ts): each drew a tile other
+ * than the default's on 2026-12-22 (GLOBAL_MULTIYEAR_PHY_001_030 thetao, z 3). oxy, deep, turbid, rain, topo, curl, diff,
+ * tarn and GEBCO fell back to the layer's own palette, and no reversed form (`_r`, `inverted:true`, `reverse:true`) drew
+ */
+export const CMEMS_PALETTES: readonly string[] = ['viridis', 'thermal', 'haline', 'solar', 'ice', 'gray', 'dense', 'algae', 'matter', 'speed', 'amp', 'tempo', 'phase', 'balance', 'delta']
+
+/** the layer's style, or the palette asked when Copernicus Marine draws it (`cmap:haline`) */
+export const styleFor = (layer: Pick<WmtsLayer, 'style'>, palette: string | null | undefined): string =>
+  palette && CMEMS_PALETTES.includes(palette) ? `cmap:${palette}` : layer.style
+
+/** the palette a style names (`cmap:algae` -> algae), '' for another */
+export const paletteOf = (style: string): string => /^cmap:([a-z_]+)$/i.exec(style)?.[1] ?? ''
 export const WMTS_HOST = 'wmts.marine.copernicus.eu'
 
 /** one layer of the capabilities: `<product>/<dataset with version>/<variable>` */

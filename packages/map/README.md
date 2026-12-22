@@ -329,7 +329,12 @@ statically keeps only the catalog, the choices and the unit words (`cmemsUnits.t
 `cmemsSlot(spec, { depth })` and `slot.update({ t, depth })` draw a 3-D variable at the listed level nearest a depth
 (metres down; `null` is the top level); `slot.depths()` lists them. The slot also has `legendLine(asked)`, `monthText()`,
 `valueLine(lng, lat, centre)` (GetFeatureInfo), `scale()`, `level()`, `drawn()` and `retry()`, as the Dashboards Map used
-them; `serverDrawn: true` tells an app to turn off Compare, Difference and Palette (`SERVER_DRAWN_LINE` says why).
+them; `serverDrawn: true` tells an app to turn off Compare and Difference (`SERVER_DRAWN_LINE` says why). Since 0.5.0
+the tiles take a palette: `cmemsSlot(spec, { palette })` and `slot.setRamp(id)` draw the tiles and read the legend in
+`STYLE=cmap:<id>` for the 15 palettes Copernicus Marine draws (`CMEMS_PALETTES`, `slot.palettes`: viridis, thermal,
+haline, solar, ice, gray, dense, algae, matter, speed, amp, tempo, phase, balance, delta; each checked against a live tile
+on 2026-12-22). The others, GEBCO and every reversed form fall back to the layer's own, so `<om-ramp>` is given
+`palettes` and `no-reverse` for these layers.
 
 | rule | where | tested |
 |---|---|---|
@@ -558,8 +563,8 @@ themes, 390 px:
 
 ## Size
 
-`map/ramp` (0.5.0): `<om-ramp>` with its rules and the palettes, bundled alone and minified, 6 786 B gzip (16 406 B
-minified, the palettes about half), budget 9 500 B; its four dist files (7 961 B) are left out of the `map` line, as the
+`map/ramp` (0.5.0): `<om-ramp>` with its rules and the palettes, bundled alone and minified, 6 924 B gzip (16 8xx B
+minified, the palettes about half), budget 9 500 B; its four dist files (8 334 B) are left out of the `map` line, as the
 `cmems` files are.
 
 Measured in a Vite 8 app (step 2a, `spikes/map-consumer/results/bundle.json`, minified, gzip -9, `maplibre-gl` and

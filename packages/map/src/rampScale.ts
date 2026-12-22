@@ -61,19 +61,20 @@ const GROUP_LABEL: Record<RampKind, string> = { sequential: 'Sequential', diverg
 /**
  * the palettes of the menu, by kind, the kind of the palette drawn first (an anomaly's diverging ramp offers the diverging
  * ones before the rest). `reversed` gives each palette's reverse ("_r"); a cyclic palette has none. the class palette
- * (`spectral`) is for classes, not a scale, and is left out
+ * (`spectral`) is for classes, not a scale, and is left out. `only` keeps the palettes a server draws (Copernicus Marine's
+ * tiles: `CMEMS_PALETTES`); a kind left with none is not listed
  */
-export function rampMenu(current: string | null | undefined, reversed = false): RampGroup[] {
+export function rampMenu(current: string | null | undefined, reversed = false, only?: readonly string[] | null): RampGroup[] {
   const first = rampKindOf(current)
   const kinds: RampKind[] = [first, ...(['sequential', 'diverging', 'cyclic'] as RampKind[]).filter((k) => k !== first)]
   return kinds.map((kind) => ({
     kind,
     label: GROUP_LABEL[kind],
     options: Object.entries(RAMPS)
-      .filter(([id, r]) => r.kind === kind && id !== 'spectral')
+      .filter(([id, r]) => r.kind === kind && id !== 'spectral' && (!only || only.includes(id)))
       .map(([id]) => (reversed && kind !== 'cyclic' ? `${id}_r` : id))
       .map((id) => ({ id, label: rampLabel(id), css: rampGradient(rampHex(id)) })),
-  }))
+  })).filter((g) => g.options.length)
 }
 
 /** whether a palette id names a reversed palette ("thermal_r") */

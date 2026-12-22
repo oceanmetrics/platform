@@ -62,3 +62,10 @@ describe('the palettes of the menu', () => {
     expect([isReversed('deep_r'), isReversed('deep')]).toEqual([true, false])
   })
 })
+
+describe('a server\'s palettes only', () => {
+  it('keeps those listed, and lists no kind left empty', () => {
+    const m = rampMenu('algae', false, ['thermal', 'algae', 'balance'])
+    expect(m.map((g) => [g.kind, g.options.map((o) => o.id)])).toEqual([['sequential', ['thermal', 'algae']], ['diverging', ['balance']]])
+  })
+})

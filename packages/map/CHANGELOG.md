@@ -11,9 +11,14 @@
   (22 cmocean ramps, viridis, GEBCO), by kind with the kind drawn first, each with its swatch, and a **Reversed** switch
   that turns the palette drawn round. A choice sends `palettechange`; the new colours fade in over 250 ms. Keyboard:
   Down arrow opens, arrows move, Enter chooses, Escape closes back to the bar. The menu is in the top layer (Popover API).
+- **Copernicus Marine's tiles take a palette too.** `cmemsSlot(spec, { palette })` and `CmemsSlot.setRamp(id)` draw the
+  tiles and read the legend in `STYLE=cmap:<id>`, for the 15 palettes its server draws (`CMEMS_PALETTES`, `slot.palettes`,
+  each checked against a live tile); another, or null, is the layer's own; `slot.ramp()` names the one drawn. No reversed
+  form draws, so `<om-ramp>` takes `palettes` (the menu offers only those) and `no-reverse`. `SERVER_DRAWN_LINE` now
+  names Compare and Difference only.
 - `marker` and the `above` slot carry the Atlas's clicked value and histogram. Rules: `rampNumber`, `rampTicks`,
   `rampWords`, `rampGradient`, `rampMenu`, `rampLabel`, `rampKindOf`, `flipRamp`, `isReversed`. Tests for each rule and
-  the element in a DOM (happy-dom). The entry is 6,786 B gzip bundled (budget 9,500), on its own size line.
+  the element in a DOM (happy-dom). The entry is 6,924 B gzip bundled (budget 9,500); `map/cmems` 7,723 B (budget 11,000), on its own size line.
 
 ## 0.4.3 (2026-12-22)
 
