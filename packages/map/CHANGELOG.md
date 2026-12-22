@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.5.1 (2026-12-22)
+
+- The Copernicus Marine legend line names the palette in words (`paletteWords`: "balance, reversed", not the server's style
+  `cmap:balance,inverse`) and says the range is Copernicus Marine's, no longer that its colours are fixed: since 0.5.0 the
+  palette can be changed and the range cannot (`scaleText`).
+
 ## 0.5.0 (2026-12-22)
 
 - **`<om-ramp>`, one colour scale for every app** (`@oceanmetrics/map/ramp`, registered by `@oceanmetrics/map/ramp/define`).

@@ -142,12 +142,20 @@ export function levelText(level: CmemsVariable['level'], elevation: number | nul
 
 const num = (v: number) => (v === 0 ? '0' : Math.abs(v) >= 100 ? v.toFixed(0) : Math.abs(v) >= 10 ? v.toFixed(1) : Math.abs(v) >= 0.1 ? v.toFixed(2) : v.toPrecision(2))
 
+/** a style's palette in words: `cmap:thermal` -> thermal, `cmap:balance,inverse` -> "balance, reversed"; another style as it is */
+export function paletteWords(style: string): string {
+  const parts = style.split(',')
+  const base = /^cmap:([a-z0-9_]+)$/i.exec(parts[0] ?? '')?.[1]
+  return base ? (parts.includes('inverse') ? `${base}, reversed` : base) : style
+}
+
 /**
- * the colour scale in words: the server's colour map and its fixed range, and where it was read ("GetLegend", the server's
- * own legend; "capabilities" when GetLegend did not answer and only the range is known)
+ * the colour scale in words: the palette drawn, the range Copernicus Marine draws it over, and where that was read
+ * ("GetLegend", the server's own legend; "capabilities" when GetLegend did not answer and only the range is known). the
+ * palette can be changed (map 0.5.0: `setRamp`), the range cannot
  */
 export function scaleText(o: { style: string; min: number; max: number; units: string; from: 'GetLegend' | 'capabilities' }): string {
-  return `colours ${o.style} from ${num(o.min)} to ${num(o.max)}${o.units ? ` ${o.units}` : ''}, fixed by Copernicus Marine (${o.from})`
+  return `colours ${paletteWords(o.style)} from ${num(o.min)} to ${num(o.max)}${o.units ? ` ${o.units}` : ''}, the range set by Copernicus Marine (${o.from})`
 }
 
 /**
