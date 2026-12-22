@@ -60,9 +60,11 @@ export class OmNav extends Base {
   /** the items on display: the `items` attribute (JSON) or the defaults, with `changes-href` applied */
   get items(): NavItem[] { return parseItems(this.getAttribute('items'), this.getAttribute('changes-href')) }
 
-  /** (re)draw the bar from the attributes; the narrow class and the scheme are kept */
+  /** (re)draw the bar from the attributes; the narrow class, the scheme, the open menu and the search field's text, focus and caret
+   * are kept (0.5.1: a page that sets `items` once its place has loaded no longer closes the menu or empties a field one is typing in) */
   render() {
     const root = this.shadowRoot ?? this.attachShadow({ mode: 'open' })
+    const wasOpen = this.open, old = root.querySelector('input'), had = old && { v: old.value, f: root.activeElement === old, s: old.selectionStart, e: old.selectionEnd }
     const items = this.items, current = this.getAttribute('current')
     const label = this.getAttribute('label') || DEFAULT_LABEL
     const src = this.getAttribute('mark')
@@ -84,6 +86,12 @@ export class OmNav extends Base {
     if (form) form.onsubmit = (e) => { e.preventDefault(); this.search(form.querySelector('input')!.value) }
     this.#scheme()
     this.#resize(this.#width)
+    if (wasOpen) this.toggle(true)
+    const input = form?.querySelector('input')
+    if (input && had) {
+      input.value = had.v
+      if (had.f) { input.focus(); try { input.setSelectionRange(had.s, had.e) } catch { /* a type without a caret */ } }
+    }
     // drawn again: `@oceanmetrics/nav/suggest` puts its list back under the new field
     this.dispatchEvent(new Event('om-nav-render'))
   }
