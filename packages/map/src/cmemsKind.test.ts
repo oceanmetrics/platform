@@ -109,14 +109,14 @@ describe('the cmems slot', () => {
     expect(s.title).toBe('Mean albedo over sea ice, Global Ocean Physics Analysis and Forecast')
     expect(s.credit).toBe('E.U. Copernicus Marine Service Information; Global Ocean Physics Analysis and Forecast; https://doi.org/10.48670/moi-00016; tiles from Copernicus Marine\'s WMTS')
     expect(s.legend()?.units).toBe('%')
-    expect(s.scale()).toBe('colours cmap:viridis from 0.066 to 0.82 %, fixed by Copernicus Marine (capabilities)')
+    expect(s.scale()).toBe('colours viridis from 0.066 to 0.82 %, the range set by Copernicus Marine (capabilities)')
   })
   it('the colours come from GetLegend; without it the range is the capabilities\' and there is no ramp', async () => {
     const a = (await cmemsKind(spec, { fetch: fakeFetch().f })) as CmemsSlot
     a.mount(fakeMap().m as never, null, null)
     await tick(); await tick()
     expect(a.legend()?.ramp).toEqual({ min: 0.0026, max: 0.66, colors: Array(9).fill(`\u0023${'008000'}`) })
-    expect(a.scale()).toBe('colours cmap:algae from 0.0026 to 0.66 mg/m³, fixed by Copernicus Marine (GetLegend)')
+    expect(a.scale()).toBe('colours algae from 0.0026 to 0.66 mg/m³, the range set by Copernicus Marine (GetLegend)')
     const b = (await cmemsKind(spec, { fetch: fakeFetch({ legend: false }).f })) as CmemsSlot
     b.mount(fakeMap().m as never, null, null)
     await tick(); await tick()
@@ -134,7 +134,7 @@ describe('the cmems slot', () => {
     expect(s.ramp()).toBe('haline')
     expect(sources.get(CMEMS_SOURCE)!.tiles[0]).toContain('STYLE=cmap%3Ahaline')
     expect(asked.filter(u => u.includes('GetLegend')).at(-1)).toContain('STYLE=cmap%3Ahaline')
-    expect(s.scale()).toContain('colours cmap:haline')
+    expect(s.scale()).toContain('colours haline')
     s.setRamp('balance')
     await tick(); await tick()
     expect(sources.get(CMEMS_SOURCE)!.tiles[0]).toContain('STYLE=cmap%3Abalance')
@@ -175,7 +175,7 @@ describe('the cmems slot', () => {
   it('the legend line says the month drawn, and a month moved into the record; under the scrubber the month only when not moved', async () => {
     const s = (await cmemsKind(spec, { fetch: fakeFetch({ legend: false }).f })) as CmemsSlot
     s.mount(fakeMap().m as never, null, '2026-09-01')
-    expect(s.legendLine('Sep 2026')).toBe('Layer: Total Chlorophyll, Global Ocean Biogeochemistry Hindcast at Sep 2026 · at the surface (0.51 m) · tiles drawn by Copernicus Marine for the whole ocean, not cut to the places · colours cmap:algae from 0.0026 to 0.66 mg/m³, fixed by Copernicus Marine (capabilities)')
+    expect(s.legendLine('Sep 2026')).toBe('Layer: Total Chlorophyll, Global Ocean Biogeochemistry Hindcast at Sep 2026 · at the surface (0.51 m) · tiles drawn by Copernicus Marine for the whole ocean, not cut to the places · colours algae from 0.0026 to 0.66 mg/m³, the range set by Copernicus Marine (capabilities)')
     expect(s.monthText()).toBe('Sep 2026')
     s.update('2027-03-01')
     expect(s.legendLine('Mar 2027')).toMatch(/ · Mar 2027 is past the record of this layer: its last month, Oct 2026, is drawn$/)

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { CMEMS_PRODUCTS, CMEMS_VARIABLES } from './cmemsChoices.js'
 import {
   clickLine, CMEMS_VIA, cmemsCredit, cmemsLegendLine, cmemsTitle, datasetRole, datasetsOf, interimOf, levelOf, levelText, monthOf, monthWords, moveLine,
-  nearestElevation, pickDataset, scaleText, stepOf, tileMaxZoom, wmtsTime,
+  nearestElevation, paletteWords, pickDataset, scaleText, stepOf, tileMaxZoom, wmtsTime,
 } from './cmemsLayer.js'
 
 const PHY = 'cmems_mod_glo_phy_my_0.083deg_P1M-m'
@@ -106,10 +106,13 @@ describe('the tiles, the legend and the credit', () => {
     expect(cmemsCredit(phy)).toBe('E.U. Copernicus Marine Service Information; Global Ocean Physics Reanalysis; https://doi.org/10.48670/moi-00021; tiles from Copernicus Marine\'s WMTS')
   })
   it('says the colour scale and where it was read', () => {
-    expect(scaleText({ style: 'cmap:thermal', min: -1.7936, max: 29.439, units: '°C', from: 'GetLegend' })).toBe('colours cmap:thermal from -1.79 to 29.4 °C, fixed by Copernicus Marine (GetLegend)')
-    expect(scaleText({ style: 'cmap:matter', min: 0, max: 13.37, units: 'mg/m³/day', from: 'GetLegend' })).toBe('colours cmap:matter from 0 to 13.4 mg/m³/day, fixed by Copernicus Marine (GetLegend)')
-    expect(scaleText({ style: 'cmap:algae', min: 0.00263, max: 0.6619, units: 'mg/m³', from: 'capabilities' })).toBe('colours cmap:algae from 0.0026 to 0.66 mg/m³, fixed by Copernicus Marine (capabilities)')
-    expect(scaleText({ style: 'cmap:viridis', min: 7.59, max: 8.08, units: '', from: 'capabilities' })).toBe('colours cmap:viridis from 7.59 to 8.08, fixed by Copernicus Marine (capabilities)')
+    expect(scaleText({ style: 'cmap:thermal', min: -1.7936, max: 29.439, units: '°C', from: 'GetLegend' })).toBe('colours thermal from -1.79 to 29.4 °C, the range set by Copernicus Marine (GetLegend)')
+    expect(scaleText({ style: 'cmap:matter', min: 0, max: 13.37, units: 'mg/m³/day', from: 'GetLegend' })).toBe('colours matter from 0 to 13.4 mg/m³/day, the range set by Copernicus Marine (GetLegend)')
+    expect(scaleText({ style: 'cmap:algae', min: 0.00263, max: 0.6619, units: 'mg/m³', from: 'capabilities' })).toBe('colours algae from 0.0026 to 0.66 mg/m³, the range set by Copernicus Marine (capabilities)')
+    expect(scaleText({ style: 'cmap:viridis', min: 7.59, max: 8.08, units: '', from: 'capabilities' })).toBe('colours viridis from 7.59 to 8.08, the range set by Copernicus Marine (capabilities)')
+    // a palette chosen, reversed by the style's `inverse` (map 0.5.1: words, not the style)
+    expect(scaleText({ style: 'cmap:balance,inverse', min: -2, max: 2, units: '°C', from: 'GetLegend' })).toBe('colours balance, reversed from -2.00 to 2.00 °C, the range set by Copernicus Marine (GetLegend)')
+    expect([paletteWords('cmap:haline'), paletteWords('boxfill/rainbow')]).toEqual(['haline', 'boxfill/rainbow'])
   })
   it('the legend line: the month drawn, the level, the honest line on the tiles, the scale; loading until the month is known; the problem', () => {
     expect(cmemsLegendLine({ title: 'T', month: '2026-06', level: 'at the surface (0.49 m)', scale: 'colours c', problem: null }))
