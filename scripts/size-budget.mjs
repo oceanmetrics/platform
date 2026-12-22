@@ -11,6 +11,7 @@ import { METRIC_CARD_BUNDLE_BUDGET, measureMetricCard } from './metric-card-size
 import { CMEMS_BUNDLE_BUDGET, CMEMS_FILES, CMEMS_NODE_ONLY, measureCmems } from './cmems-size.mjs'
 import { CMEMS_ARCO_BUNDLE_BUDGET, CMEMS_ARCO_FILES, measureCmemsArco } from './cmems-arco-size.mjs'
 import { RAMP_BUNDLE_BUDGET, RAMP_FILES, measureRamp } from './ramp-size.mjs'
+import { PLACES_STYLE_BUNDLE_BUDGET, PLACES_STYLE_FILES, measurePlacesStyle } from './places-style-size.mjs'
 
 const ROOT = new URL('../packages/', import.meta.url).pathname
 // bytes, gzip. measured on 2026-10-22 (places 11_708, status 7_997), set at about 1.5 times the measurement, rounded up.
@@ -52,6 +53,8 @@ const ROOT = new URL('../packages/', import.meta.url).pathname
 // status packages are dependencies and not counted), so 12_000; what a page fetches is the bundled line below.
 // map 0.5.0: 48_077 on 2026-12-22 (plasma, magma, inferno and cividis as data, about 330 B, and the Copernicus palette rules;
 // `./ramp` and `./cmems` on lines of their own), so 50_000.
+// places 0.8.0: 16_972 on 2026-12-22: addLayer's place colours and fill opacity (dist/paint.js, map.js); `./style` on a line
+// of its own (below), budget unchanged, 1_028 left.
 const BUDGET = { places: 18_000, status: 12_000, map: 50_000, catalog: 15_000, engine: 40_000, nav: 12_000, timebar: 30_000, 'places-ui': 36_000, 'metric-card': 12_000 }
 
 // files a browser never loads, left out of a package's measure: catalog's validator (ajv) and CLI are Node only,
@@ -59,8 +62,9 @@ const BUDGET = { places: 18_000, status: 12_000, map: 50_000, catalog: 15_000, e
 // map's cmemsBuild.js is the generator of its catalog (scripts/cmems-catalog.mjs)
 const NODE_ONLY = { catalog: /^(validate|cli)[^/]*\.js$/, map: CMEMS_NODE_ONLY }
 // files of a subpath measured on its own line below, left out of the package's: map's `./cmems` (0.4.0) and `./ramp`
-// (0.5.0), engine's `./cmems-arco` (0.3.0) and nav's `./suggest` (0.5.0), never imported by the package index
-const OWN_LINE = { map: { test: (f) => CMEMS_FILES.test(f) || RAMP_FILES.test(f) }, engine: CMEMS_ARCO_FILES, nav: SUGGEST_FILES }
+// (0.5.0), engine's `./cmems-arco` (0.3.0), nav's `./suggest` (0.5.0) and places' `./style` (0.8.0), never imported by the
+// package index
+const OWN_LINE = { map: { test: (f) => CMEMS_FILES.test(f) || RAMP_FILES.test(f) }, engine: CMEMS_ARCO_FILES, nav: SUGGEST_FILES, places: PLACES_STYLE_FILES }
 
 const jsFiles = dir => readdirSync(dir, { withFileTypes: true }).flatMap(e =>
   e.isDirectory() ? jsFiles(join(dir, e.name)) : e.name.endsWith('.js') ? [join(dir, e.name)] : [])
@@ -94,6 +98,13 @@ const rp = await measureRamp()
 const rpok = rp.gzip <= RAMP_BUNDLE_BUDGET
 over ||= !rpok
 console.log(`${rpok ? 'ok  ' : 'OVER'} ${'map/ramp'.padEnd(8)} ${String(rp.gzip).padStart(6)} B gzip (budget ${RAMP_BUNDLE_BUDGET} B, the entry bundled and minified; its ${rp.files} dist files ${rp.distGzip} B, left out of the map line)`)
+
+// a places layer's style, bundled (src/style.ts alone, minified, with the ramps it reads from map): what an app fetches for
+// `@oceanmetrics/places/style`
+const ps = await measurePlacesStyle()
+const psok = ps.gzip <= PLACES_STYLE_BUNDLE_BUDGET
+over ||= !psok
+console.log(`${psok ? 'ok  ' : 'OVER'} ${'places/style'.padEnd(8)} ${String(ps.gzip).padStart(6)} B gzip (budget ${PLACES_STYLE_BUNDLE_BUDGET} B, the entry bundled and minified with map's ${ps.mapModules.join(', ')}; its ${ps.files} dist files ${ps.distGzip} B, left out of the places line)`)
 
 // Copernicus Marine's stores read in the browser, bundled (src/cmemsArco.ts alone, minified): what an app fetches for
 // `@oceanmetrics/engine/cmems-arco`

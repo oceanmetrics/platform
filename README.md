@@ -6,7 +6,7 @@ rule or a reader is written once.
 
 | package | what it holds | status (2026-10-22) |
 |---|---|---|
-| [`@oceanmetrics/places`](packages/places/) | client for the places gazetteer: layers manifest, MapLibre layers from PMTiles, parquet search and lookups, credits | 0.6.0 (2026-12-19, unreleased): `@oceanmetrics/places/alias`, the one sanctuary collection (`noaa_sanctuaries`, `ONMS:<CODE>`; the legacy `places`, `NMS:<CODE>` read as it); moved in at 0.5.0 from `oceanmetrics/places` `client/` |
+| [`@oceanmetrics/places`](packages/places/) | client for the places gazetteer: layers manifest, MapLibre layers from PMTiles, parquet search and lookups, credits; how a layer's places are coloured (`/style`) | 0.8.0 (2026-12-22, unreleased): `@oceanmetrics/places/style`, the Atlas's place colours for every app (one colour, from a ramp, single places, outline and fill; the link grammar), `addLayer`'s `placeColours` and `fillOpacity`; 0.7.0 (2026-12-21): the one place search (`/search`); 0.6.0 (2026-12-19): `@oceanmetrics/places/alias`, the one sanctuary collection (`noaa_sanctuaries`, `ONMS:<CODE>`; the legacy `places`, `NMS:<CODE>` read as it); moved in at 0.5.0 from `oceanmetrics/places` `client/` |
 | [`@oceanmetrics/status`](packages/status/) | the status methods (`iea-sd`, `names-pct`, `values`), the period grid, sentences and alt text, the quadrant plot rules | moved in at 0.1.0 from `oceanmetrics/indicators` `src/status/`, with the ecoidx cross-check fixture |
 | [`@oceanmetrics/map`](packages/map/) | the map stack: MapLibre 6 setup, the bathymetric basemap, the ramps, the layer slot contract and its providers (grid slice, COG, H3) | 0.2.0 (2026-10-23, build week 2 step 1; 0.1.0 was the scaffold); the basemap tiers are built by `scripts/basemap/build_gebco.sh`, not uploaded yet |
 | [`@oceanmetrics/engine`](packages/engine/) | the browser engine: the place mask, the lobes, ERDDAP requests, the SQL templates shared with `om_extract`, DuckDB-WASM statistics, the chunked live preview and the map's grid slice; Copernicus Marine's ARCO stores read in the browser (`/cmems-arco`) | 0.3.0 (2026-12-21, unreleased): `@oceanmetrics/engine/cmems-arco`, a place's series from Copernicus Marine's Zarr stores, om-extract's rule; 0.2.0 (2026-12-20): the time axis and the slice cache; 0.1.0 (2026-10-23, build week 2 step 2b): moved from erddap-places (the frozen original); `indicators` is its first consumer (step 2c); not in the Day 5 publish |
@@ -168,6 +168,11 @@ which the root alone still makes (33 941 B): packages/engine/README.md "Size".
 
 The alerts Worker is not a package: its line is the deployed bundle (`wrangler deploy --dry-run --minify`, one file),
 budget 30 000 B from the week 5 plan, measured 12 330 B at 0.1.0 on 2026-10-23.
+
+Places' `/style` subpath (0.8.0) is its own line, `places/style` (`scripts/places-style-size.mjs`: `src/style.ts` bundled
+alone and minified with the ramps it reads from `@oceanmetrics/map`, whose `ramps.js` is all it takes of map, 6 851 B on
+2026-12-22, 4 441 B without the ramps; budget 9 600 B); its five dist files are left out of the `places` line, which the
+index and `paint.js` make (16 972 B at 0.8.0, 15 867 at 0.7.0, budget unchanged): packages/places/README.md.
 
 On 2026-12-19 the one sanctuary collection landed with no budget raised: places 14 000 B at 0.6.0 (the alias module
 and the client's fallback), catalog 14 738 B at 0.7.0 (13 963 at 0.6.0; `/report` reads `@oceanmetrics/places/alias`,

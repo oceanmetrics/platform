@@ -1,5 +1,44 @@
 # Changelog
 
+## 0.8.0 (2026-12-22)
+
+Each place of a layer in a colour of its own, the same way in every app. The Atlas coloured its boundary collections
+(one colour, from a ramp, single places, the outline and the fill) by rules of its own; they move here, with their tests,
+so the places page and CalCOFI explore colour places as the Atlas does, and `addLayer` draws them. Nothing is removed.
+
+- New **`AddLayerOptions.placeColours`** (place id -> colour, an object or a `Map`): those places in their own colour in
+  every part (fill, line, circle), the others in `colour` or the published colours, through one
+  `['match', ['get', 'place_id'], ...]`. A **derived** layer's ids are its own (`FAOHS:21`): each is drawn in the `via`
+  feature that shows it (`FAO:21`), a feature drawing two places in the first's colour by id. A raster layer ignores it.
+- New **`AddLayerOptions.fillOpacity`**: the fill's opacity alone, over `opacity` for the fill.
+- **Fix: a restyle unsets what the new options leave out.** A second `addLayer` for a slug set the new paint but kept
+  any property the new options no longer named, so a line's `opacity`, once set, stayed when the option was dropped. It
+  now unsets each property an option may set (`OPTION_PAINT`) that the new spec leaves out (MapLibre's default again).
+- New exports from the index: `placeColourPaint(colours, fallback)`, `derivedColours(colours, pieces)`, `colourEntries`,
+  `PLACE_ID_PROPERTY`, `OPTION_PAINT`, type `PlaceColours` (`src/paint.ts`, no imports).
+- New subpath **`@oceanmetrics/places/style`** (not in the index): the Atlas 0.11.0's style rules (its
+  `overlayStyleUrl.ts`, `overlayStyle.ts`, `overlayLook.ts`, `overlayStyleEdit.ts`, the pure part of
+  `overlayStyleRuntime.ts` and `raster/categorical.ts`): the style and its link grammar (`parseStyles`, `formatStyles`;
+  the Atlas's `ovs=` value, `v1`), the palette (`PLACE_PALETTE`, Okabe-Ito without black), the default colour by draw
+  position, `resolveStyle`, the ramps (`rampPlaceColors`, A to Z by name; refused over `RAMP_MAX_PLACES` = 1,000 places),
+  the paint (`stylePaint` for a composed style, `layerOptions` for `addLayer`), the control's words (`STYLE_WORDS`,
+  `RAMP_LABEL`, `styleWords`, `rampRefusal`, `placeCapWords`, `swatchBackground`) and its gestures (`withColor`,
+  `withRamp`, `withMode`, `withWidth`, `withFill`, `withPlaceColor` at most `MAX_PLACE_COLORS` = 20, `placeMatches`).
+  New `lookOf(layer)` (a layers.json row's colours and width) and `canStyle(layer)` (not a raster layer).
+- **What differs from the Atlas's rules:** the ramps are `@oceanmetrics/map`'s (viridisLite's 11 stops, ColorBrewer
+  Spectral), so a ramp's colours move a little from the Atlas's resampled anchors (viridis's middle is `#21908c`, was
+  `#269089`); the A to Z order folds names with the place search's `norm`; and "Colour a place" ranks by the one place
+  search (`matchScore`: exact, prefix, word starts, substring, one typo; equal matches A to Z), where the Atlas filtered
+  by the picker's table rule in list order (`reef` lists "Reef Shoal" before "Keys Reef"; `reff` finds both).
+- **New optional peer `@oceanmetrics/map` (`^0.5.2`)**, needed by `/style` alone (its ramps: the bundle takes map's
+  `ramps.js` and nothing else). The root build builds map before places.
+- Size: the `places` line is 16,972 B (15,867 at 0.7.0; `paint.js` and the new options), budget unchanged. `/style` is its
+  own line, `places/style`: 6,851 B bundled and minified with map's ramps (budget 9,600 B).
+- Tests: `test/styleLink.test.ts`, `test/style.test.ts`, `test/styleEdit.test.ts` (the Atlas's tests, one per rule; the
+  ramp colours now map's, the paint checked through `layerSpec` and validated against the MapLibre style spec),
+  `test/style.size.test.ts`, and in `test/map.test.ts` the new options, the derived layer's colours and the restyle
+  regression.
+
 ## 0.7.0 (2026-12-21)
 
 One place search for every app. The places page ranked its search by its own rules (match quality first, one typo

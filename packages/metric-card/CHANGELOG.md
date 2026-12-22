@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.1.2 (2026-12-22)
+
+- Takes `@oceanmetrics/places` 0.8.0 (the dependency is now `^0.8.0`, was `^0.7.0`) and `@oceanmetrics/catalog` 0.8.3 (now
+  `^0.8.3`, the catalog that takes places 0.8.0 too). The card uses only `@oceanmetrics/places/alias`, which 0.8.0 left as it
+  was, so nothing on the card changes; a page that also takes places 0.8.0 installs one places.
+
 ## 0.1.1 (2026-12-21)
 
 - Takes `@oceanmetrics/places` 0.7.0 (the dependency is now `^0.7.0`, was `^0.6.0`) and `@oceanmetrics/catalog` 0.8.2 (now

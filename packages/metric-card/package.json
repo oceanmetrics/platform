@@ -1,6 +1,6 @@
 {
   "name": "@oceanmetrics/metric-card",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "description": "one Ocean Metrics metric for one place, for any web page: a framework-free <om-metric-card> custom element with the last value, its status relative to the place's own record, a sparkline, the data-through date, the citation and a link back to Dashboards, read from the published catalog",
   "keywords": [
     "ocean",
@@ -59,8 +59,8 @@
     "glyphs": "node scripts/glyphs.mjs"
   },
   "dependencies": {
-    "@oceanmetrics/catalog": "^0.8.2",
-    "@oceanmetrics/places": "^0.7.0",
+    "@oceanmetrics/catalog": "^0.8.3",
+    "@oceanmetrics/places": "^0.8.0",
     "@oceanmetrics/status": "^0.1.1"
   },
   "devDependencies": {

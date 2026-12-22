@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.8.3 (2026-12-22)
+
+- Takes `@oceanmetrics/places` 0.8.0 (the dependency is now `^0.8.0`, was `^0.7.0`). The catalog uses only
+  `@oceanmetrics/places/alias`, which 0.8.0 left as it was, so nothing here changes. An app that takes places 0.8.0 (for its
+  place colours) no longer gets a second, nested places 0.7.0 for the catalog.
+
 ## 0.8.2 (2026-12-21)
 
 - Takes `@oceanmetrics/places` 0.7.0 (the dependency is now `^0.7.0`, was `^0.6.0`). The catalog uses only

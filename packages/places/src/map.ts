@@ -1,3 +1,4 @@
+import { colourEntries, derivedColours, placeColourPaint } from './paint.js'
 import type { AddLayerOptions, DerivedPiece, DisplaySource, IndexPlace, Layer, MapLike } from './types.js'
 
 export type DrawKind = 'fill' | 'line' | 'circle' | 'raster'
@@ -42,6 +43,18 @@ export function derivedDisplay(layer: Layer, layers: Layer[], rows: IndexPlace[]
 /** the MapLibre filter that keeps only the `via` features that are pieces of the derived layer. */
 export const displayFilter = (ids: string[]) => ['in', ['get', 'place_id'], ['literal', ids]]
 
+/** MapLibre's own fill, line and circle colour: what a place without a colour of its own falls back to when the layer
+ * publishes none and no `colour` is given. */
+const MAPLIBRE_COLOUR = '#000000'
+
+/** the paint properties an option of `addLayer` may set, per kind: a restyle unsets those the new options leave out. */
+export const OPTION_PAINT: Readonly<Record<DrawKind, readonly string[]>> = {
+  fill  : ['fill-color', 'fill-opacity'],
+  line  : ['line-color', 'line-opacity', 'line-width'],
+  circle: ['circle-color', 'circle-opacity', 'circle-stroke-width'],
+  raster: ['raster-opacity'],
+}
+
 const kindsFor = (geomType: string): Array<'fill' | 'line' | 'circle'> => {
   const g = geomType.toLowerCase()
   return g.includes('point') ? ['circle'] : g.includes('line') ? ['line'] : ['fill', 'line']
@@ -60,7 +73,11 @@ export function tileBounds(bbox: number[] | null | undefined): [number, number, 
   return [across ? -180 : w, Math.max(s, -M), across ? 180 : e, Math.min(n, M)]
 }
 
-/** the MapLibre source and layer specs for a layer: pure, so it can be inspected without a map. */
+/**
+ * the MapLibre source and layer specs for a layer: pure, so it can be inspected without a map. `colour`, `opacity` and
+ * `width` override the published paint of every part, `fillOpacity` the fill's alone, and `placeColours` gives listed
+ * places their own colour over the uniform one (0.8.0).
+ */
 export function layerSpec(layer: Layer, opts: AddLayerOptions = {}, display?: DisplaySource | null) {
   const { colour, opacity, width } = opts
   if (isRaster(layer)) {
@@ -77,10 +94,15 @@ export function layerSpec(layer: Layer, opts: AddLayerOptions = {}, display?: Di
   }
   if (isDerived(layer) && !display) throw new Error(`places: derived layer ${layer.slug} needs its display source (layer "${layer.display?.via}" and its places): see derivedDisplay`)
   const tiles = display ? display.via : layer
+  // a derived layer's tiles carry the via layer's ids: its places' colours go to the features that draw them
+  const own = display ? derivedColours(opts.placeColours, display.pieces) : opts.placeColours
+  const hasColours = colourEntries(own).length > 0
   const layers = kindsFor(layer.geom_type).map((kind) => {
     const paint: Record<string, unknown> = { ...(layer.paint?.[kind] ?? {}) }
     if (colour !== undefined) paint[`${kind}-color`] = colour
+    if (hasColours) paint[`${kind}-color`] = placeColourPaint(own, paint[`${kind}-color`] ?? MAPLIBRE_COLOUR)
     if (opacity !== undefined) paint[`${kind}-opacity`] = opacity
+    if (opts.fillOpacity !== undefined && kind === 'fill') paint['fill-opacity'] = opts.fillOpacity
     if (width !== undefined && kind !== 'fill') paint[kind === 'circle' ? 'circle-stroke-width' : 'line-width'] = width
     return { id: layerId(layer.slug, kind), type: kind, source: sourceId(layer.slug), 'source-layer': tiles.source_layer, paint,
       ...(display ? { filter: displayFilter(display.ids) } : {}) } as Record<string, any>
@@ -92,13 +114,18 @@ export function layerSpec(layer: Layer, opts: AddLayerOptions = {}, display?: Di
   }
 }
 
-/** add (or restyle, when already present) a gazetteer layer on a MapLibre map. Returns the map layer ids. */
+/**
+ * add (or restyle, when already present) a gazetteer layer on a MapLibre map. Returns the map layer ids. A restyle sets
+ * every paint property of the new spec and unsets (`undefined`: MapLibre's default) each property an option may set that
+ * the new spec leaves out, so dropping an option (a line's `opacity`, a place's own colour) draws the layer as before it.
+ */
 export function addLayerSpec(map: MapLike, layer: Layer, opts: AddLayerOptions = {}, display?: DisplaySource | null): string[] {
   const spec = layerSpec(layer, opts, display)
   if (!map.getSource(spec.sourceId)) map.addSource(spec.sourceId, spec.source)
   for (const l of spec.layers) {
     if (map.getLayer(l.id)) {
       for (const [k, v] of Object.entries(l.paint)) map.setPaintProperty(l.id, k, v)
+      for (const k of OPTION_PAINT[l.type as DrawKind] ?? []) if (!(k in l.paint)) map.setPaintProperty(l.id, k, undefined)
     } else {
       map.addLayer(l, opts.beforeId && map.getLayer(opts.beforeId) ? opts.beforeId : undefined)
     }

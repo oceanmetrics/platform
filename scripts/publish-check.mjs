@@ -12,7 +12,8 @@ import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 
 // publish order: dependency-light first (catalog depends on status and, since 0.7.0, on places); timebar depends on none;
-// places-ui depends on places; metric-card on status, places and catalog
+// places-ui depends on places; metric-card on status, places and catalog; places (0.8.0) takes map as an optional peer, which
+// need not go first
 export const PACKAGES = ['status', 'places', 'map', 'catalog', 'engine', 'nav', 'timebar', 'places-ui', 'metric-card']
 const ROOT = new URL('../', import.meta.url)
 

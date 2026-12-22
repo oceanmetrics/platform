@@ -29,7 +29,7 @@ It reads the gazetteer through [`@oceanmetrics/places`](../places/) and holds no
 Lifted from the Atlas's place picker (`oceanmetrics/atlas` `src/lib/placePicker/` and its hosts, atlas #9 and #16), its
 rules with their tests. The Atlas uses it since Atlas 0.14.0 (atlas #17); 0.2.0 closes the five gaps it worked around there.
 
-MIT. ESM and TypeScript. Version 0.3.1 (see [CHANGELOG.md](CHANGELOG.md)).
+MIT. ESM and TypeScript. Version 0.3.3 (see [CHANGELOG.md](CHANGELOG.md)).
 
 ## Use
 
