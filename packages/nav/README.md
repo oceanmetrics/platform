@@ -112,6 +112,22 @@ Also `--om-nav-font` (default: inherit the page's font), `--om-nav-height` (48px
 `doors`, `search`, `links`, `menu`, `end` for `::part()`. Fonts: "Ocean" asks for Fraunces then Georgia, "Metrics"
 for the monospace stack with IBM Plex Mono; the bar loads none of them, so a page that has them shows them.
 
+### A page left open over a deploy (`@oceanmetrics/nav/fresh`, 0.6.0)
+
+A deploy that replaces the site's files removes the chunks of the old build, and a page opened before it (GitHub Pages
+lets browsers keep the html for 10 minutes) fails the first time it loads a lazy part. Call this once, first thing in the
+app's entry, and the page reloads itself into the new build instead; it never reloads twice within a minute, so a chunk
+that is really missing cannot loop:
+
+```ts
+import { reloadOnStaleChunks } from '@oceanmetrics/nav/fresh'
+reloadOnStaleChunks()
+```
+
+It listens for Vite's `vite:preloadError` (and prevents it, so Vite does not throw) and for an unhandled rejection whose
+error says a module could not be fetched (`isStaleChunk`: the words of Chrome, Safari and Firefox). It is a few hundred
+bytes, counted in the `nav` line, and `define.ts` does not import it.
+
 To keep the page from shifting before the element is defined, reserve its row:
 
 ```css

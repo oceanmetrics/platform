@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.6.0
+
+- Added: **`@oceanmetrics/nav/fresh`'s `reloadOnStaleChunks()`**, for every app that deploys by replacing its files. A
+  page opened before a deploy keeps that build's entry, and its first visit to a lazy part asked for a chunk the deploy
+  had removed: a 404, and the part never loaded (the Dashboards' Map stuck on "Loading the map...", 2026-12-22; GitHub
+  Pages lets browsers keep the html for 10 minutes). Called once in the app's entry, it reloads the page on Vite's
+  `vite:preloadError`, or on an unhandled rejection that says a module could not be fetched, so the page takes the new
+  build. It never reloads twice within a minute (`STALE_WINDOW`, the time kept in `sessionStorage`), so a chunk that is
+  really missing cannot loop. Also exported: `isStaleChunk`, `shouldReload`, `STALE_KEY`. Not imported by `define.ts`:
+  the bar's size is unchanged.
+
 ## 0.5.1
 
 - Fixed: a redraw of the bar (any attribute change, such as a page setting `items` once its place has loaded) keeps the

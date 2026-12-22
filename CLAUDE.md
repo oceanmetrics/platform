@@ -124,6 +124,8 @@ Rscript packages/status/fixtures/ecoidx/build_iea_sd_fixtures.R ~/Github/noaa-ie
   loads in plain Node (the class extends an empty base without a DOM). Since 0.5.0 the bar's field suggests places from the host's own search
   (`@oceanmetrics/nav/suggest` `attachSuggest`, rules in `suggestRules.ts`): a separate entry on its own size line, never
   imported by `define.ts`, so the bar stays under 6 kB; the bar knows no places and never gets a data source of its own.
+  Since 0.6.0 `@oceanmetrics/nav/fresh` `reloadOnStaleChunks()` is the one rule for a page left open over a deploy (reload once
+  on a chunk of the old build, never twice within a minute); every app calls it first thing in its entry, never its own copy.
 - **`timebar` is the time bar of a map** (0.2.0): `<om-timebar>`, framework-free in Shadow DOM like `nav`, lifted from the
   places page's `TimeBar.svelte` (the record as a chart, ◀ Play ▶, Step, Latest, Record high and low, the controls over
   the map through `onmap`). It holds no reader: the host sets `record` (or `steps`) and answers `om-timebar-change`
