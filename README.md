@@ -56,8 +56,8 @@ also `schemas/`, never `fixtures/`), and runs `npm run build` on `prepack`, so a
 carries a fresh `dist/`. The npm account has 2FA on writes, so there is no root `publish` script that fires all four
 at once; `scripts/publish.sh` does it one package at a time.
 
-The route that replaces the token is `.github/workflows/publish.yml` (npm trusted publishing with provenance, a reviewer on the
-`npm` environment): the setup and the first provenance publish (`status` 0.1.2, 2026-10-23) are in
+The route that replaces the token is `.github/workflows/publish.yml` (npm trusted publishing with provenance, from the `npm`
+environment, which only `main` can deploy to; no reviewer since 2026-12-22): the setup and the first provenance publish (`status` 0.1.2, 2026-10-23) are in
 [docs/publishing.md](docs/publishing.md). The token route, `scripts/publish.sh` below, is retired once Ben revokes the npm
 token; until then it is a fallback that calls `scripts/publish-check.mjs` and skips what is already on npm.
 

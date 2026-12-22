@@ -1,7 +1,10 @@
 # Publishing `@oceanmetrics/*` to npm
 
-Publishing is `.github/workflows/publish.yml`: npm **trusted publishing** (OIDC, no token) with provenance, and a GitHub
-environment reviewer as the human step (decision D11). The first provenance publish, `@oceanmetrics/status` 0.1.2, ran
+Publishing is `.github/workflows/publish.yml`: npm **trusted publishing** (OIDC, no token) with provenance, from the
+`npm` environment, which only `main` can deploy to. A required reviewer on that environment was the human step (decision
+D11) until **2026-12-22, when Ben removed it** ("cumbersome with these rounds of development"): a run with `dry-run`
+unticked now publishes once its checks pass, and the human step is merging the version bump to `main` and dispatching the
+run. The first provenance publish, `@oceanmetrics/status` 0.1.2, ran
 on 2026-10-23 (run 39964112396, approved by Ben). `scripts/publish.sh` with a token is the old route: it is **retired once
 Ben revokes the token** (section 4), and until then it is only a fallback. Why now: npm ends direct publishing with 2FA-bypass tokens around January 2027
 ([GitHub changelog, 2026-07-08](https://github.blog/changelog/2026-07-08-npm-install-time-security-and-gat-bypass2fa-deprecation/));
@@ -21,7 +24,7 @@ the granular token in use expires 2027-01-20.
    `dist/`). Then `scripts/publish-check.mjs` and `npm publish --dry-run` for each package it lists. It fails when the
    requested package's `version` is already on npm, or is older than the highest version there, or when `changed` finds
    nothing to publish. The step summary lists what would publish.
-2. **`publish` job**, only when `dry-run` is unticked: `environment: npm` (the reviewer approves before the job starts),
+2. **`publish` job**, only when `dry-run` is unticked: `environment: npm` (deployable from `main` only; no reviewer since 2026-12-22),
    `permissions: id-token: write, contents: read`, `npm ci`, `npm run build`, the check again (the registry may have moved),
    then `npm publish -w packages/<name> --provenance --access public` per package in dependency order (status, places,
    map, catalog, engine, nav, timebar, places-ui, metric-card). There is no token: no `registry-url`, no `NODE_AUTH_TOKEN`, so npm exchanges the job's OIDC
@@ -40,9 +43,10 @@ Do these in order. Nothing here is done by the workflow or by Claude.
 
 `oceanmetrics/platform` -> Settings -> Environments -> New environment -> `npm`.
 
-- **Required reviewers**: add `bbest`. If Ben is the only collaborator, also untick "Prevent self-review", or no run
-  can ever be approved.
-- **Deployment branches and tags**: selected branches, `main` only.
+- **Required reviewers**: none since 2026-12-22 (it was `bbest`, with "Prevent self-review" unticked). To bring the
+  approval back, tick it and add `bbest`: each publish then waits for an approval in the run.
+- **Deployment branches and tags**: selected branches, `main` only. This is what keeps a branch from publishing now that
+  no one approves.
 - No secrets, no variables.
 
 If the environment does not exist when the first run reaches `publish`, GitHub creates it **without** a reviewer and the
@@ -70,7 +74,7 @@ alone for now: it also blocks the fallback.
 1. On a branch, bump `packages/status` to the next patch (`0.1.1` -> `0.1.2`) with its `CHANGELOG.md` entry, as for any
    release; merge to `main` once CI is green.
 2. Run `publish` with `package: status`, `dry-run` true. Read the step summary: `status` is the only package listed.
-3. Run it again with `dry-run` false, approve the deployment, and wait for the job.
+3. Run it again with `dry-run` false (in 2026 the deployment then waited for Ben's approval), and wait for the job.
 4. Check the result:
    ```sh
    npm view @oceanmetrics/status@0.1.2 dist.attestations
@@ -138,7 +142,7 @@ scripts/publish.sh [otp]                # only the packages whose version is not
 
 ## If npm changes the flow
 
-D11 chose `npm publish --provenance` with the environment reviewer as the approval. If npm later requires staged
+D11 chose `npm publish --provenance` with the environment reviewer as the approval (removed 2026-12-22: the approval is now the merge and the dispatch). If npm later requires staged
 publishing (`npm stage publish`, approved by a human with `npm stage approve <id>`), only the `npm publish` line of the
 `publish` job changes; the environment, the check and the OIDC permissions stay. The first live run was the
 `status` 0.1.2 publish of 2026-10-23: `npm view @oceanmetrics/status@0.1.2 dist.attestations` shows a
