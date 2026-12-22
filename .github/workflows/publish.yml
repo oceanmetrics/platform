@@ -1,6 +1,6 @@
 # publish @oceanmetrics/* to npm with trusted publishing (OIDC, no token) and provenance. docs/publishing.md is the runbook.
 # dispatch only: Actions -> publish -> Run workflow, from main. dry-run (default true) stops after the gates and
-# `npm publish --dry-run`; unticked, the publish job waits in the `npm` environment for its required reviewer (Ben).
+# `npm publish --dry-run`; unticked, the publish job runs in the `npm` environment (main only; no reviewer since 2026-12-22).
 name: publish
 
 on:
@@ -80,8 +80,8 @@ jobs:
     needs: check
     if: ${{ !inputs.dry-run && github.ref == 'refs/heads/main' }}
     runs-on: ubuntu-latest
-    # the human step: the environment's required reviewer approves before this job starts. npm's trusted publisher
-    # entry names this environment, so a publish from anywhere else is refused by npm.
+    # the `npm` environment deploys from main only (its required reviewer was removed 2026-12-22: the merge and the dispatch
+    # are the human step). npm's trusted publisher entry names this environment, so a publish from anywhere else is refused.
     environment: npm
     permissions:
       contents: read
