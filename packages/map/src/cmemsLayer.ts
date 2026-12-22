@@ -191,7 +191,8 @@ export const CMEMS_VIA = 'tiles drawn by Copernicus Marine for the whole ocean, 
 export const cmemsCredit = (p: Pick<CmemsProduct, 'title' | 'doi'> & { id?: string }) =>
   `E.U. Copernicus Marine Service Information; ${p.title}; ${p.doi ? `https://doi.org/${p.doi}` : `product ${p.id ?? p.title}`}; tiles from Copernicus Marine's WMTS`
 
-const metres = (v: number) => (v >= 100 ? v.toFixed(0) : v >= 10 ? v.toFixed(1) : v.toFixed(2))
+/** a depth in metres as the lines say it: 0 decimals from 100, 1 from 10, else 2 (also the depth select's, cmemsControl.ts) */
+export const metres = (v: number) => (v >= 100 ? v.toFixed(0) : v >= 10 ? v.toFixed(1) : v.toFixed(2))
 
 /**
  * where the variable is drawn: "at the surface (0.49 m)", "at 1062 m depth" (a level below the top one, `top` being the

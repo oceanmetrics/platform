@@ -83,7 +83,20 @@ Rscript packages/status/fixtures/ecoidx/build_iea_sd_fixtures.R ~/Github/noaa-ie
   (`readCmemsProduct` in `cmemsProduct.ts`: capabilities and product STAC, monthly and daily layers; `addCmemsProduct` is the
   registry the slot reads after the catalog, since a key cannot carry the product: the codec allows no `/`), daily layers draw
   (`daysOf`, `pickDay`), and `parseLayerUrl` (`layerUrl.ts`, root entry) reads a pasted ERDDAP or Copernicus Marine address;
-  its fixtures (`fixtures/cmems-runtime/`) are hand-written. The spike conditions are tests: geojson-vt `tolerance: 0`, the antimeridian unwrap on
+  its fixtures (`fixtures/cmems-runtime/`) are hand-written. **The data layer's control is one set of rules for every app**
+  (0.7.0, `@oceanmetrics/map/layers`, moved from the places site with its tests and words, which Ben approved live: change
+  a word only with the places page): the gazetteer's ERDDAP grids under the root the app names, the link keys (`layer=`,
+  `t=`, `src=`, `pal=`, `lvl=`), the menu and what fits a place (`PlaceFit` is a parameter; the page's metrics rows and its
+  one-click default stay in the page), the period control and legend line, the source links, a layer from a URL and the
+  cell words. Five modules so a host can split them as the places page does (`layersData`/`layersLink` first, `layersMenu`
+  with the control, `layersPaste` alone, `layersCell` with the map); `layersPaste` imports none of the others at run time
+  (`LayerRules` are handed in) and map never depends on the engine (`erddapReader` takes its three functions);
+  `measureLayersHost` in `scripts/layers-size.mjs` and `src/layers.size.test.ts` hold the split. The control's Copernicus
+  Marine rules are `/cmems`'s `cmemsControl.ts`. **Two views compared are `@oceanmetrics/map/compare`** (0.7.0): the
+  Dashboards Map's swipe moved here and made general (two sets of layer ids, `swipeScissor`; the two-slot form
+  `placeSwipePairs` kept): one map, never a second canvas for the swipe, never a `setFilter` per frame, the WebGL scissor
+  set and cleared by custom layers around each run of a side's layers; and `syncMaps` for two maps side by side (one flag,
+  no echo). The spike conditions are tests: geojson-vt `tolerance: 0`, the antimeridian unwrap on
   `fixtures/h3/crossing55.json`, the 3857 guard, legends from STAC only. The basemap tiers come from
   `scripts/basemap/build_gebco.sh`.
 - **`engine` is the browser engine** (0.1.1): erddap-places' `gridMask`, `wkb`, `placeLobes`, `erddap`, `extent`, `fetchRetry`,

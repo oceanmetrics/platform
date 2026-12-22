@@ -26,3 +26,11 @@ export {
 export type { DayRange, WmtsLayer } from './cmemsWmts.js'
 export { CMEMS_SOURCE, cmemsKind, cmemsSlot } from './cmemsKind.js'
 export type { CmemsSlot, CmemsSlotOptions, CmemsUpdate } from './cmemsKind.js'
+// what an app's layer control needs of a Copernicus Marine layer (0.7.0, moved from the places site): one capabilities read a
+// product for the page, a product read once and registered, its layers as choices, the months and depths, the depth select,
+// the menu after the grids and where the data is
+export {
+  capsFetch, cmemsHidden, cmemsInfo, cmemsMenu, cmemsProductMenu, cmemsSources, cmemsSpan, cmemsSpec, depthKey, depthLabel, depthValue, ensureCmemsProduct,
+  pageCapsFetch, withoutReplaced,
+} from './cmemsControl.js'
+export type { CmemsInfo } from './cmemsControl.js'

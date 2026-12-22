@@ -10,7 +10,8 @@ import { build } from 'rolldown'
 
 // bytes, gzip. measured on 2026-12-21 at 0.4.0: bundled 7,280 (22,506 minified), the dist files 12,527 (comments
 // counted); set at about 1.5 times the bundle, rounded up (packages/map/README.md "Size"). at 0.4.1: 7,268, the seven
-// dist files 12,772 (cmemsUnits.js added)
+// dist files 12,772 (cmemsUnits.js added). at 0.7.0: 10,520 (9,602 at 0.6.0), the nine dist files 20,901: cmemsControl.js,
+// what an app's layer control needs of a Copernicus Marine layer (moved from the places site), budget unchanged, 480 left
 export const CMEMS_BUNDLE_BUDGET = 11_000
 
 /** the subpath's own files in dist, which the package line of size-budget.mjs leaves out */

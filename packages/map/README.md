@@ -2,10 +2,13 @@
 
 The map stack of the Ocean Metrics apps: MapLibre 6 setup, the bathymetric basemap, colour ramps, and one layer slot
 contract with four providers (a grid slice, a Cloud-Optimized GeoTIFF, H3 hexagons, and Copernicus Marine's own WMTS
-tiles in the `@oceanmetrics/map/cmems` entry). Apps (indicators, atlas,
-obis-hex, erddap-places) import it and draw their own places on top.
+tiles in the `@oceanmetrics/map/cmems` entry), the rules of a data layer's control (`@oceanmetrics/map/layers`), and two
+views compared (`@oceanmetrics/map/compare`). Apps
+(indicators, atlas, obis-hex, erddap-places) import it and draw their own places on top.
 
-Version 0.4.1 (2026-12-21): the unit words of the `cmems` kind in a module of their own. 0.4.0 (2026-12-21): the `cmems`
+Version 0.7.0 (2026-12-22): the data layer's rules moved from the places site, below ("The data layer"), and two views
+compared (`@oceanmetrics/map/compare`: the Dashboards Map's swipe, made general, and two maps side by side). 0.6.0
+(2026-12-22): a layer from a URL and any Copernicus Marine product. 0.4.1 (2026-12-21): the unit words of the `cmems` kind in a module of their own. 0.4.0 (2026-12-21): the `cmems`
 kind, Copernicus Marine's WMTS tiles, below ("Copernicus Marine tiles"). 0.3.0
 (build week 4, step 4) brought the h3 provider over a release. 0.2.0 was build week 2, step 1; 0.1.0 the
 scaffold published on Day 5. 0.2.1 (unreleased) holds the fixes
@@ -419,6 +422,68 @@ which source it names, or why it names none: `{ ok: true, source }` or `{ ok: fa
 The readers are in the packages that draw: `readCmemsProduct` here (`/cmems`) and `readErddapDataset` in `@oceanmetrics/engine`
 (the info table into the gazetteer's collection shape, with CORS or as JSONP).
 
+### The data layer (`@oceanmetrics/map/layers`, 0.7.0)
+
+The rules of the control under a map that offers a data layer, moved from the places site (its "Layer under the map",
+web 0.10.2) with their tests and their words, so the places page and the Atlas offer the same layers, say the same
+period and legend, link the same sources and read a pasted address the same way. Plain functions, no dependency, no side
+effect; the app draws the control and wires the slot (`gridSlot` over `@oceanmetrics/engine`'s `sliceSource`, or
+`cmemsSlot`). What is a page's own stays in the page: the places page's metrics rows (`noDataLayers`), its one-click
+default and its fallback, its query writer. A place's fit is a parameter (`PlaceFit`: its box, the variables with no
+value there, the measured bands of `index/grid_extents.json`); an app with no place passes `{ box: null, bands }`.
+
+| module | what it holds | where the places page loads it |
+|---|---|---|
+| `layersData.ts` | the gazetteer's ERDDAP grids (`loadErddapLayers(root)`, `toErddapLayer`), the key, the cell budget, the period and step words, the loading line, the title and credit, a server that drops requests, `boxesMeet` | its first load |
+| `layersLink.ts` | the link keys: `layer=`, `t=`, `src=`, `pal=`, `lvl=` | its first load |
+| `layersMenu.ts` | the menu (`layerChoices`, `variableLabel`, `fits`, `hiddenCount`, `gridBands`), the period control (`controlValue`, `atLabel`), `legendLine`, `sourceLinks`, `LAYER_RULES` | the control's chunk |
+| `layersPaste.ts` | a layer added from a URL: `readPaste`, `readingLine`, `layerSrc`, `loadUrlLayer`, `urlChoices`, `urlNote`, `urlQuery`, the depth select (`levelChoices`, `depthChoices`, `levelAt`, `atLevel`) | a chunk of its own: it imports none of the others at run time (the rules come in as `LayerRules`) |
+| `layersCell.ts` | a clicked cell: `cellWords`, `tileCellLines` | the map's chunk |
+
+A pasted ERDDAP dataset is read by `@oceanmetrics/engine` (`readErddapDataset`, with CORS or as JSONP); map does not depend
+on the engine, so the app hands its three functions in: `erddapReader({ readErddapDataset, jsonpFetch, patientFetch })`.
+A Copernicus Marine product is read by `/cmems`: `readPaste(text, LAYER_RULES, () => import('@oceanmetrics/map/cmems'),
+reader)`. What a control needs of a Copernicus Marine layer is in `/cmems` too (`cmemsControl.ts`), so the tile kind stays
+in its chunk: `pageCapsFetch` (one capabilities read a product for the page; pass it as the slot's `fetch`),
+`ensureCmemsProduct`, `cmemsProductMenu`, `cmemsInfo` (the months or days and depths a layer holds), the depth select
+(`depthValue`, `depthLabel`, `depthKey`), `cmemsMenu`, `cmemsHidden`, `withoutReplaced` and `cmemsSources`.
+
+The words are the ones the places page shows (seen and approved live): "Layer: Sea surface temperature from JPL MUR at
+Nov 2026 (the latest) · grid slice in the browser (DuckDB-WASM) from ERDDAP at erddap.oceanmetrics.io · 26.4 to 28.1 °C",
+"Added from a URL: read in your browser from coastwatch.pfeg.noaa.gov. Ocean Metrics does not host or check this data; its
+terms are its provider's: ...". Change one only with the places page, and its test with it.
+
+### Compare (`@oceanmetrics/map/compare`, 0.7.0)
+
+Two views of a map compared: a **swipe** on one map, or two maps **side by side**. Plain functions over the slice of a
+MapLibre map they use (types only), no dependency, no side effect.
+
+**The swipe** moved from the Dashboards Map's compare mode (Then vs Now), its cases and words unchanged, and is general
+now: two sets of layer ids, `left` drawn left of a handle and `right` right of it. One map, never a second canvas, and
+nothing re-laid-out while the handle or the map moves (never a `setFilter` per frame): each run of a side's layers in the
+map's order (`swipeRuns`) is bracketed by a custom layer that sets the WebGL scissor box to its side and one that clears
+it, so a straight screen line on the flat map and on the globe alike. A layer of neither side (boundaries, labels, the
+places) is drawn whole on both sides.
+
+```ts
+import { swipeScissor, keySwipe, swipeLabel } from '@oceanmetrics/map/compare'
+const swipe = swipeScissor('swipe', 0.5)
+swipe.place(map, { left: atlasLayerIds, right: dataLayerIds })   // again after any layer change, a restyle or the order flipped
+swipe.set(0.3, map)                                               // the handle moved: the next frame reads it
+swipe.remove(map)                                                 // compare off
+```
+
+The handle is the app's (a line and a grip over the map): `swipeAt(clientX, rect)` for a pointer, `keySwipe(key, shift, f)`
+for the keyboard (arrows 5 %, Shift 1 %, PageUp/PageDown 25 %, Home and End), and `swipeLabel(left, right)`,
+`swipeValueText(f, left)` as a slider says it. `placeSwipePairs(map, first, second, pairs)` is the two-slot form the
+Dashboards Map uses (its slot at t right, its compare slot at t2 left). `isSwipeLayer(id, prefix)` names the scissor
+layers, so an app's click and `clear()` rules leave them alone.
+
+**Side by side**: `syncMaps(a, b)` keeps two maps in step (centre, zoom, bearing and pitch, on every `move`), the second
+taking the first's camera at once; the jump it makes fires the other map's own `move`, which is not passed on (one flag),
+so neither echoes. It returns the function that stops it: call it before removing the second map. Two maps need room:
+`sideBySideFits(width)` is true from `SIDE_BY_SIDE_MIN_WIDTH` (900 CSS pixels); below it, offer the swipe alone.
+
 ### The basemap
 
 `composeStyle(cartoStyle, { theme, tiles?, parts?, opacity?, land?, names?, baseLabels? })` (`basemap.ts`, a port of
@@ -661,6 +726,16 @@ its comments, 1 324 B minified and gzipped, tree-shaken from an app that does no
 of dist) and the daily rules; its eight dist files are 18 394 B. A host as the Dashboards viewer builds it still loads
 the reader with the slot, not in its first chunk (`measureCmemsHost`, `src/cmems.size.test.ts`).
 
+0.7.0: 50 018 B (unchanged). **The `./compare` entry has its own line** (`scripts/compare-size.mjs`, also
+`src/compare.size.test.ts`): `src/compare.ts` bundled alone, minified, gzip -9, **1 436 B** (2 878 B minified), budget
+**2 200 B**; its dist file (3 143 B) is left out of the `map` line. **The `./layers` entry has its own line** (`scripts/layers-size.mjs`, also
+`src/layers.size.test.ts`): `src/layers.ts` bundled alone, minified, gzip -9, **7 360 B** (17 791 B minified), budget
+**10 500 B** (about 1.4 times); its six dist files (14 002 B gzip, comments counted) are left out of the `map` line.
+`measureLayersHost` bundles a host split as the places page is: 1 853 B in the first load (`layersData`, `layersLink`),
+1 097 B with the control (`layersMenu`), 2 496 B with the paste form (`layersPaste` with `layerUrl`; neither of the first
+two), 731 B with the map (`layersCell`); the test holds that split. `map/cmems` 10 520 B (9 602 B at 0.6.0, budget
+11 000 B unchanged, 480 B left): `cmemsControl.ts`, the control's Copernicus Marine rules; its nine dist files 20 901 B.
+
 **0.3.0 raises the package budget to 48 000 B**: 41 877 B measured, +13.3 kB for the seven modules of the release
 provider (`h3Bits`, `h3Zoom`, `h3ReleaseLayer`, `h3Release`, `h3Parquet`, `h3Stats`, `parquetFile`), comment-heavy as
 the rest. What an app pays eagerly for `h3ReleaseSlot` is +5.2 kB minified over the base (h3Slot: +3.0 kB): the zoom
@@ -696,7 +771,7 @@ changing only the expected layers, the ramp stop counts, squares from a 2×2 lat
 categorical legend, the 3857 guard, a legend from a synthetic STAC asset, a histogram and point values from an
 in-memory GeoTIFF written with geotiff.js, the cog url, the h3 regression tests (tolerance 0 at z1, the unwrap and the
 strip on the 55 crossing cells in `fixtures/h3/crossing55.json`, the lookup missing no cell, the resolution table),
-an archive read back through `pmtiles`, the `cmems` kind (every rule moved from the Dashboards viewer, its tests
+an archive read back through `pmtiles`, the swipe and the side-by-side sync (`compare.test.ts`: the Dashboards Map's cases, the general form on a stand-in map and a stand-in WebGL, two stand-in maps in step), the data layer's rules (`layers*.test.ts`, `cmemsControl.test.ts`: moved from the places site with their words; a pasted ERDDAP dataset is a hand-written CoastWatch info table run through the engine's `parseErddapInfo`, no network), the `cmems` kind (every rule moved from the Dashboards viewer, its tests
 adapted, over a synthetic capabilities document and the real slice in `fixtures/cmems/`: the capabilities reader, the
 requests with and without a level, the month and dataset picked, the depth, the units, the legend line and the click line,
 the slot on a stand-in map, the generated catalog against the slice and `GRID_TO_CMEMS` in full), the release provider over the synthetic release in `fixtures/h3release/`

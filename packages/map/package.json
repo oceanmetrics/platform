@@ -1,7 +1,7 @@
 {
   "name": "@oceanmetrics/map",
-  "version": "0.6.0",
-  "description": "the map stack of the Ocean Metrics apps: MapLibre 6, PMTiles, the bathymetric basemap, COG and H3 sources, H3 tiles from a release's Parquet, Copernicus Marine's WMTS tiles",
+  "version": "0.7.0",
+  "description": "the map stack of the Ocean Metrics apps: MapLibre 6, PMTiles, the bathymetric basemap, COG and H3 sources, H3 tiles from a release's Parquet, Copernicus Marine's WMTS tiles, the rules of a data layer under a map (its menu, legend, link and a layer from a URL), and two views compared (a swipe on one map, two maps side by side)",
   "keywords": [
     "ocean",
     "maplibre",
@@ -50,6 +50,14 @@
       "types": "./dist/rampDefine.d.ts",
       "default": "./dist/rampDefine.js"
     },
+    "./layers": {
+      "types": "./dist/layers.d.ts",
+      "default": "./dist/layers.js"
+    },
+    "./compare": {
+      "types": "./dist/compare.d.ts",
+      "default": "./dist/compare.js"
+    },
     "./package.json": "./package.json"
   },
   "files": [
@@ -91,6 +99,7 @@
   },
   "devDependencies": {
     "@mapbox/vector-tile": "^3.0.0",
+    "@oceanmetrics/engine": "^0.4.0",
     "@types/geojson": "^7946.0.16",
     "@types/node": "^24.13.3",
     "happy-dom": "20.14.6",
