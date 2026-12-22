@@ -319,7 +319,8 @@ budget 12,000), and `nav/define`, what a page fetches: `src/define.ts` bundled a
 convenience for a page without the bar, not a split. The mark is 1,100 B of it. The week 5 plan's 3 kB holds only without the
 inline mark (an `<img>` of the mark would not take the page's theme), so the budget is the target, 6 kB.
 
-Keeping the menu and the field across a redraw (0.5.1) took the bar to 5,948 B. The place suggestions (0.5.0) are a third line, `nav/suggest`: `src/suggest.ts` bundled alone (2,253 B at 0.5.0;
+Keeping the menu and the field across a redraw (0.5.1) took the bar to 5,896 B on a laptop; CI's gzip reads about 90 B more
+(6,041 for 5,948 on 2026-12-22), so keep the laptop figure under about 5,900. The place suggestions (0.5.0) are a third line, `nav/suggest`: `src/suggest.ts` bundled alone (2,253 B at 0.5.0;
 budget 2,500), left out of the `nav` line; the bar itself grew by 11 B (5,842) for the `om-nav-render` event.
 
 ## Licence
