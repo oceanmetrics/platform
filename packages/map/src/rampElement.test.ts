@@ -145,6 +145,24 @@ describe('the palette menu', () => {
   })
 })
 
+describe('a boolean property set as a host sets it (map 0.10.2)', () => {
+  it('regression: choose = \'\' (Svelte\'s choose="" on an element already defined) opens the chooser', async () => {
+    const el = await make({ palette: 'thermal', min: 0, max: 1, choose: '' as never })
+    expect(el.choose).toBe(true)
+    expect($(el, '.bar').classList.contains('choose')).toBe(true)
+    $(el, '.bar').click()
+    expect(el.isOpen).toBe(true)
+  })
+  it('\'\' and true and \'true\' are on; false, null, undefined and \'false\' are off; quiet and noReverse the same', async () => {
+    const el = await make({ min: 0, max: 1 })
+    const seen = (['', true, 'true', 'x', false, null, undefined, 'false'] as unknown[]).map((v) => {
+      Object.assign(el, { choose: v, quiet: v, noReverse: v })
+      return [el.choose, el.quiet, el.noReverse].every((b) => b === el.choose) ? el.choose : 'mixed'
+    })
+    expect(seen).toEqual([true, true, true, true, false, false, false, false])
+  })
+})
+
 describe('a tap on a phone (map 0.10.0)', () => {
   const tap = (t: HTMLElement) => {
     for (const type of ['pointerdown', 'pointerup']) t.dispatchEvent(new PointerEvent(type, { pointerType: 'touch', bubbles: true, composed: true }))
