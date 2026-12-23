@@ -13,6 +13,8 @@ unchanged.
   dataset, variable, unit, fetch })` (the ERDDAP's `info/<dataset>/index.json` on the route given), `scaleReads()` (each
   answer kept for the page, a failure said as `statsFailed` or `datasetFailed` and forgotten), and the Item rules
   `statsItemId`, `statsItemUrls`, `StatsItem`, `statsRecordUrl`, `findStatsItem`, `itemPlaceName`, `FOOTER_BYTES`.
+- `parquetCodecs.ts`: `COMPRESSORS` (ZSTD through fzstd) moved out of `parquetFile.ts`, which still exports it, so
+  `openRangeFile` no longer brings fzstd; the reader above loads it by `import()` only for a file read by its columns.
 - `scaleLink.ts`: the modes and the link key (`ScaleMode`, `SCALE_MODES`, `ScaleChoice`, `DAY_SCALE`, `SCALE_PARAM`,
   `parseScale`, `formatScale`, `linkNumber`, `readNumber`, `validRange`) moved into a module with no imports, unchanged and
   still exported by `./scale`; `@oceanmetrics/map/layers` now exports `parseScale`, `formatScale`, `SCALE_PARAM`,

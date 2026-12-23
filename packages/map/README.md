@@ -745,9 +745,9 @@ entries' are. `rampNumber.js` moved out of `rampScale.js` and stays on the `map/
 50 370 B (50 018 B at 0.7.0: `outsideCounts` and `GridSlot.outside()`), budget 53 000 B unchanged.
 
 0.9.0: `map/scale` 3 782 B (the union of places, a tile server's range and modes), budget unchanged; `map/scale/read`
-(`src/scaleRead.ts`, hyparquet and fzstd external) **2 959 B**, budget **4 200 B**; what a first load pays for `scale=` from
+(`src/scaleRead.ts`, hyparquet and fzstd external; fzstd is `import()`ed only for a file read by its columns) **3 159 B**, budget **4 200 B**; what a first load pays for `scale=` from
 `./layers` **425 B**, budget **600 B**; `map/cmems` 10 752 B of 11 000 B (the custom range). The new dist files
-(`scaleLink`, `scaleRead`, `statsItem`) are left out of the `map` line, which is unchanged at 50 370 B.
+(`scaleLink`, `scaleRead`, `statsItem`) are left out of the `map` line, which reads 50 250 B (`parquetCodecs.js` split out of `parquetFile.js`).
 
 Measured in a Vite 8 app (step 2a, `spikes/map-consumer/results/bundle.json`, minified, gzip -9, `maplibre-gl` and
 `pmtiles` bundled): the base (setup, `composeStyle`, the codec) +5.1 kB over `maplibre-gl` with the pmtiles protocol;

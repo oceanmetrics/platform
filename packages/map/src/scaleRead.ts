@@ -4,10 +4,11 @@
 // hold each column's lowest and highest value; the columns themselves only for a file written without them. the dataset's
 // range: its ERDDAP's `info/<dataset>/index.json`, on the route the host reads that server by. the rules of what they give
 // are `@oceanmetrics/map/scale`'s (`footerExtremes`, `placeRange`, `erddapDatasetRange`). `scaleReads()` keeps each answer for
-// the page and forgets a failure, so a later ask reads again. a subpath of its own: it imports hyparquet (a dependency).
+// the page and forgets a failure, so a later ask reads again. a subpath of its own: it imports hyparquet (a dependency), and
+// fzstd only by import() when a file without footer statistics has its columns read.
 import { parquetMetadataAsync, parquetReadObjects } from 'hyparquet'
 import type { Compressors } from 'hyparquet'
-import { COMPRESSORS, openRangeFile } from './parquetFile.js'
+import { openRangeFile } from './parquetFile.js'
 import { erddapDatasetRange, footerExtremes, placeRange, RECORD_COLUMNS, rowExtremes, SCALE_WHY } from './scale.js'
 import type { DatasetRange, PlaceRange, RecordExtremes, ScaleRead } from './scale.js'
 import { findStatsItem, itemPlaceName, statsRecordUrl } from './statsItem.js'
@@ -50,7 +51,9 @@ export async function readPlaceRange(u: StatsUnit): Promise<ScaleRead<PlaceRead>
     // a file written without column statistics: its columns read (only those it holds)
     const have = new Set(md.schema.map((c) => c.name))
     const columns = ['date', ...RECORD_COLUMNS].filter((c) => have.has(c))
-    const rows = await parquetReadObjects({ file, metadata: md, columns, compressors: u.compressors ?? COMPRESSORS })
+    // ZSTD through fzstd, loaded only here: the footer path never decompresses
+    const compressors = u.compressors ?? (await import('./parquetCodecs.js')).COMPRESSORS
+    const rows = await parquetReadObjects({ file, metadata: md, columns, compressors })
     got = rowExtremes(rows as Record<string, unknown>[], RECORD_COLUMNS)
   }
   const r = placeRange(got)

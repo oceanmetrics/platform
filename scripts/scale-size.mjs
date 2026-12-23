@@ -16,7 +16,8 @@ export const SCALE_BUNDLE_BUDGET = 4_600
 export const SCALE_FILES = /^(scale|scaleLink|scaleRead|statsItem)\.js$/
 
 // bytes, gzip. measured on 2026-12-23 at 0.9.0: the reader bundled with hyparquet and fzstd external (dependencies an app's
-// bundle already holds), 2,959 (6,724 minified: the Item, the range file, and the rules of scale.ts it reads by), about 1.4 times
+// bundle already holds), 3,159 (the Item, the range file, the rules of scale.ts it reads by, and the import() of parquetCodecs.ts
+// inlined here), about 1.3 times
 export const SCALE_READ_BUNDLE_BUDGET = 4_200
 // bytes, gzip: what a first load pays for `scale=` (parseScale and formatScale from `@oceanmetrics/map/layers`, the barrel
 // tree-shaken): 425 at 0.9.0 (762 minified), about 1.4 times

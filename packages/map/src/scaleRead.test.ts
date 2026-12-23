@@ -103,6 +103,16 @@ describe('the whole dataset', () => {
   })
 })
 
+describe('what the reader loads', () => {
+  it('fzstd only by import(), for a file read by its columns: never with the footer, never statically', () => {
+    const src = (f: string) => readFileSync(new URL(f, import.meta.url), 'utf8')
+    for (const f of ['./scaleRead.ts', './parquetFile.ts', './statsItem.ts']) {
+      expect(src(f)).not.toMatch(/^import [^\n]*(fzstd|parquetCodecs)/m)
+    }
+    expect(src('./scaleRead.ts')).toContain("await import('./parquetCodecs.js')")
+  })
+})
+
 describe('the page\'s reads', () => {
   it('keep an answer: a unit is read once', async () => {
     const u = at('ONMS:FKNMS'), s = store({ [u.item]: item('ONMS:FKNMS'), [u.file]: fixture('footer') })
