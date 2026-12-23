@@ -598,7 +598,7 @@ with `quiet`). With `choose`, a click on the bar (or Down arrow) opens a small m
 swatch. It first lists those that suit the layer (`rampSuits(default-palette)`): its own, then the general ones of its kind
 (`GENERAL_RAMPS`; cmocean's other ramps are each made for one variable, algae for chlorophyll, haline for salinity). **All
 palettes** lists every one by kind, the kind drawn first; it is pressed already when the palette drawn is not on the short
-list. A **Reversed** switch at its top turns the palette drawn round and lists them all reversed (`no-reverse` hides it).
+list. A **Reversed** switch at its top turns the palette drawn round (the layer's own too, since 0.10.1) and lists them all reversed (`no-reverse` hides it).
 `palettes` keeps only those a server draws. A choice sends `palettechange` (`detail.palette`: the id,
 or `''` for the layer's own, `default-palette`); the host redraws the layer with it (`GridSlot.setRamp`) and passes the
 new colours, which fade in over 250 ms (none under reduced motion). The menu sits in the browser's top layer (the Popover

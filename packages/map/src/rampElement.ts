@@ -63,7 +63,7 @@ const STYLE = `
 .marker.start span{transform:none}.marker.end span{transform:translateX(-100%)}
 .chart.marked{padding-top:1.4em}.chart.marked .marker{top:1.4em}
 .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
-.menu{position:fixed;inset:auto;margin:0;box-sizing:border-box;width:min(17rem,calc(100vw - 16px));max-height:min(22rem,60vh);overflow:auto;padding:6px;border:1px solid var(--_rim);border-radius:8px;background:var(--_menu);color:var(--_text);box-shadow:var(--overlay-shadow,0 2px 10px #0821293d);font-size:13px;opacity:0;transform:translateY(-4px);transition:opacity 120ms ease,transform 120ms ease}
+.menu{position:fixed;inset:auto;margin:0;box-sizing:border-box;font-family:var(--om-ramp-menu-font,var(--font-sans,inherit));width:min(17rem,calc(100vw - 16px));max-height:min(22rem,60vh);overflow:auto;padding:6px;border:1px solid var(--_rim);border-radius:8px;background:var(--_menu);color:var(--_text);box-shadow:var(--overlay-shadow,0 2px 10px #0821293d);font-size:13px;opacity:0;transform:translateY(-4px);transition:opacity 120ms ease,transform 120ms ease}
 .menu.open{opacity:1;transform:none}
 .menu.wide{width:min(20rem,calc(100vw - 16px));max-height:min(32rem,75vh)}
 .menu[hidden]{display:none}
@@ -426,8 +426,13 @@ export class OmRamp extends Base {
   /** the Reversed switch: the menu lists the palettes the other way round, and the palette drawn turns with it */
   #flip() {
     this.#reversed = !this.#reversed
-    const cur = this.palette
-    if (cur && isReversed(cur) !== this.#reversed) this.#pick(flipRamp(cur), false)
+    // the palette drawn turns round, the layer's own too (map 0.10.1: with none chosen, Reversed only reversed the list); back to
+    // the layer's own palette is '' (the layer's own), so a link keeps no key for it
+    const cur = this.palette || this.defaultPalette
+    if (cur && isReversed(cur) !== this.#reversed) {
+      const next = flipRamp(cur)
+      this.#pick(next === this.defaultPalette ? '' : next, false)
+    }
     this.#fillMenu()
     this.#menu.querySelector<HTMLElement>('.rev')?.focus()
   }
