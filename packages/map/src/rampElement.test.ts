@@ -23,12 +23,51 @@ const $$ = (el: OmRamp, s: string) => [...el.shadowRoot!.querySelectorAll(s)] as
 const key = (t: HTMLElement, k: string) => t.dispatchEvent(new KeyboardEvent('keydown', { key: k, bubbles: true, composed: true }))
 
 describe('the bar and its ticks', () => {
-  it('draws the colours and puts the low and high values at ticks under its ends, the units with the high one', async () => {
+  it('draws the colours and puts five ticks under it on a larger screen: the ends, the quarters and the middle, the units with the high one', async () => {
     const el = await make({ colors: ['#000000', '#ffffff'], min: 9.71, max: 30.4, units: '°C' })
     expect($(el, '.fill.a').style.background).toContain('linear-gradient')
-    expect($$(el, '.ticks span').map((s) => [s.className, s.textContent])).toEqual([['lo', '9.71'], ['hi', '30.4 °C']])
+    expect($$(el, '.ticks span').map((s) => [s.className, s.textContent, s.style.left])).toEqual([
+      ['lo', '9.71', ''], ['mid', '14.9', '25%'], ['mid', '20.1', '50%'], ['mid', '25.2', '75%'], ['hi', '30.4 °C', ''],
+    ])
     expect($(el, '.ticks').getAttribute('aria-hidden')).toBe('true')
     expect($(el, '.sr').textContent).toBe('Colour scale from 9.71 to 30.4 °C')
+  })
+  it('ticks=2 keeps the ends only', async () => {
+    const el = await make({ colors: ['#000000', '#ffffff'], min: 9.71, max: 30.4, units: '°C', ticks: 2 })
+    expect($$(el, '.ticks span').map((s) => [s.className, s.textContent])).toEqual([['lo', '9.71'], ['hi', '30.4 °C']])
+  })
+  it('three ticks on a phone: the ends and the middle (map 0.10.3)', async () => {
+    const real = globalThis.matchMedia
+    globalThis.matchMedia = ((q: string) => ({ matches: q.includes('max-width'), media: q, addEventListener() {}, removeEventListener() {} })) as unknown as typeof matchMedia
+    try {
+      const el = await make({ colors: ['#000000', '#ffffff'], min: 14.5, max: 33.6, units: '°C' })
+      expect($$(el, '.ticks span').map((s) => s.textContent)).toEqual(['14.5', '24.1', '33.6 °C'])
+    } finally { globalThis.matchMedia = real }
+  })
+  it('fewer ticks when their labels would touch, five again on a bar wide enough', async () => {
+    const real = HTMLElement.prototype.getBoundingClientRect
+    let W = 300
+    const box = (left: number, width: number) => ({ left, right: left + width, width, top: 0, bottom: 10, height: 10, x: left, y: 0, toJSON() {} }) as DOMRect
+    HTMLElement.prototype.getBoundingClientRect = function (this: HTMLElement) {
+      if (this.classList.contains('ticks')) return box(0, W)
+      if (this.tagName === 'SPAN' && this.parentElement?.classList.contains('ticks')) {
+        const w = 80
+        return box(this.className === 'lo' ? 0 : this.className === 'hi' ? W - w : (parseFloat(this.style.left) / 100) * W - w / 2, w)
+      }
+      return real.call(this)
+    }
+    try {
+      const el = await make({ colors: ['#000000', '#ffffff'], min: 14.5, max: 33.6, units: '°C' })
+      expect($$(el, '.ticks span').map((s) => s.textContent)).toEqual(['14.5', '24.1', '33.6 °C'])
+      W = 600
+      el.ticks = 'auto'
+      await tick()
+      expect($$(el, '.ticks span')).toHaveLength(5)
+    } finally { HTMLElement.prototype.getBoundingClientRect = real }
+  })
+  it('a log bar (the log attribute) labels its middle ticks at the geometric steps', async () => {
+    const el = await make({}, { colors: '#000000 #ffffff', min: '1', max: '10000', units: 'records', log: '' })
+    expect($$(el, '.ticks span').map((s) => s.textContent)).toEqual(['1.00', '10.0', '100', '1000', '10000 records'])
   })
   it('three ticks with ticks=3; the attributes as well as the properties', async () => {
     const el = await make({}, { colors: '#000000 #888888 #ffffff', min: '0', max: '1', ticks: '3', label: 'Chlorophyll' })
@@ -53,7 +92,7 @@ describe('the bar and its ticks', () => {
     document.body.append(el)
     defineRamp('om-ramp-late')
     await tick()
-    expect($$(el, '.ticks span').map((s) => s.textContent)).toEqual(['1.00', '2.00'])
+    expect($$(el, '.ticks span').map((s) => s.textContent)).toEqual(['1.00', '1.25', '1.50', '1.75', '2.00'])
   })
 })
 

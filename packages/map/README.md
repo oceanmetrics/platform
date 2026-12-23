@@ -592,8 +592,10 @@ seascapeR), `colorAt(stops, t)`, `defaultRampFor(variable)`. A grid, a COG and t
 ### The colour scale (`@oceanmetrics/map/ramp`, 0.5.0)
 
 `<om-ramp>` is the scale under a map in every app (the places pages, the Dashboards Map, the Atlas), so a scale reads the
-same everywhere: the bar runs the width it is given, ticks under its two ends (three with `ticks="3"`) carry the low value
-and the high value with the units, and a screen reader hears "Colour scale from 9.71 to 30.4 °C" (or the host's words,
+same everywhere: the bar runs the width it is given, and ticks under it carry the values, the units with the high one. By
+itself (0.10.3) it shows three ticks on a phone (the ends and the middle) and five on a larger screen (the quarters too),
+and fewer when their labels would touch on a narrow bar; `ticks="2"`, `"3"` or `"5"` holds a count. With `log` the middle
+ticks are the geometric steps. A screen reader hears "Colour scale from 9.71 to 30.4 °C" (or the host's words,
 with `quiet`). With `choose`, a click on the bar (or Down arrow) opens a small menu of the palettes above, each with its
 swatch. It first lists those that suit the layer (`rampSuits(default-palette)`): its own, then the general ones of its kind
 (`GENERAL_RAMPS`; cmocean's other ramps are each made for one variable, algae for chlorophyll, haline for salinity). **All
@@ -633,12 +635,12 @@ import '@oceanmetrics/map/ramp/define'            // registers <om-ramp>; import
 ```
 
 Properties (and attributes): `colors` (an array; the attribute is a comma or space separated list; else the colours of
-`palette`), `min`, `max`, `units`, `ticks` (2 or 3), `palette`, `default-palette`, `choose`, `marker` and `marker-label`
+`palette`), `min`, `max`, `units`, `ticks` (`auto` by default, or 2, 3 or 5), `log` (0.10.3), `palette`, `default-palette`, `choose`, `marker` and `marker-label`
 (a value's line through the bar and the `above` slot, where a host puts a histogram), `label` (a title for the words),
 `quiet`, `scale`, `scale-modes`, `scale-context`, `scale-note` (0.10.0), and `format` (a property only: the Atlas's scores). Colours come from the host's tokens (`--text-muted`,
 `--border-strong`, `--overlay-bg`, `--bg-tint`, `--focus`, ...) or `--om-ramp-<role>`, else the brand values in both
 themes; `--om-ramp-height` (12px) and `--om-ramp-font-size` (12px) size it. The rules are plain functions:
-`rampNumber` (0 decimals from 100, 1 from 10, else 2; two significant digits under 0.01; never "-0"), `rampTicks`,
+`rampNumber` (0 decimals from 100, 1 from 10, else 2; two significant digits under 0.01; never "-0"), `rampTicks`, `rampTickCount`, `rampTicksFit`,
 `rampWords`, `rampGradient`, `rampMenu`, `rampLabel`, `flipRamp`.
 
 ### The colour scale's range (`@oceanmetrics/map/scale`, 0.8.0; `/scale/read`, 0.9.0)

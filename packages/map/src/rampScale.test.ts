@@ -1,6 +1,6 @@
 // the rules of the colour scale (rampScale.ts): one number format, the ticks, the words, the palettes of the menu
 import { describe, expect, it } from 'vitest'
-import { flipRamp, GENERAL_RAMPS, isReversed, rampGradient, rampKindOf, rampLabel, rampMenu, rampNumber, rampSuits, rampTicks, rampWords } from './rampScale.js'
+import { flipRamp, GENERAL_RAMPS, isReversed, rampGradient, rampKindOf, rampLabel, rampMenu, rampNumber, rampSuits, rampTickCount, rampTicks, rampTicksFit, rampWords } from './rampScale.js'
 import { RAMPS } from './ramps.js'
 
 describe('rampNumber: the value at a tick', () => {
@@ -23,6 +23,29 @@ describe('rampTicks: the ends, or the ends and the middle', () => {
   })
   it('a host\'s own format (the Atlas\'s scores)', () => {
     expect(rampTicks(0, 100, 'score', 2, (v) => v.toFixed(0)).map((t) => t.label)).toEqual(['0', '100 score'])
+  })
+  it('five ticks: the ends, the quarters and the middle (map 0.10.3)', () => {
+    expect(rampTicks(14.5, 33.6, '°C', 5)).toEqual([
+      { at: 0, label: '14.5' }, { at: 0.25, label: '19.3' }, { at: 0.5, label: '24.1' }, { at: 0.75, label: '28.8' }, { at: 1, label: '33.6 °C' },
+    ])
+  })
+  it('a log bar puts its middle ticks at the geometric steps, the ends as given', () => {
+    expect(rampTicks(1, 10000, 'records', 5, rampNumber, true).map((t) => t.label)).toEqual(['1.00', '10.0', '100', '1000', '10000 records'])
+    expect(rampTicks(1, 100, null, 3, rampNumber, true).map((t) => t.label)).toEqual(['1.00', '10.0', '100'])
+  })
+  it('a log bar with a value at or under 0 is drawn on a linear scale', () => {
+    expect(rampTicks(0, 100, null, 3, rampNumber, true).map((t) => t.label)).toEqual(['0.00', '50.0', '100'])
+  })
+})
+
+describe('rampTickCount and rampTicksFit: how many ticks a bar shows by itself', () => {
+  it('three on a phone (the ends and the middle), five on a larger screen', () => {
+    expect([rampTickCount(true), rampTickCount(false)]).toEqual([3, 5])
+  })
+  it('labels fit when each stands 6 px or more from the next', () => {
+    expect(rampTicksFit([{ left: 0, right: 40 }, { left: 46, right: 80 }])).toBe(true)
+    expect(rampTicksFit([{ left: 0, right: 40 }, { left: 45, right: 80 }])).toBe(false)
+    expect(rampTicksFit([{ left: 0, right: 40 }])).toBe(true)
   })
 })
 
