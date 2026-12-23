@@ -4,11 +4,12 @@ import { DEFAULT_ITEMS, isNarrow, parseItems, schemeOf, searchUrl } from '../src
 import { esc, safeHref } from '../src/items.js'
 
 describe('parseItems', () => {
-  it('no attribute: the three doors, then What changed and Docs', () => {
+  it('no attribute: the four doors (as on the site itself, Data included), then What changed and Docs', () => {
     expect(parseItems(null).map((i) => [i.id, i.label, i.href, !!i.door])).toEqual([
       ['places', 'Places', 'https://oceanmetrics.io/places/', true],
       ['indicators', 'Dashboards', 'https://oceanmetrics.io/dashboards/', true],
       ['atlas', 'Atlas', 'https://oceanmetrics.io/atlas/', true],
+      ['data', 'Data', 'https://oceanmetrics.io/data/', true],
       ['changes', 'What changed', 'https://oceanmetrics.io/docs/', false],
       ['docs', 'Docs', 'https://oceanmetrics.io/docs/', false],
     ])

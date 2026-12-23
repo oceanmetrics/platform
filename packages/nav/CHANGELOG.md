@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.7.0
+
+- Fixed: **the Data door is in the default items**, after Atlas. The site's own bar lists it (its `items` attribute), but
+  Places, Dashboards and the Atlas show the defaults, so Data disappeared from the menu on every page of the apps
+  (Ben, 2026-12-23). A page that passes its own `items` is unchanged.
+
 ## 0.6.0
 
 - Added: **`@oceanmetrics/nav/fresh`'s `reloadOnStaleChunks()`**, for every app that deploys by replacing its files. A

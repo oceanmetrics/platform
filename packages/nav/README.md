@@ -1,7 +1,7 @@
 # @oceanmetrics/nav
 
 The one navigation bar of the Ocean Metrics apps and site (decision D7): `<om-nav>`, a framework-free custom element in
-Shadow DOM. It shows the Ocean Metrics mark, the three doors (Places, Dashboards, Atlas) with the current app marked, a
+Shadow DOM. It shows the Ocean Metrics mark, the four doors (Places, Dashboards, Atlas, Data) with the current app marked, a
 place search, "What changed", Docs, and a slot on the right for the app's own controls. Places, the Dashboards app,
 the atlas (off for an instance whose `instance.json` says `"nav": false`) and the Hugo site all use it, so the bar is
 written once and cannot drift when one app restyles.
@@ -49,6 +49,7 @@ The default items:
 | `places` | Places | https://oceanmetrics.io/places/ | yes |
 | `indicators` | Dashboards | https://oceanmetrics.io/dashboards/ | yes |
 | `atlas` | Atlas | https://oceanmetrics.io/atlas/ | yes |
+| `data` | Data | https://oceanmetrics.io/data/ | yes |
 | `changes` | What changed | https://oceanmetrics.io/docs/ (`changes-href`) | no |
 | `docs` | Docs | https://oceanmetrics.io/docs/ | no |
 
