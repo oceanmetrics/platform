@@ -13,7 +13,7 @@ import { CMEMS_ARCO_BUNDLE_BUDGET, CMEMS_ARCO_FILES, measureCmemsArco } from './
 import { RAMP_BUNDLE_BUDGET, RAMP_FILES, measureRamp } from './ramp-size.mjs'
 import { LAYERS_BUNDLE_BUDGET, LAYERS_FILES, measureLayers } from './layers-size.mjs'
 import { COMPARE_BUNDLE_BUDGET, COMPARE_FILES, measureCompare } from './compare-size.mjs'
-import { SCALE_BUNDLE_BUDGET, SCALE_FILES, measureScale } from './scale-size.mjs'
+import { SCALE_BUNDLE_BUDGET, SCALE_FILES, SCALE_LINK_BUDGET, SCALE_READ_BUNDLE_BUDGET, measureScale, measureScaleLink, measureScaleRead } from './scale-size.mjs'
 import { PLACES_STYLE_BUNDLE_BUDGET, PLACES_STYLE_FILES, measurePlacesStyle } from './places-style-size.mjs'
 
 const ROOT = new URL('../packages/', import.meta.url).pathname
@@ -129,6 +129,15 @@ const sc = await measureScale()
 const scok = sc.gzip <= SCALE_BUNDLE_BUDGET
 over ||= !scok
 console.log(`${scok ? 'ok  ' : 'OVER'} ${'map/scale'.padEnd(8)} ${String(sc.gzip).padStart(6)} B gzip (budget ${SCALE_BUNDLE_BUDGET} B, the entry bundled and minified; its dist file ${sc.distGzip} B, left out of the map line)`)
+// map 0.9.0: the reader of `./scale/read` (hyparquet and fzstd external) and what a first load pays for the `scale=` key
+const sr = await measureScaleRead()
+const srok = sr.gzip <= SCALE_READ_BUNDLE_BUDGET
+over ||= !srok
+console.log(`${srok ? 'ok  ' : 'OVER'} ${'map/scale/read'.padEnd(8)} ${String(sr.gzip).padStart(6)} B gzip (budget ${SCALE_READ_BUNDLE_BUDGET} B, the entry bundled and minified, hyparquet and fzstd external)`)
+const sl = await measureScaleLink()
+const slok = sl.gzip <= SCALE_LINK_BUDGET
+over ||= !slok
+console.log(`${slok ? 'ok  ' : 'OVER'} ${'map/scale link'.padEnd(8)} ${String(sl.gzip).padStart(6)} B gzip (budget ${SCALE_LINK_BUDGET} B, parseScale and formatScale from ./layers in a first load)`)
 
 // a places layer's style, bundled (src/style.ts alone, minified, with the ramps it reads from map): what an app fetches for
 // `@oceanmetrics/places/style`

@@ -103,7 +103,12 @@ Rscript packages/status/fixtures/ecoidx/build_iea_sd_fixtures.R ~/Github/noaa-ie
   the daily lowest and highest cell, then `mean_wt`, then `mean`, said exactly), the dataset's from ERDDAP's info
   (`erddapDatasetRange`: `colorBarMinimum`/`colorBarMaximum`, else `actual_range`, kelvin moved by 273.15 as the engine
   does) and every word of the picker and the legend (`scaleOptions`, `scaleLine`, `outsideLine` over
-  `GridSlot.outside()`). Apps read the files and call these; they never copy a rule or a word. The spike conditions are tests: geojson-vt `tolerance: 0`, the antimeridian unwrap on
+  `GridSlot.outside()`). Since 0.9.0 the reads are the package's too, `@oceanmetrics/map/scale/read` (`readPlaceRange`: the
+  statistics Item under each id, `earlierPlaceIds` from `@oceanmetrics/places/alias`, then the parquet's footer by one
+  range request; `readDatasetRange`; `scaleReads()`, failures not kept), with `unionPlaceRanges`/`placesWords` for several
+  places drawn, `TILE_SCALE_MODES`/`providerRange`/`scaleWithin` and `CmemsSlot.setRange` (the WMTS style's `range:`) for a
+  tile layer; the link key alone is `scaleLink.ts` (no imports, re-exported by `./layers` for a first load). Apps call
+  these; they never copy a rule, a read or a word. The spike conditions are tests: geojson-vt `tolerance: 0`, the antimeridian unwrap on
   `fixtures/h3/crossing55.json`, the 3857 guard, legends from STAC only. The basemap tiers come from
   `scripts/basemap/build_gebco.sh`.
 - **`engine` is the browser engine** (0.1.1): erddap-places' `gridMask`, `wkb`, `placeLobes`, `erddap`, `extent`, `fetchRetry`,

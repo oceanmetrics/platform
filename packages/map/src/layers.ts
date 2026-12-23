@@ -14,6 +14,9 @@ export {
 } from './layersData.js'
 export type { Box, ErddapCollection, ErddapLayer, GridProgress, GridStage, GridVariable, StepPick } from './layersData.js'
 export { LEVEL_PARAM, PAL_PARAM, parseDepth, parseLayerParam, parsePal, parsePeriod, parseSrc, SRC_PARAM } from './layersLink.js'
+// the colour scale's link key (map 0.9.0): its own module, so a first load reads `scale=` without the scale's words
+export { formatScale, parseScale, SCALE_PARAM } from './scaleLink.js'
+export type { ScaleChoice, ScaleMode } from './scaleLink.js'
 export {
   atLabel, controlValue, fits, gridBands, gridExtentsUrl, hiddenCount, LAYER_RULES, layerChoices, legendLine, readGridBands, sourceLinks, variableLabel,
 } from './layersMenu.js'

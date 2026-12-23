@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
   LEGACY_SANCTUARIES_COLL, LEGACY_SANCTUARIES_PREFIX, SANCTUARIES_COLL, SANCTUARIES_PREFIX,
-  canonicalColl, canonicalPlaceId, sameColl, samePlaceId,
+  canonicalColl, canonicalPlaceId, earlierPlaceIds, sameColl, samePlaceId,
 } from '../src/alias'
 
 // the 18 codes of the legacy collection `places` (NMS:<CODE>) and of `noaa_sanctuaries` (ONMS:<CODE>): the same list
@@ -52,5 +52,17 @@ describe('samePlaceId and sameColl', () => {
     expect(samePlaceId('MRGID:1', 'MRGID:1')).toBe(true)
     expect(sameColl('places', 'noaa_sanctuaries')).toBe(true)
     expect(sameColl('places', 'mr_eez')).toBe(false)
+  })
+})
+
+describe('the ids a place had before (places 0.9.0)', () => {
+  it('a sanctuary had its legacy id; the inverse of canonicalPlaceId', () => {
+    expect(earlierPlaceIds('ONMS:FKNMS')).toEqual(['NMS:FKNMS'])
+    for (const c of CODES) expect(earlierPlaceIds(`ONMS:${c}`).map(canonicalPlaceId)).toEqual([`ONMS:${c}`])
+  })
+  it('a legacy id and any other id had none', () => {
+    expect(earlierPlaceIds('NMS:FKNMS')).toEqual([])
+    expect(earlierPlaceIds('MRGID:8371')).toEqual([])
+    expect(earlierPlaceIds('onms:fknms')).toEqual([])
   })
 })

@@ -277,12 +277,13 @@ written before the change still say `NMS:FKNMS` and `places`. `src/alias.ts` is 
 `@oceanmetrics/catalog/report` builds its rule alias on it):
 
 ```ts
-import { canonicalPlaceId, canonicalColl, samePlaceId, sameColl, SANCTUARIES_COLL } from '@oceanmetrics/places'
+import { canonicalPlaceId, canonicalColl, earlierPlaceIds, samePlaceId, sameColl, SANCTUARIES_COLL } from '@oceanmetrics/places'
 
 canonicalPlaceId('NMS:FKNMS')    // 'ONMS:FKNMS': the prefix alone is rewritten
 canonicalPlaceId('MRGID:8371')   // unchanged, as is every id that does not start with 'NMS:'
 canonicalColl('places')          // 'noaa_sanctuaries'; every other slug unchanged
 samePlaceId('NMS:CINMS', 'ONMS:CINMS')   // true
+earlierPlaceIds('ONMS:FKNMS')    // ['NMS:FKNMS'] (0.8.4): the ids to ask for what was published before the rename
 ```
 
 The client reads an old id or slug **as given while it is still published, else as its canonical form**, so it works

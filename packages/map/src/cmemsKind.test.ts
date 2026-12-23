@@ -148,6 +148,28 @@ describe('the cmems slot', () => {
     s.setRamp('thermal'); s.setRamp(null)
     expect(sources.get(CMEMS_SOURCE)!.tiles[0]).toContain('STYLE=cmap%3Aalgae')
   })
+  it('a custom range: the tiles and the legend asked over it (the style\'s range:), said as a custom range; null is the layer\'s own (0.9.0)', async () => {
+    const { f, asked } = fakeFetch()
+    const { m, sources } = fakeMap()
+    const s = (await cmemsKind(spec, { fetch: f, range: [0.01, 1] } as never)) as CmemsSlot
+    s.mount(m as never, null, null)
+    await tick(); await tick()
+    expect(s.range()).toEqual([0.01, 1])
+    expect(sources.get(CMEMS_SOURCE)!.tiles[0]).toContain('STYLE=cmap%3Aalgae%2Crange%3A0.01%2F1')
+    expect(asked.filter(u => u.includes('GetLegend')).at(-1)).toContain('range%3A0.01%2F1')
+    expect(s.scale()).toBe('colours algae from 0.010 to 1.00 mg/m³, a custom range, drawn by Copernicus Marine')
+    s.setRamp('haline')                                               // a palette keeps the range
+    expect(sources.get(CMEMS_SOURCE)!.tiles[0]).toContain('STYLE=cmap%3Ahaline%2Crange%3A0.01%2F1')
+    s.setRange([0.5, 0.2])                                            // not a range: the layer's own
+    expect(s.range()).toBeNull()
+    expect(sources.get(CMEMS_SOURCE)!.tiles[0]).not.toContain('range')
+    s.setRange([2, 30])
+    expect(sources.get(CMEMS_SOURCE)!.tiles[0]).toContain('range%3A2%2F30')
+    s.setRange(null)
+    expect(sources.get(CMEMS_SOURCE)!.tiles[0]).toContain('STYLE=cmap%3Ahaline&')
+    await tick(); await tick()
+    expect(s.scale()).toContain('the range set by Copernicus Marine (GetLegend)')
+  })
   it('a tile the server refuses is said once in the legend, with "no data:" so the app offers Retry; a retry clears it', async () => {
     const s = (await cmemsKind(spec, { fetch: fakeFetch().f })) as CmemsSlot
     const { m, layers } = fakeMap()

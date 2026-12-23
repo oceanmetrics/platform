@@ -1,6 +1,6 @@
 {
   "name": "@oceanmetrics/map",
-  "version": "0.8.0",
+  "version": "0.9.0",
   "description": "the map stack of the Ocean Metrics apps: MapLibre 6, PMTiles, the bathymetric basemap, COG and H3 sources, H3 tiles from a release's Parquet, Copernicus Marine's WMTS tiles, the rules of a data layer under a map (its menu, legend, link and a layer from a URL), two views compared (a swipe on one map, two maps side by side) and the colour scale's range (this day, the place's whole record, the whole dataset or a custom pair)",
   "keywords": [
     "ocean",
@@ -61,6 +61,10 @@
     "./scale": {
       "types": "./dist/scale.d.ts",
       "default": "./dist/scale.js"
+    },
+    "./scale/read": {
+      "types": "./dist/scaleRead.d.ts",
+      "default": "./dist/scaleRead.js"
     },
     "./package.json": "./package.json"
   },

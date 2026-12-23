@@ -3,14 +3,11 @@
 // (`bytes=-65536`), which gives the length (Content-Range, exposed by the bucket's CORS) and the footer in one round
 // trip, with no HEAD; a file smaller than the tail comes whole. later slices inside the tail are served from it. a 403 or
 // 404 is a missing file (S3 answers 403 for a key that is not there), not an error. every request and byte is counted,
-// so a test can say what a tile read. ZSTD (the release's compression) through fzstd; snappy is hyparquet's own.
-import { decompress } from 'fzstd'
-import type { AsyncBuffer, Compressors } from 'hyparquet'
+// so a test can say what a tile read. ZSTD (the release's compression) through fzstd (parquetCodecs.ts); snappy is hyparquet's own.
+import type { AsyncBuffer } from 'hyparquet'
 
-/** the decompressors the release needs beyond hyparquet's own snappy: ZSTD */
-export const COMPRESSORS: Compressors = {
-  ZSTD: (input: Uint8Array, outputLength: number) => decompress(input, new Uint8Array(outputLength)),
-}
+// the ZSTD decompressor is parquetCodecs.ts since map 0.9.0 (a footer reader leaves fzstd out); exported here as before
+export { COMPRESSORS } from './parquetCodecs.js'
 
 /** what the reads cost: requests (a miss counts), bytes of response bodies, files found missing */
 export interface ReadStats {

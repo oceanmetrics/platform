@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
-import { allLayers, capabilitiesUrl, cmemsProblem, daysOf, exceptionText, familyOf, featureInfoUrl, featureValue, layersOf, legendRamp, legendUrl, monthsOf, tilePixel, tileTemplate, cmemsDraws, paletteOf, styleFor, CMEMS_PALETTES } from './cmemsWmts.js'
+import { allLayers, capabilitiesUrl, cmemsProblem, daysOf, exceptionText, familyOf, featureInfoUrl, featureValue, layersOf, legendRamp, legendUrl, monthsOf, tilePixel, tileTemplate, cmemsDraws, paletteOf, styleFor, withStyleRange, CMEMS_PALETTES } from './cmemsWmts.js'
 
 // a product's capabilities, cut down to their shape as served on 2026-12-20 (two versions of the monthly dataset, a daily one, its interim twin)
 const layer = (id: string, times: string[], elev: string | null, def = 'cmap:thermal') => `<Layer queryable="1"><ows:Identifier>${id}</ows:Identifier><ows:Title>t</ows:Title>`
@@ -124,6 +124,21 @@ describe('a failure as the legend says it', () => {
   })
 })
 
+
+describe('a custom range in the style (map 0.9.0)', () => {
+  it('replaces the style\'s range: or adds one, after its other options', () => {
+    expect(withStyleRange('cmap:thermal', [20, 30])).toBe('cmap:thermal,range:20/30')
+    expect(withStyleRange('cmap:algae,logScale,range:0.01/10', [0.1, 5])).toBe('cmap:algae,logScale,range:0.1/5')
+    expect(withStyleRange('cmap:thermal', [-1.5, 0.1 + 0.2])).toBe('cmap:thermal,range:-1.5/0.3')
+  })
+  it('a pair that is not a range leaves the style as it is', () => {
+    expect([withStyleRange('cmap:thermal', [30, 20]), withStyleRange('cmap:thermal', [1, 1]), withStyleRange('cmap:thermal', [Number.NaN, 1])]).toEqual(['cmap:thermal', 'cmap:thermal', 'cmap:thermal'])
+  })
+  it('styleFor: the palette asked, then the range', () => {
+    expect(styleFor({ style: 'cmap:algae,range:0.01/10' }, 'haline_r', [0.1, 1])).toBe('cmap:haline,inverse,range:0.1/1')
+    expect(styleFor({ style: 'cmap:algae' }, null, null)).toBe('cmap:algae')
+  })
+})
 
 describe('the palette in the style (map 0.5.0)', () => {
   it('the palette asked in place of the layer\'s own, reversed by `inverse`, its other options kept', () => {

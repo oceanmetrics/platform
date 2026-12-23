@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.8.4 (2026-12-23)
+
+- New in `/alias`: `earlierPlaceIds(id)`, the ids a place had before the gazetteer renamed it (`ONMS:FKNMS` was
+  `NMS:FKNMS`; any other id had none), the inverse of `canonicalPlaceId`; moved from the places site, for what was published
+  under an old id (the place statistics `@oceanmetrics/map/scale/read` asks for).
+- Changed: the optional peer `@oceanmetrics/map` accepts ^0.9.0 too. `/style` reads only map's `ramps.js`, unchanged.
+
 ## 0.8.3 (2026-12-23)
 
 - Changed: the optional peer `@oceanmetrics/map` accepts ^0.8.0 too (`^0.5.2 || ^0.6.0 || ^0.7.0 || ^0.8.0`). `/style`

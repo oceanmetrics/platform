@@ -12,67 +12,11 @@ import type { OutsideCounts } from './grid.js'
 
 export type { OutsideCounts }
 
-// ---- the modes ----
-
-/**
- * what the colours stretch over: `day` the slice's own range (in a compare, the union of both periods'), `place` the place's
- * lowest and highest value over the layer's whole record, `dataset` the dataset's range as its ERDDAP states it, `custom`
- * two numbers the reader gives
- */
-export type ScaleMode = 'day' | 'place' | 'dataset' | 'custom'
-
-/** the modes in the picker's order */
-export const SCALE_MODES: readonly ScaleMode[] = ['day', 'place', 'dataset', 'custom']
-
-/** a choice of scale: its mode, and the two numbers of a custom one (null for the other modes) */
-export interface ScaleChoice { mode: ScaleMode; custom: [number, number] | null }
-
-/** the default: each slice's own range */
-export const DAY_SCALE: ScaleChoice = { mode: 'day', custom: null }
-
-/** a usable range: two finite numbers, the low one below the high one */
-export const validRange = (lo: number, hi: number): boolean => Number.isFinite(lo) && Number.isFinite(hi) && lo < hi
-
-// ---- the link (`scale=`) ----
-
-/** the link key of the scale: `scale=place`, `scale=dataset`, `scale=<min>:<max>`; none is this day's own range */
-export const SCALE_PARAM = 'scale'
-
-/** a number as the link and the custom fields take it: decimal, an optional sign and exponent; never "Infinity" or "1,5" */
-const NUMBER = /^[-+]?(?:\d+\.?\d*|\.\d+)(?:e[-+]?\d+)?$/i
-
-/** a typed or linked number, else null */
-export function readNumber(s: string | null | undefined): number | null {
-  const t = (s ?? '').trim().replace(/^\u2212/, '-')
-  if (!NUMBER.test(t)) return null
-  const n = Number(t)
-  return Number.isFinite(n) ? n : null
-}
-
-/**
- * `scale=` read: `place` and `dataset` their modes; `<min>:<max>` a custom range (two numbers, the first below the second);
- * none, `day` and anything else this day's own range, so an old link or a mistyped one draws as before
- */
-export function parseScale(v: string | null | undefined): ScaleChoice {
-  const s = (v ?? '').trim().toLowerCase()
-  if (s === 'place' || s === 'dataset') return { mode: s, custom: null }
-  const i = s.indexOf(':', 1)
-  if (i > 0) {
-    const lo = readNumber(s.slice(0, i)), hi = readNumber(s.slice(i + 1))
-    if (lo !== null && hi !== null && validRange(lo, hi)) return { mode: 'custom', custom: [lo, hi] }
-  }
-  return DAY_SCALE
-}
-
-/** a number as the link writes it: at most 12 significant digits, so 0.1 + 0.2 is written 0.3; never "-0" */
-export const linkNumber = (n: number): string => String(Number(n.toPrecision(12)) || 0)
-
-/** a choice as `scale=` writes it; null (no key) for this day's own range, the default, and for a custom pair that is not a range */
-export function formatScale(c: ScaleChoice): string | null {
-  if (c.mode === 'place' || c.mode === 'dataset') return c.mode
-  if (c.mode === 'custom' && c.custom && validRange(c.custom[0], c.custom[1])) return `${linkNumber(c.custom[0])}:${linkNumber(c.custom[1])}`
-  return null
-}
+// the modes and the link (`scale=`) are scaleLink.ts since map 0.9.0, so a first load can read the key alone
+export { DAY_SCALE, formatScale, linkNumber, parseScale, readNumber, SCALE_MODES, SCALE_PARAM, validRange } from './scaleLink.js'
+export type { ScaleChoice, ScaleMode } from './scaleLink.js'
+import { DAY_SCALE, linkNumber, readNumber, SCALE_MODES, validRange } from './scaleLink.js'
+import type { ScaleChoice, ScaleMode } from './scaleLink.js'
 
 // ---- the domain a slot draws ----
 
@@ -182,8 +126,11 @@ export function rowExtremes(rows: readonly Record<string, unknown>[], columns: r
 /** the columns of a statistics file the place's range is taken from, best first (om-extract's `stats_daily`) */
 export const RECORD_COLUMNS = ['min', 'max', 'mean_wt', 'mean'] as const
 
-/** what the place's range is the extremes of: each step's lowest and highest cell (`cell`), or each step's mean */
-export type RecordBasis = 'cell' | 'mean_wt' | 'mean'
+/**
+ * what the place's range is the extremes of: each step's lowest and highest cell (`cell`), or each step's mean; `mixed` for
+ * several places whose records are not all of one kind (map 0.9.0, `unionPlaceRanges`)
+ */
+export type RecordBasis = 'cell' | 'mean_wt' | 'mean' | 'mixed'
 
 /** the place's range over the layer's whole record, and what it is */
 export interface PlaceRange { min: number; max: number; basis: RecordBasis; first: string | null; last: string | null }
@@ -198,6 +145,42 @@ export function placeRange(r: RecordExtremes): PlaceRange | null {
   const pick = (lo: number | undefined, hi: number | undefined, basis: RecordBasis): PlaceRange | null =>
     lo !== undefined && hi !== undefined && validRange(lo, hi) ? { min: lo, max: hi, basis, first: r.first, last: r.last } : null
   return pick(c.min?.[0], c.max?.[1], 'cell') ?? pick(c.mean_wt?.[0], c.mean_wt?.[1], 'mean_wt') ?? pick(c.mean?.[0], c.mean?.[1], 'mean')
+}
+
+/** several places' records as one range, and how many places it is made of */
+export interface PlacesRange extends PlaceRange {
+  /** the places whose record gave a range */
+  count: number
+  /** the places asked that have none (no statistics published, shares by class, a read that failed) */
+  missing: number
+}
+
+/**
+ * the range over several places' records (a map that draws several places, map 0.9.0): the lowest and the highest of those
+ * that have one, their first and last day, and `basis` theirs when all agree, else `mixed`. null while any is still being
+ * read; when none has a range, the first reason one gave (so the picker says why)
+ */
+export function unionPlaceRanges(reads: readonly ScaleRead<PlaceRange>[]): ScaleRead<PlacesRange> {
+  if (!reads.length) return { why: SCALE_WHY.noStats }
+  if (reads.some((r) => r == null)) return null
+  const got = reads.filter((r): r is PlaceRange => !isUnavailable(r))
+  if (!got.length) return reads.find(isUnavailable) as ScaleUnavailable
+  const days = (k: 'first' | 'last') => got.map((r) => r[k]).filter((d): d is string => !!d).sort()
+  const bases = new Set(got.map((r) => r.basis))
+  return {
+    min: Math.min(...got.map((r) => r.min)), max: Math.max(...got.map((r) => r.max)),
+    basis: bases.size === 1 ? got[0].basis : 'mixed', first: days('first')[0] ?? null, last: days('last').at(-1) ?? null,
+    count: got.length, missing: reads.length - got.length,
+  }
+}
+
+/**
+ * the places a union is made of, as the words name them: "the 3 places drawn", with "(2 more have no published statistics)"
+ * when some were left out; `one` names a single place (its name)
+ */
+export function placesWords(r: Pick<PlacesRange, 'count' | 'missing'>, one?: string | null): string {
+  const more = r.missing ? ` (${r.missing} more ${r.missing === 1 ? 'has' : 'have'} no published statistics)` : ''
+  return (r.count === 1 && one ? one : `the ${r.count} ${r.count === 1 ? 'place' : 'places'} drawn`) + more
 }
 
 /** how a layer's steps are named: a day, or a month on a monthly layer (`@oceanmetrics/map/layers` `stepKind`) */
@@ -215,15 +198,19 @@ export function recordYears(first: string | null, last: string | null): string {
  */
 export function placeRangeWords(r: Pick<PlaceRange, 'basis' | 'first' | 'last'>, place: string, grain: ScaleGrain = 'day'): string {
   const per = grain === 'month' ? 'monthly' : 'daily'
-  const what = r.basis === 'cell' ? `${per} cell value` : r.basis === 'mean_wt' ? `${per} area-weighted mean` : `${per} mean`
+  const what = r.basis === 'cell' ? `${per} cell value` : r.basis === 'mean_wt' ? `${per} area-weighted mean`
+    : r.basis === 'mixed' ? `${per} cell value (the ${per} mean where a place publishes no cell values)` : `${per} mean`
   const years = recordYears(r.first, r.last)
   return `lowest and highest ${what} in ${place}${years ? `, ${years}` : ''}`
 }
 
 // ---- the whole dataset (its ERDDAP's info table) ----
 
-/** where the dataset's range comes from: ERDDAP's own display range for the variable, or the range of its values */
-export type DatasetSource = 'colorBar' | 'actual_range'
+/**
+ * where the dataset's range comes from: ERDDAP's own display range for the variable, the range of its values, or (map 0.9.0)
+ * the range a tile server draws its own tiles over (`provider`: Copernicus Marine's GetLegend)
+ */
+export type DatasetSource = 'colorBar' | 'actual_range' | 'provider'
 
 /** the dataset's range of a variable, in the units drawn */
 export interface DatasetRange {
@@ -232,6 +219,25 @@ export interface DatasetRange {
   source: DatasetSource
   /** stated in kelvin and moved to °C, as the layer's values are (the engine's `valueExpr`, `unitLabel`) */
   converted: boolean
+  /** with `provider`: who draws the tiles ("Copernicus Marine") */
+  by?: string
+}
+
+/** a tile server's own range for its layer (Copernicus Marine's GetLegend, `CmemsSlot.legend()`), as a dataset range; null without one */
+export function providerRange(min: number | null | undefined, max: number | null | undefined, by = 'Copernicus Marine'): DatasetRange | null {
+  return min != null && max != null && validRange(min, max) ? { min, max, source: 'provider', converted: false, by } : null
+}
+
+/**
+ * the modes a layer drawn by a tile server offers (map 0.9.0): its server colours each tile, so there is no slice in the
+ * browser (no day's range) and no place mask (no place's record); the server's own range (`dataset`, the default) or a custom
+ * pair it is asked to draw over (Copernicus Marine's style `range:`)
+ */
+export const TILE_SCALE_MODES: readonly ScaleMode[] = ['dataset', 'custom']
+
+/** a choice read for a layer that offers only `modes`: a mode it does not offer is its first (a tile layer's `day` link is its server's range) */
+export function scaleWithin(c: ScaleChoice, modes: readonly ScaleMode[] = SCALE_MODES): ScaleChoice {
+  return modes.includes(c.mode) ? c : { mode: modes[0] ?? 'day', custom: null }
 }
 
 /** kelvin in the spellings the engine converts to °C (`@oceanmetrics/engine` dataset.ts `KELVIN`) */
@@ -269,7 +275,8 @@ export function erddapDatasetRange(info: ErddapInfoLike | null | undefined, vari
 }
 
 /** where the dataset's range comes from, as the picker and the legend say it */
-export function datasetRangeWords(r: Pick<DatasetRange, 'source' | 'converted'>, variable: string): string {
+export function datasetRangeWords(r: Pick<DatasetRange, 'source' | 'converted' | 'by'>, variable: string): string {
+  if (r.source === 'provider') return `the range ${r.by ?? 'the tile server'} draws ${variable} over (its own legend)`
   const what = r.source === 'colorBar'
     ? `ERDDAP's display range for ${variable} (its colorBarMinimum and colorBarMaximum)`
     : `the range of ${variable} over the whole dataset (its actual_range on ERDDAP)`
@@ -291,6 +298,9 @@ export const SCALE_WHY = {
   noRecordRange: "the place's statistics hold no range of values",
   noDatasetRange: 'its ERDDAP states no range for this variable (no colorBarMinimum and colorBarMaximum, no actual_range)',
   datasetFailed: 'its ERDDAP did not answer; try again later',
+  /** map 0.9.0: a map with no place chosen (the Atlas), and the anomaly of a compare (its scale stays centred on zero) */
+  noPlace: 'no place is selected; choose one to hold the colours to its record',
+  anomaly: 'the difference between two periods keeps its own scale, centred on zero',
 } as const
 
 /** a range read, a reason it cannot be had, or null while it is being read */
@@ -334,8 +344,8 @@ export interface ScaleOption { mode: ScaleMode; label: string; detail: string; r
 
 const known = <T>(r: ScaleRead<T> | undefined): T | null => (r && !isUnavailable(r) ? r : null)
 
-/** the picker's four choices, in order */
-export function scaleOptions(c: ScaleContext): ScaleOption[] {
+/** the picker's choices in order: the four, or those of `modes` (a tile layer's `TILE_SCALE_MODES`) */
+export function scaleOptions(c: ScaleContext, modes: readonly ScaleMode[] = SCALE_MODES): ScaleOption[] {
   const g = c.grain ?? 'day'
   const pr = known(c.placeRange), dr = known(c.datasetRange)
   const day: ScaleOption = { mode: 'day', label: scaleLabel('day', g), detail: `the ${g}'s own range, so the colours stretch again each ${g}`, range: c.slice ?? null, disabled: null }
@@ -350,7 +360,7 @@ export function scaleOptions(c: ScaleContext): ScaleOption[] {
     disabled: isUnavailable(c.datasetRange) ? c.datasetRange.why : null,
   }
   const custom: ScaleOption = { mode: 'custom', label: scaleLabel('custom', g), detail: 'two numbers of your own, e.g. to put two places on one scale', range: c.custom ? [c.custom[0], c.custom[1]] : null, disabled: null }
-  return [day, place, dataset, custom]
+  return [day, place, dataset, custom].filter((o) => modes.includes(o.mode))
 }
 
 /**

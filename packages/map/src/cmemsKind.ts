@@ -34,6 +34,10 @@ export interface CmemsSlot extends LayerSlot {
   ramp(): string
   /** draws the tiles and the legend in another of `palettes`, or one reversed; null or one it does not draw: the layer's own */
   setRamp(id: string | null): void
+  /** the custom range the server is asked to draw over (map 0.9.0, the style's `range:`); null: the layer's own */
+  range(): [number, number] | null
+  /** draws the tiles and the legend over a custom range (values beyond take the end colours), or with null over the layer's own */
+  setRange(r: readonly [number, number] | null): void
   update(arg: CmemsUpdate): void
   /** the dataset and month drawn for the period asked (and the day, on a daily layer), and whether it was moved into the record (null before mount) */
   drawn(): MonthPick | null
@@ -60,6 +64,8 @@ export interface CmemsSlot extends LayerSlot {
 export interface CmemsSlotOptions extends SlotOptions {
   /** a palette of `CMEMS_PALETTES` to draw in (map 0.5.0); else the layer's own */
   palette?: string | null
+  /** a custom range to draw over (map 0.9.0); else the layer's own */
+  range?: readonly [number, number] | null
   /** the depth to draw a 3-D variable at, metres down (the nearest level the layer lists); null or absent: its top level */
   depth?: number | null
   /**
@@ -103,7 +109,9 @@ export async function cmemsSlot(spec: { id: string; variable: string | null }, o
   // and of each palette asked: the legend is the server's own for the style drawn
   const ramps = new Map<string, Promise<ReturnType<typeof legendRamp>>>()
   let palette: string | null = cmemsDraws(opts.palette) ? opts.palette! : null
-  const styled = (l: WmtsLayer): WmtsLayer => ({ ...l, style: styleFor(l, palette) })
+  const isRange = (r: readonly [number, number] | null | undefined): r is readonly [number, number] => !!r && Number.isFinite(r[0]) && Number.isFinite(r[1]) && r[0] < r[1]
+  let range: [number, number] | null = isRange(opts.range) ? [opts.range[0], opts.range[1]] : null
+  const styled = (l: WmtsLayer): WmtsLayer => ({ ...l, style: styleFor(l, palette, range) })
   const rampOf = (l: WmtsLayer) => {
     const s = styled(l), key = `${s.id}|${s.style}`
     let p = ramps.get(key)
@@ -129,8 +137,8 @@ export async function cmemsSlot(spec: { id: string; variable: string | null }, o
     pick = grain === 'day' ? pickDay(dayOf(t), dayRecords) : pickDataset(monthOf(t), records)
     const l = layerNow()
     if (!l) return
-    const asked = palette
-    void rampOf(l).then(r => { if (layerNow() === l && palette === asked) { ramp = r; changed() } })
+    const asked = palette, within = range
+    void rampOf(l).then(r => { if (layerNow() === l && palette === asked && range === within) { ramp = r; changed() } })
   }
   const tiles = () => { const l = layerNow(); return l && pick ? [tileTemplate(styled(l), timeOf(pick), elevationNow())] : [] }
   // a tile the server refused, or no answer: said once in the legend, until the next period or a retry
@@ -148,6 +156,13 @@ export async function cmemsSlot(spec: { id: string; variable: string | null }, o
     if (m.getSource(CMEMS_SOURCE)) m.removeSource(CMEMS_SOURCE)
   }
   let tNow: string | null = null
+  // another palette or range: the tiles and the legend asked again in it
+  function restyle() {
+    choose(tNow)
+    const src = map?.getSource(CMEMS_SOURCE) as { setTiles?: (t: string[]) => void } | undefined
+    src?.setTiles?.(tiles())
+    changed()
+  }
 
   const slot: CmemsSlot = {
     id: `${CMEMS_KIND}:${variable.dataset}:${variable.variable}`,
@@ -161,10 +176,14 @@ export async function cmemsSlot(spec: { id: string; variable: string | null }, o
       const next = cmemsDraws(id) ? id : null
       if (next === palette) return
       palette = next
-      choose(tNow)
-      const src = map?.getSource(CMEMS_SOURCE) as { setTiles?: (t: string[]) => void } | undefined
-      src?.setTiles?.(tiles())
-      changed()
+      restyle()
+    },
+    range: () => (range ? [range[0], range[1]] : null),
+    setRange(r) {
+      const next: [number, number] | null = isRange(r) ? [r[0], r[1]] : null
+      if (next?.[0] === range?.[0] && next?.[1] === range?.[1]) return
+      range = next
+      restyle()
     },
     mount(m, beforeId, t) {
       map = m
@@ -221,6 +240,7 @@ export async function cmemsSlot(spec: { id: string; variable: string | null }, o
       const l = layerNow()
       if (!l) return ''
       const style = styled(l).style
+      if (range) return scaleText({ style, min: range[0], max: range[1], units, from: 'custom' })
       if (ramp) return scaleText({ style, min: ramp.min, max: ramp.max, units, from: 'GetLegend' })
       return l.min != null && l.max != null ? scaleText({ style, min: l.min, max: l.max, units, from: 'capabilities' }) : ''
     },
