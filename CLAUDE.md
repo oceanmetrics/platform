@@ -107,8 +107,11 @@ Rscript packages/status/fixtures/ecoidx/build_iea_sd_fixtures.R ~/Github/noaa-ie
   statistics Item under each id, `earlierPlaceIds` from `@oceanmetrics/places/alias`, then the parquet's footer by one
   range request; `readDatasetRange`; `scaleReads()`, failures not kept), with `unionPlaceRanges`/`placesWords` for several
   places drawn, `TILE_SCALE_MODES`/`providerRange`/`scaleWithin` and `CmemsSlot.setRange` (the WMTS style's `range:`) for a
-  tile layer; the link key alone is `scaleLink.ts` (no imports, re-exported by `./layers` for a first load). Apps call
-  these; they never copy a rule, a read or a word. The spike conditions are tests: geojson-vt `tolerance: 0`, the antimeridian unwrap on
+  tile layer; the link key alone is `scaleLink.ts` (no imports, re-exported by `./layers` for a first load). Since 0.10.0
+  the choice is made in **`<om-ramp>`'s own chooser** (one control in every app, Ben 2026-12-23): the palettes, Reversed and
+  the colour scale (`scale-modes`, `scale`, `scale-context`, `scale-note` in, `scalechange` out; the section is
+  `rampScaleMenu.ts`, a chunk the element `import()`s, its own size line `map/ramp scale`); a tap opens it on `pointerup`.
+  An app never builds a separate scale picker. Apps call these; they never copy a rule, a read or a word. The spike conditions are tests: geojson-vt `tolerance: 0`, the antimeridian unwrap on
   `fixtures/h3/crossing55.json`, the 3857 guard, legends from STAC only. The basemap tiers come from
   `scripts/basemap/build_gebco.sh`.
 - **`engine` is the browser engine** (0.1.1): erddap-places' `gridMask`, `wkb`, `placeLobes`, `erddap`, `extent`, `fetchRetry`,

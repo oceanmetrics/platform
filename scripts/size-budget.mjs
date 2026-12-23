@@ -10,7 +10,7 @@ import { PLACES_UI_BUNDLE_BUDGET, PLACES_UI_MAP_BUDGET, measurePlacesUi, measure
 import { METRIC_CARD_BUNDLE_BUDGET, measureMetricCard } from './metric-card-size.mjs'
 import { CMEMS_BUNDLE_BUDGET, CMEMS_FILES, CMEMS_NODE_ONLY, measureCmems } from './cmems-size.mjs'
 import { CMEMS_ARCO_BUNDLE_BUDGET, CMEMS_ARCO_FILES, measureCmemsArco } from './cmems-arco-size.mjs'
-import { RAMP_BUNDLE_BUDGET, RAMP_FILES, measureRamp } from './ramp-size.mjs'
+import { RAMP_BUNDLE_BUDGET, RAMP_FILES, RAMP_SCALE_BUDGET, measureRamp } from './ramp-size.mjs'
 import { LAYERS_BUNDLE_BUDGET, LAYERS_FILES, measureLayers } from './layers-size.mjs'
 import { COMPARE_BUNDLE_BUDGET, COMPARE_FILES, measureCompare } from './compare-size.mjs'
 import { SCALE_BUNDLE_BUDGET, SCALE_FILES, SCALE_LINK_BUDGET, SCALE_READ_BUNDLE_BUDGET, measureScale, measureScaleLink, measureScaleRead } from './scale-size.mjs'
@@ -110,6 +110,10 @@ const rp = await measureRamp()
 const rpok = rp.gzip <= RAMP_BUNDLE_BUDGET
 over ||= !rpok
 console.log(`${rpok ? 'ok  ' : 'OVER'} ${'map/ramp'.padEnd(8)} ${String(rp.gzip).padStart(6)} B gzip (budget ${RAMP_BUNDLE_BUDGET} B, the entry bundled and minified; its ${rp.files} dist files ${rp.distGzip} B, left out of the map line)`)
+// map 0.10.0: the chooser's colour scale section, the chunk the element import()s
+const rsok = rp.lazy.gzip <= RAMP_SCALE_BUDGET
+over ||= !rsok
+console.log(`${rsok ? 'ok  ' : 'OVER'} ${'map/ramp scale'.padEnd(8)} ${String(rp.lazy.gzip).padStart(6)} B gzip (budget ${RAMP_SCALE_BUDGET} B, the section <om-ramp> import()s, with scale.ts)`)
 
 // the data layer's rules, bundled (src/layers.ts alone, minified): what an app fetches for `@oceanmetrics/map/layers` when it
 // takes every part at once (a host that splits them pays each part where it is used: packages/map/README.md "Size")

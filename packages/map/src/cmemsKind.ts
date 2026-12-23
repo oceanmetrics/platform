@@ -38,6 +38,8 @@ export interface CmemsSlot extends LayerSlot {
   range(): [number, number] | null
   /** draws the tiles and the legend over a custom range (values beyond take the end colours), or with null over the layer's own */
   setRange(r: readonly [number, number] | null): void
+  /** the layer's own range (map 0.10.0): its GetLegend's for the style without a custom range, else its capabilities'; null before a layer is picked */
+  ownRange(): [number, number] | null
   update(arg: CmemsUpdate): void
   /** the dataset and month drawn for the period asked (and the day, on a daily layer), and whether it was moved into the record (null before mount) */
   drawn(): MonthPick | null
@@ -111,9 +113,10 @@ export async function cmemsSlot(spec: { id: string; variable: string | null }, o
   let palette: string | null = cmemsDraws(opts.palette) ? opts.palette! : null
   const isRange = (r: readonly [number, number] | null | undefined): r is readonly [number, number] => !!r && Number.isFinite(r[0]) && Number.isFinite(r[1]) && r[0] < r[1]
   let range: [number, number] | null = isRange(opts.range) ? [opts.range[0], opts.range[1]] : null
-  const styled = (l: WmtsLayer): WmtsLayer => ({ ...l, style: styleFor(l, palette, range) })
-  const rampOf = (l: WmtsLayer) => {
-    const s = styled(l), key = `${s.id}|${s.style}`
+  const styled = (l: WmtsLayer, own = false): WmtsLayer => ({ ...l, style: styleFor(l, palette, own ? null : range) })
+  // own: the legend of the style without a custom range (the layer's own range, `ownRange()`)
+  const rampOf = (l: WmtsLayer, own = false) => {
+    const s = styled(l, own), key = `${s.id}|${s.style}`
     let p = ramps.get(key)
     if (!p) {
       p = fetchFn(legendUrl(s)).then(r => (r.ok ? r.json() : null)).then(j => legendRamp(j)).catch(() => null)
@@ -126,6 +129,8 @@ export async function cmemsSlot(spec: { id: string; variable: string | null }, o
   let pick: MonthPick | null = null
   let problem: string | null = null
   let ramp: Awaited<ReturnType<typeof legendRamp>> = null
+  // the layer's own range by its GetLegend, read beside a custom range (map 0.10.0)
+  let ownRamp: { id: string; min: number; max: number } | null = null
   let before: string | null = null
   let depthAsked: number | null = opts.depth ?? null
   const changed = () => opts.onchange?.()
@@ -138,6 +143,7 @@ export async function cmemsSlot(spec: { id: string; variable: string | null }, o
     const l = layerNow()
     if (!l) return
     const asked = palette, within = range
+    if (range && ownRamp?.id !== l.id) void rampOf(l, true).then(r => { if (r && layerNow() === l) { ownRamp = { id: l.id, min: r.min, max: r.max }; changed() } })
     void rampOf(l).then(r => { if (layerNow() === l && palette === asked && range === within) { ramp = r; changed() } })
   }
   const tiles = () => { const l = layerNow(); return l && pick ? [tileTemplate(styled(l), timeOf(pick), elevationNow())] : [] }
@@ -179,6 +185,13 @@ export async function cmemsSlot(spec: { id: string; variable: string | null }, o
       restyle()
     },
     range: () => (range ? [range[0], range[1]] : null),
+    ownRange() {
+      const l = layerNow()
+      if (!l) return null
+      if (!range && ramp) return [ramp.min, ramp.max]
+      if (ownRamp?.id === l.id) return [ownRamp.min, ownRamp.max]
+      return l.min != null && l.max != null ? [l.min, l.max] : null
+    },
     setRange(r) {
       const next: [number, number] | null = isRange(r) ? [r[0], r[1]] : null
       if (next?.[0] === range?.[0] && next?.[1] === range?.[1]) return

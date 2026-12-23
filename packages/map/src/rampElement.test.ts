@@ -3,7 +3,8 @@
 // palette menu by mouse and keyboard, the Reversed switch, the layer's own palette, a bar that is not a button, the marker,
 // the registration
 import { afterEach, beforeAll, describe, expect, it } from 'vitest'
-import { defineRamp, OmRamp, type PaletteChangeDetail } from './rampElement.js'
+import { defineRamp, OmRamp, type PaletteChangeDetail, type ScaleChangeDetail } from './rampElement.js'
+import { SCALE_WHY, type ScaleContext } from './scale.js'
 
 beforeAll(() => defineRamp())
 afterEach(() => { document.body.innerHTML = '' })
@@ -68,7 +69,8 @@ describe('the palette menu', () => {
     const el = await make({ palette: 'thermal', min: 0, max: 1, choose: true })
     const bar = $(el, '.bar')
     expect(bar.getAttribute('aria-label')).toBe('Palette: thermal. Choose another')
-    expect(bar.getAttribute('aria-haspopup')).toBe('listbox')
+    expect(bar.getAttribute('aria-haspopup')).toBe('dialog')                  // a chooser since 0.10.0: the palettes are its listbox
+    expect($(el, '.pal').getAttribute('role')).toBe('listbox')
     bar.click()
     expect(el.isOpen).toBe(true)
     expect(bar.getAttribute('aria-expanded')).toBe('true')
@@ -128,6 +130,167 @@ describe('the palette menu', () => {
     $(el, '.bar').click()
     document.body.dispatchEvent(new Event('pointerdown', { bubbles: true, composed: true }))
     expect(el.isOpen).toBe(false)
+  })
+})
+
+describe('a tap on a phone (map 0.10.0)', () => {
+  const tap = (t: HTMLElement) => {
+    for (const type of ['pointerdown', 'pointerup']) t.dispatchEvent(new PointerEvent(type, { pointerType: 'touch', bubbles: true, composed: true }))
+  }
+  it('a tap (pointer events of touch type) opens the chooser, without waiting for a click; the click after it does not close it', async () => {
+    const el = await make({ palette: 'thermal', min: 0, max: 1, choose: true })
+    tap($(el, '.bar'))
+    expect(el.isOpen).toBe(true)
+    $(el, '.bar').click()                                           // the click the phone sends after the tap
+    expect(el.isOpen).toBe(true)
+    tap($(el, '.bar'))                                              // a second tap closes it
+    expect(el.isOpen).toBe(false)
+  })
+  it('a mouse still opens it by its click, not its pointerup', async () => {
+    const el = await make({ palette: 'thermal', min: 0, max: 1, choose: true })
+    $(el, '.bar').dispatchEvent(new PointerEvent('pointerup', { pointerType: 'mouse', bubbles: true, composed: true }))
+    expect(el.isOpen).toBe(false)
+    $(el, '.bar').click()
+    expect(el.isOpen).toBe(true)
+  })
+  it('the bar\'s hit area is taller than the bar: 6 px above and below it', async () => {
+    const el = await make({ palette: 'thermal', min: 0, max: 1, choose: true })
+    const css = el.shadowRoot!.querySelector('style')!.textContent!
+    expect(css).toMatch(/\.bar\{[^}]*padding:6px 0;margin:-6px 0/)
+    expect($(el, '.bar .track .fill.a')).toBeTruthy()
+  })
+  it('regression: a scroll inside the chooser (a long list of palettes) leaves it open; a page scroll closes it', async () => {
+    const el = await make({ palette: 'thermal', min: 0, max: 1, choose: true })
+    $(el, '.bar').click()
+    $(el, '.more').click()
+    $(el, '.pal').dispatchEvent(new Event('scroll'))
+    window.dispatchEvent(Object.assign(new Event('scroll'), {}))
+    expect(el.isOpen).toBe(false)
+    $(el, '.bar').click()
+    const menu = $(el, '.menu')
+    // a scroll whose target is the menu, as a capture listener on the window receives it
+    const e = new Event('scroll')
+    Object.defineProperty(e, 'target', { value: menu })
+    window.dispatchEvent(e)
+    expect(el.isOpen).toBe(true)
+  })
+  it('regression: the focus moves into the chooser without scrolling the page (a scroll would close it as it opens)', async () => {
+    const el = await make({ palette: 'thermal', min: 0, max: 1, choose: true })
+    const seen: (FocusOptions | undefined)[] = []
+    const orig = HTMLElement.prototype.focus
+    HTMLElement.prototype.focus = function (o?: FocusOptions) { seen.push(o); return orig.call(this, o) }
+    try { $(el, '.bar').click() } finally { HTMLElement.prototype.focus = orig }
+    expect(seen[0]).toEqual({ preventScroll: true })
+    expect(el.isOpen).toBe(true)
+  })
+})
+
+describe('the colour scale in the chooser (map 0.10.0)', () => {
+  const ctx: ScaleContext = {
+    place: 'Florida Keys National Marine Sanctuary', variable: 'CRW_SST', units: '°C', slice: [22.2, 27.1],
+    placeRange: { min: 14.47, max: 33.6, basis: 'cell', first: '1985-04-01', last: '2026-12-20' },
+    datasetRange: { min: -2, max: 34, source: 'colorBar', converted: false },
+  }
+  const settle = async () => { await tick(); await new Promise((r) => setTimeout(r, 30)) }
+  it('under the palettes, the four choices with their numbers and where they come from; chooseropen is sent', async () => {
+    const el = await make({ palette: 'thermal', min: 22.2, max: 27.1, units: '°C', choose: true, scaleModes: ['day', 'place', 'dataset', 'custom'], scaleContext: ctx })
+    let opened = 0
+    el.addEventListener('chooseropen', () => opened++)
+    expect($(el, '.bar').getAttribute('aria-label')).toBe('Palette: thermal. Choose another palette or the colour scale')
+    $(el, '.bar').click()
+    await settle()
+    expect(opened).toBe(1)
+    expect($(el, '.menu').getAttribute('role')).toBe('dialog')
+    expect($(el, '.sc h3').textContent).toBe('Colour scale')
+    expect($$(el, '.sc .m').map((b) => [b.querySelector('.n')!.textContent, b.querySelector('.v')!.textContent, b.getAttribute('aria-pressed')])).toEqual([
+      ['This day', '22.2 to 27.1 °C', 'true'], ['This place, whole record', '14.5 to 33.6 °C', 'false'], ['Whole dataset', '-2.00 to 34.0 °C', 'false'], ['Custom', '', 'false'],
+    ])
+    expect($$(el, '.sc .m')[1].querySelector('.w')!.textContent).toBe('lowest and highest daily cell value in Florida Keys National Marine Sanctuary, 1985\u20132026')
+  })
+  it('a choice sends scalechange with its link value and closes the chooser, the focus on the bar', async () => {
+    const el = await make({ palette: 'thermal', min: 22.2, max: 27.1, choose: true, scaleModes: 'day place dataset custom' as never, scaleContext: ctx })
+    const sent: (string | null)[] = []
+    el.addEventListener('scalechange', (e) => sent.push((e as CustomEvent<ScaleChangeDetail>).detail.scale))
+    $(el, '.bar').click()
+    await settle()
+    $$(el, '.sc .m')[1].click()
+    expect(sent).toEqual(['place'])
+    expect(el.scale).toBe('place')
+    expect(el.isOpen).toBe(false)
+    expect(el.shadowRoot!.activeElement).toBe($(el, '.bar'))
+    $(el, '.bar').click()
+    await settle()
+    $$(el, '.sc .m')[0].click()
+    expect(sent).toEqual(['place', null])                           // this day: null, so the link drops the key
+  })
+  it('Custom: two fields filled with the range drawn, checked, then sent; the arrows are the fields\' own', async () => {
+    const el = await make({ palette: 'thermal', min: 22.2, max: 27.1, units: '°C', choose: true, scaleModes: ['day', 'place', 'dataset', 'custom'], scaleContext: ctx })
+    const sent: (string | null)[] = []
+    el.addEventListener('scalechange', (e) => sent.push((e as CustomEvent<ScaleChangeDetail>).detail.scale))
+    $(el, '.bar').click()
+    await settle()
+    $$(el, '.sc .m')[3].click()
+    const [lo, hi] = $$(el, '.sc input') as HTMLInputElement[]
+    expect([lo.value, hi.value]).toEqual(['22.2', '27.1'])
+    expect(el.shadowRoot!.activeElement).toBe(lo)
+    key(lo, 'ArrowDown')
+    expect(el.shadowRoot!.activeElement).toBe(lo)                   // not taken by the palette list
+    hi.value = '20'
+    ;($(el, '.sc form') as HTMLFormElement).requestSubmit()
+    expect($(el, '.sc .p').textContent).toBe('The minimum must be below the maximum.')
+    expect(sent).toEqual([])
+    hi.value = '30'
+    ;($(el, '.sc form') as HTMLFormElement).requestSubmit()
+    expect(sent).toEqual(['22.2:30'])
+  })
+  it('a mode that cannot be had is disabled with the reason; a note disables every mode and says why', async () => {
+    const el = await make({ palette: 'thermal', min: 0, max: 1, choose: true, scaleModes: ['day', 'place', 'dataset', 'custom'], scaleContext: { ...ctx, placeRange: { why: SCALE_WHY.url } } })
+    $(el, '.bar').click()
+    await settle()
+    const place = $$(el, '.sc .m')[1] as HTMLButtonElement
+    expect(place.disabled).toBe(true)
+    expect(place.querySelector('.w')!.textContent).toBe(`not available: ${SCALE_WHY.url}`)
+    el.scaleNote = SCALE_WHY.anomaly
+    await settle()
+    expect(($$(el, '.sc .m') as HTMLButtonElement[]).every((b) => b.disabled)).toBe(true)
+    expect($(el, '.sc .note').textContent).toBe(`${SCALE_WHY.anomaly}.`)
+  })
+  it('a tile layer offers only its server\'s range and a custom one; the context as a JSON attribute', async () => {
+    const el = await make({ palette: 'thermal', min: -1.79, max: 29.44, choose: true }, {
+      'scale-modes': 'dataset custom', scale: 'dataset',
+      'scale-context': JSON.stringify({ place: 'this place', variable: 'thetao', units: '°C', datasetRange: { min: -1.79, max: 29.44, source: 'provider', converted: false, by: 'Copernicus Marine' } }),
+    })
+    $(el, '.bar').click()
+    await settle()
+    expect($$(el, '.sc .m').filter((b) => !b.hidden).map((b) => b.querySelector('.n')!.textContent)).toEqual(['Whole dataset', 'Custom'])
+    expect($$(el, '.sc .m')[2].querySelector('.w')!.textContent).toBe('the range Copernicus Marine draws thetao over (its own legend)')
+  })
+  it('a colour scale without palettes: the bar opens the scale alone, the focus on the choice drawn', async () => {
+    const el = await make({ colors: ['#000000', '#ffffff'], min: 0, max: 1, scaleModes: ['day', 'custom'], scale: '0:2', scaleContext: ctx })
+    expect($(el, '.bar').getAttribute('aria-label')).toBe('Colour scale. Choose what the colours stretch over')
+    $(el, '.bar').click()
+    await settle()
+    expect($(el, '.pal').hidden).toBe(true)
+    expect((el.shadowRoot!.activeElement as HTMLElement).dataset.mode).toBe('custom')
+  })
+  it('opened near the bottom of a short screen it opens upwards, no taller than the room above, and stays open', async () => {
+    const el = await make({ palette: 'thermal', min: 0, max: 1, choose: true, scaleModes: ['day', 'place', 'dataset', 'custom'], scaleContext: ctx })
+    const h0 = window.innerHeight, w0 = window.innerWidth
+    Object.defineProperty(window, 'innerHeight', { value: 664, configurable: true })
+    Object.defineProperty(window, 'innerWidth', { value: 390, configurable: true })
+    $(el, '.bar').getBoundingClientRect = () => ({ top: 600, bottom: 624, left: 16, right: 374, width: 358, height: 24, x: 16, y: 600, toJSON() {} })
+    try {
+      $(el, '.bar').click()
+      await settle()
+      const m = $(el, '.menu')
+      expect(m.style.bottom).toBe(`${664 - 600 + 6}px`)
+      expect(m.style.top).toBe('')
+      expect(m.style.maxHeight).toBe(`min(${600 - 14}px, 32rem)`)
+      expect(el.isOpen).toBe(true)
+    } finally {
+      Object.defineProperty(window, 'innerHeight', { value: h0, configurable: true })
+      Object.defineProperty(window, 'innerWidth', { value: w0, configurable: true })
+    }
   })
 })
 
