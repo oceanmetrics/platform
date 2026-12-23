@@ -1,5 +1,5 @@
 // <om-ramp>: the colour scale under a map, one element for the places pages, the Dashboards Map and the Atlas (map 0.5.0,
-// 2026-12-22). the bar runs the width it is given, ticks under its ends (and its middle with ticks=3) carry the values, and
+// 2026-12-22). the bar runs the width it is given, ticks under it carry the values, and
 // with `choose` a click on the bar opens a small menu of this package's palettes (cmocean, viridis's family, GEBCO; `rampMenu`):
 // those that suit the layer first (`rampSuits`), every one under "All palettes",
 // which sends `palettechange` for the host to redraw with. a change of colours fades over 250 ms (none under reduced
@@ -15,7 +15,8 @@
 // not on a click a phone may hold back; the bar's hit area is 12 px taller than the bar.
 //
 // properties (and attributes): colors (an array, or a comma or space separated attribute; else the colours of `palette`),
-// min, max, units, ticks (2 or 3), palette (the id drawn), default-palette (the layer's own: the menu's first entry sends
+// min, max, units, ticks (by itself, since map 0.10.3: the ends and the middle on a phone, five on a larger screen, fewer when
+// their labels would touch; 2, 3 or 5 holds a count), log (the bar's values run on a log scale), palette (the id drawn), default-palette (the layer's own: the menu's first entry sends
 // ''), choose, marker, marker-label, label (a title for the words a screen reader hears), quiet (no such words: the host's
 // own text says the range), scale, scale-modes, scale-context, scale-note; `format` is a property only. colours come from the host's tokens (`--text-muted`, `--border`,
 // `--overlay-bg`, ...) or `--om-ramp-<role>`, else the Ocean Metrics brand values in both themes.
@@ -23,7 +24,7 @@
 import { parseRamp, rampHex } from './ramps.js'
 import type { ScaleSection, ScaleSectionState } from './rampScaleMenu.js'
 import type { ScaleContext, ScaleMode } from './scale.js'
-import { flipRamp, isReversed, rampGradient, rampLabel, rampMenu, rampNumber, rampSuits, rampTicks, rampWords, type RampTick } from './rampScale.js'
+import { flipRamp, isReversed, RAMP_NARROW, rampGradient, rampLabel, rampMenu, rampNumber, rampSuits, rampTickCount, rampTicks, rampTicksFit, rampWords, type RampTick } from './rampScale.js'
 
 /** role -> [the host's tokens, in order; light value; dark value] */
 const TOKENS: Record<string, [string[], string, string]> = {
@@ -57,7 +58,7 @@ const STYLE = `
 .ticks span::before{content:'';position:absolute;top:-6px;width:1px;height:5px;background:var(--_ink)}
 .ticks .lo{left:0}.ticks .lo::before{left:0}
 .ticks .hi{right:0}.ticks .hi::before{right:0}
-.ticks .mid{left:50%;transform:translateX(-50%)}.ticks .mid::before{left:50%}
+.ticks .mid{transform:translateX(-50%)}.ticks .mid::before{left:50%}
 .marker{position:absolute;top:0;bottom:0;width:0;border-left:2px solid var(--_strong);filter:drop-shadow(0 0 1px var(--_menu));pointer-events:none}
 .marker span{position:absolute;bottom:100%;left:0;transform:translateX(-50%);padding:0 3px;border-radius:3px;background:var(--_menu);color:var(--_strong);font-variant-numeric:tabular-nums;white-space:nowrap}
 .marker.start span{transform:none}.marker.end span{transform:translateX(-100%)}
@@ -85,9 +86,9 @@ const STYLE = `
 @media (forced-colors:active){.fill,.sw{forced-color-adjust:none}.track,.sw{box-shadow:none;border:1px solid CanvasText}.marker{border-left-color:CanvasText}}
 `
 
-const PROPS = ['colors', 'min', 'max', 'units', 'ticks', 'format', 'palette', 'defaultPalette', 'palettes', 'noReverse', 'choose', 'marker', 'markerLabel', 'label', 'quiet', 'scale', 'scaleModes', 'scaleContext', 'scaleNote'] as const
+const PROPS = ['colors', 'min', 'max', 'units', 'ticks', 'log', 'format', 'palette', 'defaultPalette', 'palettes', 'noReverse', 'choose', 'marker', 'markerLabel', 'label', 'quiet', 'scale', 'scaleModes', 'scaleContext', 'scaleNote'] as const
 const ATTRS: Record<string, (typeof PROPS)[number]> = {
-  colors: 'colors', min: 'min', max: 'max', units: 'units', ticks: 'ticks', palette: 'palette', 'default-palette': 'defaultPalette',
+  colors: 'colors', min: 'min', max: 'max', units: 'units', ticks: 'ticks', log: 'log', palette: 'palette', 'default-palette': 'defaultPalette',
   palettes: 'palettes', 'no-reverse': 'noReverse', choose: 'choose', marker: 'marker', 'marker-label': 'markerLabel', label: 'label', quiet: 'quiet',
   scale: 'scale', 'scale-modes': 'scaleModes', 'scale-context': 'scaleContext', 'scale-note': 'scaleNote',
 }
@@ -142,6 +143,12 @@ export class OmRamp extends Base {
   #pal!: HTMLDivElement
   /** a tap opened the chooser on pointerup: the click that follows it is not a second press */
   #tapped = false
+  /** the most ticks whose labels fit the bar's width now (null: not measured at this width) */
+  #cap: number | null = null
+  #width = -1
+  #narrow: MediaQueryList | null = null
+  #resize: ResizeObserver | null = null
+  #restep = () => { this.#cap = null; this.#schedule() }
   #outside = (e: Event) => { if (!e.composedPath().includes(this)) this.close() }
   // a page scroll or resize closes it; a scroll inside the chooser (a long list of palettes), or one a phone's keyboard makes
   // while a custom field is typed in, does not (map 0.10.0)
@@ -182,14 +189,28 @@ export class OmRamp extends Base {
     for (const p of PROPS) {
       if (Object.hasOwn(this, p)) { const v = (this as Record<string, unknown>)[p]; delete (this as Record<string, unknown>)[p]; (this as Record<string, unknown>)[p] = v }
     }
+    // the ticks a bar shows by itself follow the screen (a phone shows three) and the bar's width (fewer when labels would touch)
+    this.#narrow ??= globalThis.matchMedia?.(RAMP_NARROW) ?? null
+    this.#narrow?.addEventListener?.('change', this.#restep)
+    if (typeof ResizeObserver !== 'undefined') {
+      this.#resize ??= new ResizeObserver(() => {
+        const w = Math.round(this.getBoundingClientRect().width)
+        if (w !== this.#width) { this.#width = w; this.#restep() }
+      })
+      this.#resize.observe(this)
+    }
     this.#render()
   }
 
-  disconnectedCallback() { this.close() }
+  disconnectedCallback() {
+    this.close()
+    this.#narrow?.removeEventListener?.('change', this.#restep)
+    this.#resize?.disconnect()
+  }
 
   attributeChangedCallback(name: string, _old: string | null, value: string | null) {
     const p = ATTRS[name]
-    this.#v[p] = p === 'choose' || p === 'quiet' || p === 'noReverse' ? value !== null : value
+    this.#v[p] = p === 'choose' || p === 'quiet' || p === 'noReverse' || p === 'log' ? value !== null : value
     this.#schedule()
   }
 
@@ -202,8 +223,12 @@ export class OmRamp extends Base {
   set max(v: number | null) { this.#v.max = v; this.#schedule() }
   get units(): string { return String(this.#v.units ?? '') }
   set units(v: string | null) { this.#v.units = v; this.#schedule() }
-  get ticks(): 2 | 3 { return num(this.#v.ticks) === 3 ? 3 : 2 }
-  set ticks(v: 2 | 3 | null) { this.#v.ticks = v; this.#schedule() }
+  /** how many ticks: 'auto' (the default: three on a phone, five on a larger screen, fewer when their labels would touch), or 2, 3 or 5 */
+  get ticks(): 'auto' | 2 | 3 | 5 { const n = num(this.#v.ticks); return n === 2 || n === 3 || n === 5 ? n : 'auto' }
+  set ticks(v: 'auto' | 2 | 3 | 5 | number | string | null) { this.#v.ticks = v; this.#restep() }
+  /** the bar's values run on a log scale: its middle ticks are the geometric steps (map 0.10.3) */
+  get log(): boolean { return flag(this.#v.log) }
+  set log(v: boolean | string | null) { this.#v.log = on(v); this.#schedule() }
   get format(): ((v: number) => string) | null { return typeof this.#v.format === 'function' ? this.#v.format as (v: number) => string : null }
   set format(v: ((v: number) => string) | null) { this.#v.format = v; this.#schedule() }
   get palette(): string { return String(this.#v.palette ?? '') }
@@ -256,18 +281,34 @@ export class OmRamp extends Base {
     queueMicrotask(() => { this.#queued = false; if (this.isConnected) this.#render() })
   }
 
+  /** the ticks: the count asked for, or by itself the screen's (`rampTickCount`), then fewer while their labels would touch */
+  #drawTicks(min: number | null, max: number | null, fmt: (v: number) => string) {
+    const asked = this.ticks
+    let n = asked === 'auto' ? Math.min(rampTickCount(!!this.#narrow?.matches), this.#cap ?? 5) : asked
+    for (;;) {
+      const ticks: RampTick[] = min != null && max != null ? rampTicks(min, max, this.units, n, fmt, this.log) : []
+      const spans = ticks.map((t, i) => {
+        const s = document.createElement('span')
+        s.className = i === 0 ? 'lo' : i === ticks.length - 1 ? 'hi' : 'mid'
+        if (s.className === 'mid') s.style.left = `${t.at * 100}%`
+        s.textContent = t.label
+        return s
+      })
+      this.#ticks.replaceChildren(...spans)
+      this.#ticks.hidden = !ticks.length
+      // measured only when the bar is laid out (a hidden legend has no width: its ticks are measured when it shows)
+      if (asked !== 'auto' || n <= 2 || !spans.length || this.#ticks.getBoundingClientRect().width === 0) return
+      if (rampTicksFit(spans.map((s) => s.getBoundingClientRect()))) return
+      n = n > 3 ? 3 : 2
+      this.#cap = n
+    }
+  }
+
   #render() {
     const colors = this.colors, min = this.min, max = this.max, fmt = this.format ?? rampNumber
     const css = colors.length ? rampGradient(colors) : 'transparent'
     if (css !== this.#drawn) this.#fade(css)
-    const ticks: RampTick[] = min != null && max != null ? rampTicks(min, max, this.units, this.ticks, fmt) : []
-    this.#ticks.replaceChildren(...ticks.map((t, i) => {
-      const s = document.createElement('span')
-      s.className = i === 0 ? 'lo' : i === ticks.length - 1 ? 'hi' : 'mid'
-      s.textContent = t.label
-      return s
-    }))
-    this.#ticks.hidden = !ticks.length
+    this.#drawTicks(min, max, fmt)
     // the words a screen reader hears (the ticks are hidden from it); none with `quiet`
     this.#sr.textContent = !this.quiet && min != null && max != null ? rampWords(min, max, this.units, this.label || null, fmt) : ''
     // the bar is a button only when it opens the chooser

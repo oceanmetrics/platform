@@ -20,9 +20,27 @@ export interface RampTick {
  * the ticks of a scale from `min` to `max`: the two ends (`n` 2), or the ends and the middle (`n` 3). the units go with the
  * high end only, as the legends wrote them ("9.71" ... "30.4 °C"). `format` replaces `rampNumber` (the Atlas's scores)
  */
-export function rampTicks(min: number, max: number, units?: string | null, n: 2 | 3 = 2, format: (v: number) => string = rampNumber): RampTick[] {
-  const at = n === 3 ? [0, 0.5, 1] : [0, 1]
-  return at.map((t, i) => ({ at: t, label: `${format(min + t * (max - min))}${i === at.length - 1 && units ? ` ${units}` : ''}` }))
+export function rampTicks(min: number, max: number, units?: string | null, n = 2, format: (v: number) => string = rampNumber, log = false): RampTick[] {
+  const k = Math.max(2, Math.round(n))
+  // a log bar (map 0.10.3: the Atlas's record counts) puts its middle ticks at the geometric steps, where their colours are
+  const geo = log && min > 0 && max > 0
+  const at = (t: number) => (geo ? Math.exp(Math.log(min) + t * (Math.log(max) - Math.log(min))) : min + t * (max - min))
+  return Array.from({ length: k }, (_, i) => {
+    const t = i / (k - 1)
+    return { at: t, label: `${format(i === 0 ? min : i === k - 1 ? max : at(t))}${i === k - 1 && units ? ` ${units}` : ''}` }
+  })
+}
+
+/** the ticks a bar shows by itself (map 0.10.3, Frank Muller-Karger and Ben 2026-12-24): the ends and the middle on a phone, the quarters too on a larger screen */
+export const rampTickCount = (narrow: boolean): 3 | 5 => (narrow ? 3 : 5)
+
+/** the screens that count as a phone for `rampTickCount` */
+export const RAMP_NARROW = '(max-width: 599px)'
+
+/** the labels of a bar's ticks, left to right, stand apart by `gap` px at least (else the bar shows fewer) */
+export function rampTicksFit(boxes: readonly { left: number; right: number }[], gap = 6): boolean {
+  for (let i = 1; i < boxes.length; i++) if (boxes[i - 1].right + gap > boxes[i].left) return false
+  return true
 }
 
 /** the scale's words for a screen reader: "Colour scale from 9.71 to 30.4 °C" (a title first when there is one) */

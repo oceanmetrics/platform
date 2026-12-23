@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.10.3 (2026-12-24)
+
+- `<om-ramp>` shows more numbered ticks by itself: three on a phone (the ends and the middle, `(max-width: 599px)`) and five
+  on a larger screen (the quarters too), so the middle value is always read off the bar (asked for by Frank Muller-Karger).
+  A narrow bar whose five labels would touch shows three, and two if three would; the count is measured again when the bar's
+  width or the screen changes. `ticks` is `auto` by default; `2`, `3` or `5` holds a count, as `2` and `3` did before.
+- `log` (attribute and property): the bar's values run on a log scale, so its middle ticks are the geometric steps
+  (1, 10, 100, 1000, 10000), where their colours are. A value at or under 0 keeps the linear steps.
+- `rampTicks(min, max, units, n, format, log)` takes any count; `rampTickCount(narrow)`, `rampTicksFit(boxes)` and
+  `RAMP_NARROW` are the rules the element uses.
+
 ## 0.10.2 (2026-12-23)
 
 - Fixed: `<om-ramp>`'s boolean properties (`choose`, `quiet`, `noReverse`) read `''` as on, as the attribute's presence is.
