@@ -57,7 +57,7 @@ Each provider is one module: a slot factory plus the pure functions it rests on.
 
 | kind | factory | what the app gives it | rules kept (tested) |
 |---|---|---|---|
-| `grid` (`grid.ts`) | `gridSlot(spec, source, opts)` | a `SliceSource`: `slice(t) → [{ lat, lon, value, weight }]`, the rows of `last_step.sql` (the engine's SQL in DuckDB-WASM, build week 2 step 2) | one square per cell from the axis step (`cellSquares`, erddap-places); a cell without data is a hole; across ±180 the cells go into [0, 360); a ramp fill (`rampStops`) or a class `match`; the squares' outline (12% black) only on grids coarser than 0.05° (the finer of the two axis steps), since at 0.01° it draws a mesh over the data: `outline: string \| null` overrides (a colour, or `null` for none), `gridOutline(spacing, outline)` is the rule (0.2.2); `instance` keeps a second slot's ids apart (`gridIds`: `slot:grid@<instance>`) and a `domain` function shares one scale between two slots, with `cellRange()` and `repaint()` on the `GridSlot` (0.2.3); `cellAt(lng, lat)` (the cell under a pointer, from `cellLocator` over the last slice's lattice, any world copy, across ±180), `counts()` (`sliceCounts`: cells, with a value, on a boundary), `ramp()` / `setRamp(id)` (another ramp without a new slice) and `retry()` (the same period asked again after a failure) (0.3.1) |
+| `grid` (`grid.ts`) | `gridSlot(spec, source, opts)` | a `SliceSource`: `slice(t) → [{ lat, lon, value, weight }]`, the rows of `last_step.sql` (the engine's SQL in DuckDB-WASM, build week 2 step 2) | one square per cell from the axis step (`cellSquares`, erddap-places); a cell without data is a hole; across ±180 the cells go into [0, 360); a ramp fill (`rampStops`) or a class `match`; the squares' outline (12% black) only on grids coarser than 0.05° (the finer of the two axis steps), since at 0.01° it draws a mesh over the data: `outline: string \| null` overrides (a colour, or `null` for none), `gridOutline(spacing, outline)` is the rule (0.2.2); `instance` keeps a second slot's ids apart (`gridIds`: `slot:grid@<instance>`) and a `domain` function shares one scale between two slots, with `cellRange()` and `repaint()` on the `GridSlot` (0.2.3); `cellAt(lng, lat)` (the cell under a pointer, from `cellLocator` over the last slice's lattice, any world copy, across ±180), `counts()` (`sliceCounts`: cells, with a value, on a boundary), `ramp()` / `setRamp(id)` (another ramp without a new slice) and `retry()` (the same period asked again after a failure) (0.3.1); `outside()` (the cells below and above the range drawn, `outsideCounts`; 0.8.0) |
 | `cog` (`cog.ts`) | `cogSlot(spec, asset, opts)` | the 3857 data asset of a `cog` STAC item (`pickCogAssets(item)`) | spike 3: refuse anything without `proj:code` EPSG:3857 (`CogProjectionError` names the asset); the legend from STAC `statistics` and `histogram` only (`legendFromStac`); `overviewHistogram` gives a shape, never numbers; `pointValue` reads the 4326 original; colour from `atlas:colormap` and `atlas:rescale`; nodata transparent. **Bands of one file** (items whose assets share an href and differ in `atlas:bidx`): the protocol's `#color:` grammar has no band key and it caches colour functions, readers and tiles by the href before the `#`, so `cogUrl` adds `b=<bidx>` to the href's query (`cogHref`; the file's server ignores it) and `cogSlot` selects the band in its colour function under that same key (0.2.2); no workaround in the app |
 | `h3` over a release (`h3Release.ts`, `h3ReleaseLayer.ts`, `h3Parquet.ts`, `h3Stats.ts`, `h3Bits.ts`; 0.3.0) | `h3ReleaseSlot({ collection, indicator, period, res, ... })` | a collection of the `h3` profile 1.1 (the obis-h3 release), the item (`all`, an EOV, a taxon) | the release's own Parquet read in MapLibre's worker, the row groups under the tile only; every indicator in each tile; the resolution ladder of the release, never a roll-up; the colour domain from `stats.parquet`; the same tile builder and seam rules as the row below |
 | `h3` (`h3.ts`, `h3Tiles.ts`, `h3Index.ts`) | `h3Slot(spec, archive, opts)` | `{ url }` of a PMTiles archive of h3j tiles (written by `buildH3jArchive`), or `{ cells }` in memory (small tables only) | spike 1: the protocol in MapLibre's worker; geojson-vt `tolerance: 0`; the resolution stepped with zoom (`RES_FOR_ZOOM`, obis-hex's zoom_to_res); the PR 211 antimeridian unwrap and the ±180 strip, tested on the 55 crossing cells of obis-h3's ES(50) |
@@ -621,6 +621,37 @@ themes; `--om-ramp-height` (12px) and `--om-ramp-font-size` (12px) size it. The 
 `rampNumber` (0 decimals from 100, 1 from 10, else 2; two significant digits under 0.01; never "-0"), `rampTicks`,
 `rampWords`, `rampGradient`, `rampMenu`, `rampLabel`, `flipRamp`.
 
+### The colour scale's range (`@oceanmetrics/map/scale`, 0.8.0)
+
+What a grid's colours stretch over, chosen beside its `<om-ramp>`. Four modes, one link key:
+
+| mode | `scale=` | the range | from |
+|---|---|---|---|
+| This day (This month on a monthly layer) | none, or `day` | the slice's own lowest and highest cell; in a compare, the union of the two periods | the slice (`GridSlot.cellRange()`) |
+| This place, whole record | `place` | the daily lowest and highest cell value over the place's whole record; else the area-weighted daily mean's range, else the plain mean's (`basis` says which) | the place's published statistics file: its footer's column statistics (`footerExtremes`), else its columns (`rowExtremes`) |
+| Whole dataset | `dataset` | ERDDAP's display range (`colorBarMinimum`, `colorBarMaximum`), else the variable's `actual_range`; kelvin moved to °C as the engine draws it | the dataset's `info/<dataset>/index.json` (`erddapDatasetRange`) |
+| Custom | `<min>:<max>` | the two numbers (finite, min below max) | the reader; prefilled with the range drawn |
+
+The fixed modes hold the scale across days: `domainFor(mode, inputs)` is what the host's `gridSlot` `domain` function
+returns, and `repaint()` redraws when the choice changes. Values beyond the range take the end colours (MapLibre's
+`interpolate` clamps) and `outsideLine(slot.outside())` says how many cells do. A mode that cannot be had (a layer added
+from a URL has no statistics; a server that does not answer) is disabled in `scaleOptions` with its reason, and a link
+that names it falls back to the slice's own range, which `scaleLine` says.
+
+```ts
+import { parseScale, domainFor, footerExtremes, placeRange, erddapDatasetRange, scaleOptions, scaleLine } from '@oceanmetrics/map/scale'
+
+const choice = parseScale(new URLSearchParams(location.search).get('scale'))      // { mode: 'place', custom: null }
+const place = placeRange(footerExtremes(await parquetMetadataAsync(file)))         // { min: 14.47, max: 33.6, basis: 'cell', first, last }
+const dataset = erddapDatasetRange(await (await fetch(infoUrl)).json(), 'CRW_SST')  // { min: -2, max: 34, source: 'colorBar', converted: false }
+const slot = gridSlot(spec, source, { domain: () => domainFor(choice.mode, { place, dataset, custom: choice.custom }) })
+```
+
+The host reads the files (a range request for a footer, its own route to an ERDDAP); the rules and every word are here,
+and no app copies them. `scaleLine` reads, for example, "Colour scale held at the lowest and highest daily cell value in
+Florida Keys National Marine Sanctuary, 1985–2026: 14.5 to 33.6 °C." and, for this day, "Colour scale: this day's own
+range (22.2 to 27.1 °C), so the colours change from day to day."
+
 ## What the app implements
 
 - **The data.** A `SliceSource` per grid layer (the engine), the STAC item of a COG, the archive url of an h3 layer.
@@ -687,6 +718,11 @@ themes, 390 px:
 `map/ramp` (0.5.0): `<om-ramp>` with its rules and the palettes, bundled alone and minified, 7 507 B gzip (about 18 kB
 minified, the palettes about half), budget 9 500 B; its four dist files (9 128 B) are left out of the `map` line, as the
 `cmems` files are.
+
+`map/scale` (0.8.0): `src/scale.ts` bundled alone, minified, gzip -9, **3 267 B** (8 006 B minified), budget **4 600 B**
+(`scripts/scale-size.mjs`, also `src/scale.size.test.ts`); its dist file is left out of the `map` line, as the other
+entries' are. `rampNumber.js` moved out of `rampScale.js` and stays on the `map/ramp` line (7 600 B). The `map` line is
+50 370 B (50 018 B at 0.7.0: `outsideCounts` and `GridSlot.outside()`), budget 53 000 B unchanged.
 
 Measured in a Vite 8 app (step 2a, `spikes/map-consumer/results/bundle.json`, minified, gzip -9, `maplibre-gl` and
 `pmtiles` bundled): the base (setup, `composeStyle`, the codec) +5.1 kB over `maplibre-gl` with the pmtiles protocol;

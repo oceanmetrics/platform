@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.8.3 (2026-12-23)
+
+- Changed: the optional peer `@oceanmetrics/map` accepts ^0.8.0 too (`^0.5.2 || ^0.6.0 || ^0.7.0 || ^0.8.0`). `/style`
+  reads only map's `ramps.js`, unchanged in map 0.8.0 (a grid's colour scale range, `@oceanmetrics/map/scale`), so any of
+  them serves.
+
 ## 0.8.2 (2026-12-22)
 
 - Changed: the optional peer `@oceanmetrics/map` accepts ^0.7.0 too (`^0.5.2 || ^0.6.0 || ^0.7.0`). `/style` reads only

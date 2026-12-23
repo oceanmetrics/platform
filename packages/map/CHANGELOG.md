@@ -1,5 +1,42 @@
 # Changelog
 
+## 0.8.0 (2026-12-23)
+
+The colour scale's range. A reader asked whether the scale under a grid is rescaled every day: it is (the colours stretch
+over each slice's own range, so the Florida Keys' SST read 22.2 to 27.1 °C on one day and another range the next), and
+that stays the default. A grid can now be held to the place's whole record, the whole dataset or a custom pair, the same
+rules and words in every app. Nothing is removed and nothing changes for a host that passes no `domain`.
+
+- New subpath **`@oceanmetrics/map/scale`** (`scale.ts`; not in the index; no dependency, no side effect; its own size
+  line, `scripts/scale-size.mjs`):
+  - the modes and the link: `ScaleMode` (`day`, `place`, `dataset`, `custom`), `SCALE_MODES`, `ScaleChoice`, `DAY_SCALE`,
+    `SCALE_PARAM` (`scale`), `parseScale` (no key, `day` or anything unread is this day; `<min>:<max>` a custom pair,
+    checked), `formatScale` (null for this day, so the link drops the key), `linkNumber`, `readNumber` (a typographic
+    minus read), `validRange`;
+  - the domain: `domainFor(mode, { slice, place, dataset, custom })`, the pair a fixed mode holds the slot to, else the
+    slice's own range, else null (what `gridSlot`'s `domain` returns); `scaleHolds`;
+  - the place's whole record: `footerExtremes` (a statistics parquet's footer statistics, every row group, the `date`
+    column's first and last day), `rowExtremes` (the same from rows, for a file written without them), `RECORD_COLUMNS`,
+    `placeRange` (the daily lowest and highest cell value `min`/`max`, else the area-weighted daily mean `mean_wt`, else
+    `mean`; `basis` says which), `recordYears`, `placeRangeWords`;
+  - the whole dataset: `erddapDatasetRange(info, variable, unit)` (an ERDDAP `info/<dataset>/index.json`: `colorBarMinimum`
+    and `colorBarMaximum` when both make a range, else `actual_range`; a variable in kelvin moved by `KELVIN_OFFSET`,
+    273.15, as the engine draws it in °C; `source` and `converted` say which), `datasetRangeWords`;
+  - what cannot be had: `ScaleUnavailable`, `SCALE_WHY` (a layer added from a URL, no statistics, shares by class, a read
+    that failed, no range stated), `ScaleRead`, `isUnavailable`;
+  - the words: `SCALE_TITLE` ("Colour scale"), `scaleLabel` ("This day" or "This month", "This place, whole record",
+    "Whole dataset", "Custom"), `scaleOptions` (each mode with what it is, its numbers, and why it is disabled when it is),
+    `scaleLine` (the legend's line: the range held and where it comes from, or that the colours change from day to day,
+    or why a fixed mode fell back), `outsideLine` (cells beyond the range take its end colours), `rangeText`,
+    `checkCustom` (both finite, min below max, the field at fault named), `customPrefill`.
+- `GridSlot.outside()` and `outsideCounts(values, range)` (index): the cells of the last slice below and above the range
+  drawn (a value on an end is inside); null for classes. MapLibre's `interpolate` clamps, so those cells take the end
+  colours; the legend says how many.
+- `rampNumber` moved to its own module (`rampNumber.ts`, still re-exported by `@oceanmetrics/map/ramp`), so the scale's
+  words format numbers as the bar does without taking the element.
+- Regression: "the scale was rescaled every day" (`scale.test.ts`, `grid.test.ts`): a fixed mode gives one domain for two
+  slices with different ranges, and the slot draws both days on it.
+
 ## 0.7.0 (2026-12-22)
 
 The data layer under a map, the same rules in every app. The places page's rules for its "Layer under the map" control

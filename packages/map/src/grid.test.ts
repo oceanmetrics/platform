@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { axisSpacing, cellLocator, cellSquares, classLegend, GRID_LAYER, GRID_OUTLINE, gridFillColor, gridIds, gridLegend, gridOutline, gridSlot, normalizeLon, sliceCounts } from './grid.js'
+import { axisSpacing, cellLocator, cellSquares, classLegend, GRID_LAYER, GRID_OUTLINE, gridFillColor, gridIds, gridLegend, gridOutline, gridSlot, normalizeLon, outsideCounts, sliceCounts } from './grid.js'
 import type { GridSlot, SliceCell, SliceSource } from './grid.js'
 
 // a 2x2 lattice on a 0.25 degree grid, one cell without data on this step
@@ -279,5 +279,73 @@ describe('the slot\'s cell, counts, ramp and retry (map 0.3.1)', () => {
     expect(asked).toEqual(['2024-07-01', '2024-07-01'])
     expect(s.legend()!.problem).toBeNull()
     expect(s.counts()).toEqual({ cells: 4, withValue: 3, boundary: 2 })
+  })
+})
+
+describe('a fixed colour scale (map 0.8.0)', () => {
+  const recordMap = () => {
+    const paint: Record<string, unknown> = {}
+    const m = {
+      addSource() {}, addLayer() {}, getSource: () => ({ setData() {} }), getLayer: () => ({}), removeLayer() {}, removeSource() {},
+      setPaintProperty: (_id: string, k: string, v: unknown) => { paint[k] = v },
+    }
+    return { m, paint }
+  }
+  const tick = () => new Promise((r) => setTimeout(r, 0))
+  const spec = { kind: 'grid' as const, id: 'dhw_5km', variable: 'CRW_SST' }
+  // two days at one place: the 21st runs 22.2 to 27.1, the 22nd 19.8 to 25.4
+  const DAYS: Record<string, SliceCell[]> = {
+    '2026-12-21': [{ lat: 24.5, lon: -81.5, value: 22.2, weight: 1 }, { lat: 24.5, lon: -81.45, value: 27.1, weight: 1 }, { lat: 24.55, lon: -81.5, value: 25, weight: 1 }],
+    '2026-12-22': [{ lat: 24.5, lon: -81.5, value: 19.8, weight: 1 }, { lat: 24.5, lon: -81.45, value: 25.4, weight: 1 }, { lat: 24.55, lon: -81.5, value: null, weight: 1 }],
+  }
+  const days: SliceSource = { slice: async (t) => DAYS[t ?? '2026-12-21'] }
+  it('regression (map 0.8.0): the scale was rescaled every day; this day still is, a fixed domain holds across two slices', async () => {
+    // this day (no domain), the default: each slice its own range
+    const own = recordMap()
+    const a = gridSlot(spec, days)
+    a.mount(own.m as never, null, '2026-12-21')
+    await tick()
+    expect(a.legend()!.ramp).toMatchObject({ min: 22.2, max: 27.1 })
+    a.update('2026-12-22')
+    await tick()
+    expect(a.legend()!.ramp).toMatchObject({ min: 19.8, max: 25.4 })
+    // the place's whole record: the same domain, the same paint, on both days
+    const held = recordMap()
+    const b = gridSlot(spec, days, { domain: () => [14.47, 33.6] })
+    b.mount(held.m as never, null, '2026-12-21')
+    await tick()
+    const first = held.paint['fill-color']
+    expect(b.legend()!.ramp).toMatchObject({ min: 14.47, max: 33.6 })
+    b.update('2026-12-22')
+    await tick()
+    expect(b.legend()!.ramp).toMatchObject({ min: 14.47, max: 33.6 })
+    expect(held.paint['fill-color']).toEqual(first)
+    expect(b.cellRange()).toEqual([19.8, 25.4])
+  })
+  it('outside(): the cells beyond the range drawn; none under the slice own range; null before a slice', async () => {
+    const { m } = recordMap()
+    let domain: [number, number] | null = null
+    const s = gridSlot(spec, days, { domain: () => domain })
+    expect(s.outside()).toBeNull()
+    s.mount(m as never, null, '2026-12-21')
+    await tick()
+    expect(s.outside()).toEqual({ below: 0, above: 0 })
+    domain = [23, 26]
+    s.repaint()
+    expect(s.legend()!.ramp).toMatchObject({ min: 23, max: 26 })
+    expect(s.outside()).toEqual({ below: 1, above: 1 })
+    s.update('2026-12-22')
+    await tick()
+    expect(s.outside()).toEqual({ below: 1, above: 0 })
+  })
+  it('outside() is null for a categorical grid', async () => {
+    const { m } = recordMap()
+    const s = gridSlot(spec, { slice: async () => [{ lat: 0, lon: 0, value: 1, weight: 1 }] }, { classes: [{ value: 1, label: 'a' }], domain: [5, 6] })
+    s.mount(m as never, null, null)
+    await tick()
+    expect(s.outside()).toBeNull()
+  })
+  it('outsideCounts: a value on an end is inside, nulls and NaN are skipped', () => {
+    expect(outsideCounts([1, 2, 3, null, Number.NaN, undefined, 0.5, 3.5], [1, 3])).toEqual({ below: 1, above: 1 })
   })
 })
