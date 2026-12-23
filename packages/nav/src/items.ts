@@ -1,13 +1,13 @@
 // the bar's rules, pure (no DOM): the default items, the `items` attribute, the search url, the phone collapse, the
 // theme. the element (element.ts) only renders what these return.
 
-/** one entry of the bar: a door (Places, Dashboards, Atlas: the three apps, left of the search) or a link (right of it) */
+/** one entry of the bar: a door (Places, Dashboards, Atlas and the Data catalog, left of the search) or a link (right of it) */
 export interface NavItem {
   /** matched by the `current` attribute */
   id: string
   label: string
   href: string
-  /** a door: one of the apps; false or absent: a link */
+  /** a door: one of the apps or the data catalog; false or absent: a link */
   door?: boolean
 }
 
@@ -21,6 +21,7 @@ export const DEFAULT_ITEMS: readonly NavItem[] = [
   { id: 'places', label: 'Places', href: `${SITE}/places/`, door: true },
   { id: 'indicators', label: 'Dashboards', href: `${SITE}/dashboards/`, door: true },
   { id: 'atlas', label: 'Atlas', href: `${SITE}/atlas/`, door: true },
+  { id: 'data', label: 'Data', href: `${SITE}/data/`, door: true },
   { id: 'changes', label: 'What changed', href: `${SITE}/docs/` },
   { id: 'docs', label: 'Docs', href: `${SITE}/docs/` },
 ]

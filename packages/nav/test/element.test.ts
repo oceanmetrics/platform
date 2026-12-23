@@ -41,9 +41,9 @@ describe('rendering', () => {
     expect(home.querySelectorAll('svg.mark path.s').length).toBe(1)
     expect(home.querySelector('.word')!.textContent).toBe('OceanMetrics')
   })
-  it('the three doors, the search, then What changed and Docs, in that order', () => {
+  it('the four doors, the search, then What changed and Docs, in that order', () => {
     const el = mount()
-    expect(texts(el, '.doors a')).toEqual(['Places', 'Dashboards', 'Atlas'])
+    expect(texts(el, '.doors a')).toEqual(['Places', 'Dashboards', 'Atlas', 'Data'])
     expect(texts(el, '.links a')).toEqual(['What changed', 'Docs'])
     expect([...$(el, 'nav').children].map((c) => c.className || c.tagName.toLowerCase())).toEqual(['doors', 'form', 'links'])
     expect($(el, 'form input').getAttribute('aria-label')).toBe('Search places')
@@ -126,7 +126,7 @@ describe('items', () => {
     el.setAttribute('items', '[{"id":"docs","label":"Read me","href":"/docs/"}]')
     expect(texts(el, 'nav a')).toEqual(['Read me'])
   })
-  it('bad JSON keeps the defaults', () => expect(texts(mount({ items: '[oops' }), '.doors a')).toEqual(['Places', 'Dashboards', 'Atlas']))
+  it('bad JSON keeps the defaults', () => expect(texts(mount({ items: '[oops' }), '.doors a')).toEqual(['Places', 'Dashboards', 'Atlas', 'Data']))
   it('changes-href moves What changed', () => {
     const el = mount({ 'changes-href': 'https://oceanmetrics.io/indicators/#changes' })
     expect($$(el, '.links a')[0].getAttribute('href')).toBe('https://oceanmetrics.io/indicators/#changes')
@@ -201,7 +201,7 @@ describe('keyboard', () => {
   it('every entry is reachable by Tab: native links, the field and buttons, none taken out of the order', () => {
     const el = mount()
     const tabbable = $$(el, 'a[href], input, button')
-    expect(tabbable.map((n) => n.textContent || n.getAttribute('aria-label'))).toEqual(['OceanMetrics', 'Menu', 'Places', 'Dashboards', 'Atlas', 'Search places', 'What changed', 'Docs'])
+    expect(tabbable.map((n) => n.textContent || n.getAttribute('aria-label'))).toEqual(['OceanMetrics', 'Menu', 'Places', 'Dashboards', 'Atlas', 'Data', 'Search places', 'What changed', 'Docs'])
     expect($$(el, '[tabindex]').length).toBe(0)
   })
   it('the menu button opens the panel (aria-expanded), Escape closes it and gives focus back to the button', () => {
