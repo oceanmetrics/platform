@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.10.1 (2026-12-23)
+
+- Fixed: with the layer's own palette drawn (no palette chosen), **Reversed** turned only the list round and left the map as it
+  was; it now turns the palette drawn round (`palettechange` with `<default>_r`), and pressed again goes back to the layer's own
+  (`''`). Seen on the Dashboards Map, where the bar shows the layer's own palette until one is chosen.
+- The chooser's text is in the host's sans-serif (`--om-ramp-menu-font`, else `--font-sans`), not the monospace a host may give
+  the bar's ticks.
+
 ## 0.10.0 (2026-12-23)
 
 One control in every app (Ben: "We need consistency across apps"). A click or a tap on the colour bar opens one chooser:

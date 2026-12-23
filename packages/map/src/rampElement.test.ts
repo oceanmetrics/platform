@@ -115,6 +115,18 @@ describe('the palette menu', () => {
     expect($(el, '.rev').getAttribute('aria-pressed')).toBe('true')
     expect($(el, '.opt[aria-selected=true]').dataset.id).toBe('thermal_r')
   })
+  it('regression (map 0.10.1): with the layer\'s own palette drawn, Reversed turns it round, and back to the layer\'s own (\'\')', async () => {
+    const el = await make({ palette: '', defaultPalette: 'thermal', min: 0, max: 1, choose: true })
+    const sent: string[] = []
+    el.addEventListener('palettechange', (e) => sent.push((e as CustomEvent<PaletteChangeDetail>).detail.palette))
+    $(el, '.bar').click()
+    $(el, '.rev').click()
+    expect(sent).toEqual(['thermal_r'])
+    expect(el.palette).toBe('thermal_r')
+    $(el, '.rev').click()
+    expect(sent).toEqual(['thermal_r', ''])
+    expect(el.isOpen).toBe(true)
+  })
   it('the layer\'s own palette is the first entry and sends \'\'', async () => {
     const el = await make({ palette: 'haline', defaultPalette: 'thermal', min: 0, max: 1, choose: true })
     $(el, '.bar').click()
