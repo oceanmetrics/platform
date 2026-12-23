@@ -217,10 +217,11 @@ export function paletteWords(style: string): string {
 /**
  * the colour scale in words: the palette drawn, the range Copernicus Marine draws it over, and where that was read
  * ("GetLegend", the server's own legend; "capabilities" when GetLegend did not answer and only the range is known). the
- * palette can be changed (map 0.5.0: `setRamp`), the range cannot
+ * palette can be changed (map 0.5.0: `setRamp`), and since map 0.9.0 the range (`setRange`, "a custom range")
  */
-export function scaleText(o: { style: string; min: number; max: number; units: string; from: 'GetLegend' | 'capabilities' }): string {
-  return `colours ${paletteWords(o.style)} from ${num(o.min)} to ${num(o.max)}${o.units ? ` ${o.units}` : ''}, the range set by Copernicus Marine (${o.from})`
+export function scaleText(o: { style: string; min: number; max: number; units: string; from: 'GetLegend' | 'capabilities' | 'custom' }): string {
+  const by = o.from === 'custom' ? 'a custom range, drawn by Copernicus Marine' : `the range set by Copernicus Marine (${o.from})`
+  return `colours ${paletteWords(o.style)} from ${num(o.min)} to ${num(o.max)}${o.units ? ` ${o.units}` : ''}, ${by}`
 }
 
 /**

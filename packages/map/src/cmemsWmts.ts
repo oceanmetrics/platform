@@ -23,10 +23,27 @@ export const cmemsDraws = (palette: string | null | undefined): boolean => !!pal
  * the layer's style with the palette asked in place of its own (`cmap:haline`, `cmap:balance,inverse`), its other options
  * kept (a range, a log scale); a palette the server does not draw, or none: the layer's own style
  */
-export function styleFor(layer: Pick<WmtsLayer, 'style'>, palette: string | null | undefined): string {
-  if (!palette || !cmemsDraws(palette)) return layer.style
-  const rest = layer.style.split(',').filter((p) => p && !/^cmap:/i.test(p) && p !== 'inverse')
-  return [`cmap:${palette.replace(/_r$/, '')}`, ...rest, ...(palette.endsWith('_r') ? ['inverse'] : [])].join(',')
+export function styleFor(layer: Pick<WmtsLayer, 'style'>, palette: string | null | undefined, range?: readonly [number, number] | null): string {
+  const base = !palette || !cmemsDraws(palette) ? layer.style : (() => {
+    const rest = layer.style.split(',').filter((p) => p && !/^cmap:/i.test(p) && p !== 'inverse')
+    return [`cmap:${palette.replace(/_r$/, '')}`, ...rest, ...(palette.endsWith('_r') ? ['inverse'] : [])].join(',')
+  })()
+  return range ? withStyleRange(base, range) : base
+}
+
+/** a range as the style writes it: at most 12 significant digits, never "-0" */
+const styleNumber = (n: number) => String(Number(n.toPrecision(12)) || 0)
+
+/**
+ * the style asked to draw over `range` (map 0.9.0, the colour scale's custom range): its `range:` part replaced, or added
+ * (`cmap:thermal,range:20/30`); the server then draws its tiles and its GetLegend over that range, and clamps the values
+ * beyond it to the end colours (checked live on 2026-12-23: GetLegend answered `valueMin` 20, `valueMax` 30, `clamp` true).
+ * a pair that is not a range leaves the style as it is
+ */
+export function withStyleRange(style: string, range: readonly [number, number]): string {
+  if (!(Number.isFinite(range[0]) && Number.isFinite(range[1]) && range[0] < range[1])) return style
+  const parts = style.split(',').filter((p) => p && !/^range:/i.test(p))
+  return [...parts, `range:${styleNumber(range[0])}/${styleNumber(range[1])}`].join(',')
 }
 
 /** the palette a style draws (`cmap:algae` -> algae, `cmap:balance,inverse` -> balance_r), '' for none */

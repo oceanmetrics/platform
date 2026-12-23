@@ -34,3 +34,12 @@ export const samePlaceId = (a: string, b: string): boolean => canonicalPlaceId(a
 
 /** whether two collection slugs name one collection: equal once both are canonical (`places` and `noaa_sanctuaries`) */
 export const sameColl = (a: string, b: string): boolean => canonicalColl(a) === canonicalColl(b)
+
+/**
+ * the ids a place had before the gazetteer renamed it, latest first (places 0.9.0, moved from the places site): `ONMS:FKNMS`
+ * was `NMS:FKNMS`; every other id had none. the inverse of `canonicalPlaceId`, for what was published under an old id (the
+ * place statistics: `@oceanmetrics/map/scale/read` asks for the place's own id, then each of these)
+ */
+export function earlierPlaceIds(id: string): string[] {
+  return id.startsWith(SANCTUARIES_PREFIX) ? [LEGACY_SANCTUARIES_PREFIX + id.slice(SANCTUARIES_PREFIX.length)] : []
+}

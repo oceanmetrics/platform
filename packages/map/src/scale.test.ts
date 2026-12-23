@@ -1,9 +1,13 @@
+import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import {
   checkCustom, customPrefill, DAY_SCALE, datasetRangeWords, domainFor, erddapDatasetRange, footerExtremes, formatScale, isUnavailable, linkNumber,
   outsideLine, parseScale, placeRange, placeRangeWords, rangeText, readNumber, recordYears, rowExtremes, SCALE_MODES, SCALE_PARAM, SCALE_WHY,
   scaleHolds, scaleLabel, scaleLine, scaleOptions, type ScaleContext,
+  placesWords, providerRange, scaleWithin, TILE_SCALE_MODES, unionPlaceRanges, type PlaceRange,
 } from './scale.js'
+import * as link from './scaleLink.js'
+import * as layers from './layers.js'
 
 // ---- the link ----
 
@@ -267,5 +271,73 @@ describe('a custom range', () => {
     expect(customPrefill([22.2, 27.1])).toEqual(['22.2', '27.1'])
     expect(customPrefill([0.001234, 0.001236])).toEqual(['0.001234', '0.001236'])
     expect(customPrefill(null)).toEqual(['', ''])
+  })
+})
+
+// ---- map 0.9.0 ----
+
+describe('the link key in a module of its own (map 0.9.0)', () => {
+  it('scaleLink.ts imports nothing, so a first load reads `scale=` without the words', () => {
+    const src = readFileSync(new URL('./scaleLink.ts', import.meta.url), 'utf8')
+    expect(src.match(/^import /m)).toBeNull()
+  })
+  it('the scale and the layers entries give the same functions', () => {
+    expect(parseScale).toBe(link.parseScale)
+    expect(layers.parseScale).toBe(link.parseScale)
+    expect(layers.formatScale).toBe(link.formatScale)
+    expect(layers.SCALE_PARAM).toBe('scale')
+  })
+})
+
+describe('several places drawn (map 0.9.0)', () => {
+  const r = (min: number, max: number, basis: PlaceRange['basis'] = 'cell', first = '1985-04-01', last = '2026-12-20'): PlaceRange => ({ min, max, basis, first, last })
+  it('is the lowest and highest over the places that have a record, with their first and last day', () => {
+    expect(unionPlaceRanges([r(14.47, 33.6), r(16.19, 32.49, 'cell', '1990-01-01', '2026-12-21'), { why: SCALE_WHY.noStats }]))
+      .toEqual({ min: 14.47, max: 33.6, basis: 'cell', first: '1985-04-01', last: '2026-12-21', count: 2, missing: 1 })
+  })
+  it('is mixed when the places\' records are not of one kind, and says so', () => {
+    const u = unionPlaceRanges([r(14, 33), r(20, 30, 'mean_wt')])
+    expect(u).toMatchObject({ basis: 'mixed', count: 2, missing: 0 })
+    expect(placeRangeWords(u as PlaceRange, 'the 2 places drawn')).toBe('lowest and highest daily cell value (the daily mean where a place publishes no cell values) in the 2 places drawn, 1985\u20132026')
+  })
+  it('waits while a place is being read; with none to be had, says the first reason', () => {
+    expect(unionPlaceRanges([r(1, 2), null])).toBeNull()
+    expect(unionPlaceRanges([{ why: SCALE_WHY.categorical }, { why: SCALE_WHY.noStats }])).toEqual({ why: SCALE_WHY.categorical })
+    expect(unionPlaceRanges([])).toEqual({ why: SCALE_WHY.noStats })
+  })
+  it('names the places: one by its name, several by their count, and those left out', () => {
+    expect(placesWords({ count: 1, missing: 0 }, FK)).toBe(FK)
+    expect(placesWords({ count: 3, missing: 0 })).toBe('the 3 places drawn')
+    expect(placesWords({ count: 2, missing: 1 })).toBe('the 2 places drawn (1 more has no published statistics)')
+    expect(placesWords({ count: 1, missing: 4 }, FK)).toBe(`${FK} (4 more have no published statistics)`)
+  })
+  it('the legend line of the union', () => {
+    const u = unionPlaceRanges([r(14.47, 33.6), r(16.19, 32.49)])
+    expect(scaleLine({ mode: 'place', custom: null }, { ...CTX, place: placesWords(u as never), placeRange: u })).toBe('Colour scale held at the lowest and highest daily cell value in the 2 places drawn, 1985\u20132026: 14.5 to 33.6 °C.')
+  })
+})
+
+describe('a layer drawn by a tile server (map 0.9.0)', () => {
+  const tiles: ScaleContext = { ...CTX, slice: null, placeRange: null, datasetRange: providerRange(-1.79, 29.44), variable: 'Temperature' }
+  it('offers its server\'s range and a custom one', () => {
+    expect(TILE_SCALE_MODES).toEqual(['dataset', 'custom'])
+    expect(scaleOptions(tiles, TILE_SCALE_MODES).map((o) => [o.mode, o.label, o.range])).toEqual([['dataset', 'Whole dataset', [-1.79, 29.44]], ['custom', 'Custom', null]])
+    expect(scaleOptions(tiles, TILE_SCALE_MODES)[0].detail).toBe('the range Copernicus Marine draws Temperature over (its own legend)')
+  })
+  it('a link\'s mode it does not offer is its first: no key or `day` is the server\'s range', () => {
+    expect(scaleWithin(parseScale(null), TILE_SCALE_MODES)).toEqual({ mode: 'dataset', custom: null })
+    expect(scaleWithin(parseScale('place'), TILE_SCALE_MODES)).toEqual({ mode: 'dataset', custom: null })
+    expect(scaleWithin(parseScale('20:30'), TILE_SCALE_MODES)).toEqual({ mode: 'custom', custom: [20, 30] })
+    expect(scaleWithin(parseScale('place'))).toEqual({ mode: 'place', custom: null })
+  })
+  it('the provider\'s range, and its line', () => {
+    expect(providerRange(1, 1)).toBeNull()
+    expect(providerRange(null, 3)).toBeNull()
+    expect(scaleLine({ mode: 'dataset', custom: null }, tiles)).toBe('Colour scale held at the range Copernicus Marine draws Temperature over (its own legend): -1.79 to 29.4 °C.')
+    expect(datasetRangeWords({ source: 'provider', converted: false }, 'x')).toBe('the range the tile server draws x over (its own legend)')
+  })
+  it('the reasons a mode is not offered elsewhere: no place chosen, an anomaly', () => {
+    expect(SCALE_WHY.noPlace).toBe('no place is selected; choose one to hold the colours to its record')
+    expect(SCALE_WHY.anomaly).toBe('the difference between two periods keeps its own scale, centred on zero')
   })
 })

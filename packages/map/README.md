@@ -621,7 +621,7 @@ themes; `--om-ramp-height` (12px) and `--om-ramp-font-size` (12px) size it. The 
 `rampNumber` (0 decimals from 100, 1 from 10, else 2; two significant digits under 0.01; never "-0"), `rampTicks`,
 `rampWords`, `rampGradient`, `rampMenu`, `rampLabel`, `flipRamp`.
 
-### The colour scale's range (`@oceanmetrics/map/scale`, 0.8.0)
+### The colour scale's range (`@oceanmetrics/map/scale`, 0.8.0; `/scale/read`, 0.9.0)
 
 What a grid's colours stretch over, chosen beside its `<om-ramp>`. Four modes, one link key:
 
@@ -647,8 +647,28 @@ const dataset = erddapDatasetRange(await (await fetch(infoUrl)).json(), 'CRW_SST
 const slot = gridSlot(spec, source, { domain: () => domainFor(choice.mode, { place, dataset, custom: choice.custom }) })
 ```
 
-The host reads the files (a range request for a footer, its own route to an ERDDAP); the rules and every word are here,
-and no app copies them. `scaleLine` reads, for example, "Colour scale held at the lowest and highest daily cell value in
+The rules and every word are here, and no app copies them. Since 0.9.0 the reads are here too, in
+**`@oceanmetrics/map/scale/read`** (hyparquet and fzstd; load it lazily): `readPlaceRange` asks for the place's statistics
+Item under each of its ids (`ids`: its own, then each earlier one, `@oceanmetrics/places/alias` `earlierPlaceIds`), then
+reads only the parquet's footer by one 16 kB suffix range request; `readDatasetRange` asks the ERDDAP on the host's route;
+`scaleReads()` keeps each answer for the page and forgets a failure.
+
+```ts
+import { scaleReads } from '@oceanmetrics/map/scale/read'
+import { earlierPlaceIds } from '@oceanmetrics/places/alias'
+
+const reads = scaleReads()
+const place = await reads.place({ root: 'https://storage.oceanmetrics.io/gazetteer/stats/', dataset: 'dhw_5km', variable: 'CRW_SST', ids: [id, ...earlierPlaceIds(id)] })
+const dataset = await reads.dataset({ baseUrl, dataset: 'dhw_5km', variable: 'CRW_SST', unit: 'Celsius', fetch: layerFetch })
+```
+
+**Several places drawn** (a map of a selection): `unionPlaceRanges(reads)` is the lowest and highest over those that have a
+record (`count`, `missing`), and `placesWords(union)` names them ("the 3 places drawn (2 more have no published
+statistics)"). **A tile layer** (Copernicus Marine, coloured by its server) has no slice and no mask in the browser: it
+offers `TILE_SCALE_MODES` (`dataset`, its server's range through `providerRange`, and `custom`), `scaleWithin(choice,
+TILE_SCALE_MODES)` reads a link's other mode as the first, and `CmemsSlot.setRange([min, max])` asks the WMTS to draw over a
+custom pair (the style's `range:`, `withStyleRange`). The link key alone is in `scaleLink.ts` (no imports), re-exported by
+`@oceanmetrics/map/layers`, so a first load reads `scale=` for about 425 B. `scaleLine` reads, for example, "Colour scale held at the lowest and highest daily cell value in
 Florida Keys National Marine Sanctuary, 1985–2026: 14.5 to 33.6 °C." and, for this day, "Colour scale: this day's own
 range (22.2 to 27.1 °C), so the colours change from day to day."
 
@@ -723,6 +743,11 @@ minified, the palettes about half), budget 9 500 B; its four dist files (9 128 B
 (`scripts/scale-size.mjs`, also `src/scale.size.test.ts`); its dist file is left out of the `map` line, as the other
 entries' are. `rampNumber.js` moved out of `rampScale.js` and stays on the `map/ramp` line (7 600 B). The `map` line is
 50 370 B (50 018 B at 0.7.0: `outsideCounts` and `GridSlot.outside()`), budget 53 000 B unchanged.
+
+0.9.0: `map/scale` 3 782 B (the union of places, a tile server's range and modes), budget unchanged; `map/scale/read`
+(`src/scaleRead.ts`, hyparquet and fzstd external) **2 959 B**, budget **4 200 B**; what a first load pays for `scale=` from
+`./layers` **425 B**, budget **600 B**; `map/cmems` 10 752 B of 11 000 B (the custom range). The new dist files
+(`scaleLink`, `scaleRead`, `statsItem`) are left out of the `map` line, which is unchanged at 50 370 B.
 
 Measured in a Vite 8 app (step 2a, `spikes/map-consumer/results/bundle.json`, minified, gzip -9, `maplibre-gl` and
 `pmtiles` bundled): the base (setup, `composeStyle`, the codec) +5.1 kB over `maplibre-gl` with the pmtiles protocol;

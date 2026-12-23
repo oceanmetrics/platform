@@ -21,7 +21,7 @@ export type { CmemsProductInfo, CmemsProductRead } from './cmemsProduct.js'
 export { unitText } from './cmemsUnits.js'
 export {
   allLayers, capabilitiesUrl, CMEMS_MISSING, CMEMS_PALETTES, cmemsDraws, cmemsProblem, daysOf, exceptionText, familyOf, featureInfoUrl, featureValue, layersOf, legendRamp,
-  legendUrl, monthsOf, paletteOf, styleFor, tilePixel, tileTemplate, WMTS_HOST, WMTS_URL,
+  legendUrl, monthsOf, paletteOf, styleFor, tilePixel, tileTemplate, withStyleRange, WMTS_HOST, WMTS_URL,
 } from './cmemsWmts.js'
 export type { DayRange, WmtsLayer } from './cmemsWmts.js'
 export { CMEMS_SOURCE, cmemsKind, cmemsSlot } from './cmemsKind.js'

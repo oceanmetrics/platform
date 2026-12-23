@@ -1,5 +1,36 @@
 # Changelog
 
+## 0.9.0 (2026-12-23)
+
+The colour scale in every app: what the Dashboards Map and the Atlas need beyond map 0.8.0, and one reader of a place's
+statistics for all of them (moved from the places site, which read them first). Nothing is removed; a host of 0.8.0 is
+unchanged.
+
+- New subpath **`@oceanmetrics/map/scale/read`** (`scaleRead.ts` and `statsItem.ts`; hyparquet and fzstd, dependencies
+  already; its own size line): `readPlaceRange({ root, dataset, variable, ids, fetch })` (the place's statistics Item, the
+  first of `ids` that has one, then only its parquet's footer by one 16 kB suffix range request through `openRangeFile`;
+  its columns only for a file written without column statistics; a name from the Item's title), `readDatasetRange({ baseUrl,
+  dataset, variable, unit, fetch })` (the ERDDAP's `info/<dataset>/index.json` on the route given), `scaleReads()` (each
+  answer kept for the page, a failure said as `statsFailed` or `datasetFailed` and forgotten), and the Item rules
+  `statsItemId`, `statsItemUrls`, `StatsItem`, `statsRecordUrl`, `findStatsItem`, `itemPlaceName`, `FOOTER_BYTES`.
+- `scaleLink.ts`: the modes and the link key (`ScaleMode`, `SCALE_MODES`, `ScaleChoice`, `DAY_SCALE`, `SCALE_PARAM`,
+  `parseScale`, `formatScale`, `linkNumber`, `readNumber`, `validRange`) moved into a module with no imports, unchanged and
+  still exported by `./scale`; `@oceanmetrics/map/layers` now exports `parseScale`, `formatScale`, `SCALE_PARAM`,
+  `ScaleChoice` and `ScaleMode` too, so a first load reads `scale=` for 425 B (its own size line) without the words.
+- `./scale`, several places drawn: `unionPlaceRanges(reads)` (the lowest and highest over the places that have a record,
+  their first and last day, `count` and `missing`; null while any is read; with none, the first reason), `PlacesRange`,
+  `placesWords` ("the 3 places drawn (2 more have no published statistics)"); `RecordBasis` gains `mixed` and
+  `placeRangeWords` says it.
+- `./scale`, a layer drawn by a tile server: `DatasetSource` gains `provider` and `DatasetRange` an optional `by`;
+  `providerRange(min, max, by)` (Copernicus Marine's GetLegend range as a dataset range), `TILE_SCALE_MODES`
+  (`dataset`, `custom`), `scaleWithin(choice, modes)` (a mode the layer does not offer reads as its first),
+  `scaleOptions(context, modes?)` lists only the modes given; `datasetRangeWords` says the provider's range.
+- `SCALE_WHY` gains `noPlace` (no place selected) and `anomaly` (a compare's difference keeps its symmetric scale).
+- Copernicus Marine, a custom range: `withStyleRange(style, [min, max])` (the style's `range:` replaced or added; the WMTS
+  draws its tiles and its GetLegend over it and clamps beyond, checked live on 2026-12-23), `styleFor(layer, palette,
+  range?)`, `cmemsSlot`'s `range` option and `CmemsSlot.range()` / `setRange(pair | null)`; `scaleText` says "a custom range,
+  drawn by Copernicus Marine".
+
 ## 0.8.0 (2026-12-23)
 
 The colour scale's range. A reader asked whether the scale under a grid is rescaled every day: it is (the colours stretch
