@@ -35,9 +35,9 @@ export type { Ramp, RampFamily, RampKind, Rgb } from './ramps.js'
 
 // ---- the providers ----
 export {
-  axisSpacing, cellLocator, cellSquares, classLegend, GRID_LAYER, GRID_OUTLINE, GRID_SOURCE, gridFillColor, gridIds, gridLegend, gridOutline, gridSlot, normalizeLon, OUTLINE_BELOW, pickCenter, sliceCounts,
+  axisSpacing, cellLocator, cellSquares, classLegend, GRID_LAYER, GRID_OUTLINE, GRID_SOURCE, gridFillColor, gridIds, gridLegend, gridOutline, gridSlot, normalizeLon, OUTLINE_BELOW, outsideCounts, pickCenter, sliceCounts,
 } from './grid.js'
-export type { CellProps, CellSquares, CellSquaresOptions, GridClass, GridSlot, GridSlotOptions, LonCenter, SliceCell, SliceCounts, SliceSource } from './grid.js'
+export type { CellProps, CellSquares, CellSquaresOptions, GridClass, GridSlot, GridSlotOptions, LonCenter, OutsideCounts, SliceCell, SliceCounts, SliceSource } from './grid.js'
 export {
   assertWebMercator, bucketCounts, COG_LAYER, COG_SOURCE, cogBand, cogBands, cogColorFunction, CogProjectionError, cogRange,
   cogHref, cogSlot, cogUrl, legendFromStac, nodataValue, openCog, overviewHistogram, pickCogAssets, pointValue, WEB_MERCATOR,

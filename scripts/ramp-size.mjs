@@ -10,8 +10,9 @@ import { build } from 'rolldown'
 // times the bundle, rounded up (packages/map/README.md "Size")
 export const RAMP_BUNDLE_BUDGET = 9_500
 
-/** the subpath's own files in dist (ramp.js, rampDefine.js, rampElement.js, rampScale.js), left out of the map line */
-export const RAMP_FILES = /^ramp(Define|Element|Scale)?\.js$/
+/** the subpath's own files in dist (ramp.js, rampDefine.js, rampElement.js, rampScale.js, and rampNumber.js since 0.8.0: the number
+ * format moved out of rampScale.js, shared with `./scale`), left out of the map line */
+export const RAMP_FILES = /^ramp(Define|Element|Scale|Number)?\.js$/
 
 export async function measureRamp() {
   const input = new URL('../packages/map/src/rampDefine.ts', import.meta.url).pathname

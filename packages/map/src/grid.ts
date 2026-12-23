@@ -159,6 +159,23 @@ export function sliceCounts(cells: readonly Pick<SliceCell, 'value' | 'weight'>[
   return { cells: cells.length, withValue, boundary }
 }
 
+/** the cells of a slice with a value beyond a range: below its low end, above its high end (map 0.8.0) */
+export interface OutsideCounts { below: number; above: number }
+
+/**
+ * how many values fall beyond a range (null values skipped): a fixed colour scale (`@oceanmetrics/map/scale`) draws them in
+ * its end colours, since MapLibre's `interpolate` clamps, and the legend says so (`outsideLine`). a value on an end is inside
+ */
+export function outsideCounts(values: Iterable<number | null | undefined>, range: readonly [number, number]): OutsideCounts {
+  let below = 0, above = 0
+  for (const v of values) {
+    if (typeof v !== 'number' || !Number.isFinite(v)) continue
+    if (v < range[0]) below++
+    else if (v > range[1]) above++
+  }
+  return { below, above }
+}
+
 // ---- the colour ----
 
 /** the classes of a categorical grid: the value each class has and its label */
@@ -224,6 +241,11 @@ export interface GridSlot extends LayerSlot {
   setRamp(id: string | null): void
   /** ask for the slice of the period drawn again (after a failure: the legend's `problem`), the period unchanged (0.3.1) */
   retry(): void
+  /**
+   * the cells of the last slice drawn whose value lies beyond the range drawn (a fixed `domain`), which take the ramp's end
+   * colours; { 0, 0 } under the slice's own range; null before a slice arrives and for a categorical grid (0.8.0)
+   */
+  outside(): OutsideCounts | null
 }
 
 export const GRID_SOURCE = `${SLOT_PREFIX}grid`
@@ -263,6 +285,8 @@ export function gridSlot(spec: LayerSpec, source: SliceSource, opts: GridSlotOpt
   let last: CellSquares | null = null
   let locate: ((lng: number, lat: number) => CellProps | null) | null = null
   let counted: SliceCounts | null = null
+  // the counts beyond the range, for the slice and range they were made from (a legend asks often)
+  let beyond: { of: CellSquares; range: [number, number]; counts: OutsideCounts } | null = null
   const changed = () => opts.onchange?.()
 
   async function load() {
@@ -352,6 +376,11 @@ export function gridSlot(spec: LayerSpec, source: SliceSource, opts: GridSlotOpt
       problem = null
       changed()
       void load()
+    },
+    outside() {
+      if (!last || !range || classes) return null
+      if (beyond?.of !== last || beyond.range !== range) beyond = { of: last, range, counts: outsideCounts(last.geojson.features.map((f) => f.properties.value), range) }
+      return { ...beyond.counts }
     },
     legend() {
       return gridLegend({ title, t, via: opts.via ?? 'grid slice', problem, units: opts.units ?? null, range, ramp, classes })

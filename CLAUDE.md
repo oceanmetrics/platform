@@ -96,7 +96,14 @@ Rscript packages/status/fixtures/ecoidx/build_iea_sd_fixtures.R ~/Github/noaa-ie
   Dashboards Map's swipe moved here and made general (two sets of layer ids, `swipeScissor`; the two-slot form
   `placeSwipePairs` kept): one map, never a second canvas for the swipe, never a `setFilter` per frame, the WebGL scissor
   set and cleared by custom layers around each run of a side's layers; and `syncMaps` for two maps side by side (one flag,
-  no echo). The spike conditions are tests: geojson-vt `tolerance: 0`, the antimeridian unwrap on
+  no echo). **A grid's colour scale range is `@oceanmetrics/map/scale`** (0.8.0; one entry, no dependency, its own size
+  line): the four modes (this day, the default; this place over the whole record; the whole dataset; a custom pair), the
+  link key `scale=` (`day` or none, `place`, `dataset`, `<min>:<max>`), `domainFor` (what `gridSlot`'s `domain` returns;
+  null is the slice's own range), the place's range from a statistics file's footer (`footerExtremes`, else `rowExtremes`;
+  the daily lowest and highest cell, then `mean_wt`, then `mean`, said exactly), the dataset's from ERDDAP's info
+  (`erddapDatasetRange`: `colorBarMinimum`/`colorBarMaximum`, else `actual_range`, kelvin moved by 273.15 as the engine
+  does) and every word of the picker and the legend (`scaleOptions`, `scaleLine`, `outsideLine` over
+  `GridSlot.outside()`). Apps read the files and call these; they never copy a rule or a word. The spike conditions are tests: geojson-vt `tolerance: 0`, the antimeridian unwrap on
   `fixtures/h3/crossing55.json`, the 3857 guard, legends from STAC only. The basemap tiers come from
   `scripts/basemap/build_gebco.sh`.
 - **`engine` is the browser engine** (0.1.1): erddap-places' `gridMask`, `wkb`, `placeLobes`, `erddap`, `extent`, `fetchRetry`,

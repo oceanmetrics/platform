@@ -2,20 +2,13 @@
 // the Atlas so a scale reads the same in each (map 0.5.0, 2026-12-22): one number format for its ends, the ticks, and the
 // palettes a reader may switch to, which are this package's own (`RAMPS`: cmocean, viridis's family, GEBCO). no DOM here
 
+import { rampNumber } from './rampNumber.js'
 import { parseRamp, RAMPS, rampHex, type RampKind } from './ramps.js'
 
 // ---- the values at the ticks ----
 
-/**
- * a value at a tick of the scale: 0 decimals from 100, 1 from 10, else 2, and two significant digits under 0.01 (iron and
- * phosphate in mmol m-3 run 1e-5 to 1e-3, which two decimals would print as 0.00); never "-0"
- */
-export function rampNumber(v: number): string {
-  if (!Number.isFinite(v)) return String(v)
-  const a = Math.abs(v)
-  const s = a >= 100 ? v.toFixed(0) : a >= 10 ? v.toFixed(1) : a >= 0.01 || a === 0 ? v.toFixed(2) : v.toPrecision(2)
-  return /^-0(\.0+)?$/.test(s) ? s.slice(1) : s
-}
+// the number format is its own module since map 0.8.0 (rampNumber.ts: the words of the scale's range use it too)
+export { rampNumber }
 
 export interface RampTick {
   /** where it sits along the scale, 0 (the low end) to 1 */
