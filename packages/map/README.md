@@ -602,7 +602,27 @@ list. A **Reversed** switch at its top turns the palette drawn round and lists t
 `palettes` keeps only those a server draws. A choice sends `palettechange` (`detail.palette`: the id,
 or `''` for the layer's own, `default-palette`); the host redraws the layer with it (`GridSlot.setRamp`) and passes the
 new colours, which fade in over 250 ms (none under reduced motion). The menu sits in the browser's top layer (the Popover
-API), so no ancestor's overflow or transform clips it; Escape, a press outside, Tab, a scroll or a resize close it.
+API), so no ancestor's overflow or transform clips it; Escape, a press outside, a Tab out of it, a page scroll or a resize
+close it (a scroll inside it does not).
+
+**One chooser (0.10.0).** Given `scale-modes`, the same menu holds the colour scale under the palettes (the four modes of
+`@oceanmetrics/map/scale` below, each with its range and its source in that module's words; Custom opens two checked
+fields). The host passes `scale` (the link value drawn), `scale-context` (a `ScaleContext`: `place`, `variable`, `units`,
+`slice`, `placeRange`, `datasetRange`, `grain`, `count`, `missing`; as a property, or JSON in the attribute) and
+`scale-note` (why no mode can be chosen now, `SCALE_WHY.anomaly` under a compare's difference), and listens for
+`scalechange` (`detail.scale`: `place`, `dataset`, `<min>:<max>`, or null for this day) and `chooseropen` (read the
+ranges then). The section is its own chunk (`rampScaleMenu.ts`), `import()`ed the first time an element has scale modes. A
+tap opens the chooser on `pointerup`; the bar's hit area is 12 px taller than the bar; the chooser never runs past the
+screen (its height is the room on its side) and is up to 20 rem wide, the screen less 16 px on a phone.
+
+```html
+<om-ramp min="22.2" max="27.1" units="°C" palette="thermal" default-palette="thermal" choose
+         scale-modes="day place dataset custom" scale="place"></om-ramp>
+<script>
+  ramp.scaleContext = { place: 'Florida Keys National Marine Sanctuary', variable: 'CRW_SST', units: '°C', slice: [22.2, 27.1], placeRange, datasetRange }
+  ramp.addEventListener('scalechange', (e) => setLink('scale', e.detail.scale))
+</script>
+```
 
 ```ts
 import '@oceanmetrics/map/ramp/define'            // registers <om-ramp>; import() it to keep it out of a first load
@@ -615,7 +635,7 @@ import '@oceanmetrics/map/ramp/define'            // registers <om-ramp>; import
 Properties (and attributes): `colors` (an array; the attribute is a comma or space separated list; else the colours of
 `palette`), `min`, `max`, `units`, `ticks` (2 or 3), `palette`, `default-palette`, `choose`, `marker` and `marker-label`
 (a value's line through the bar and the `above` slot, where a host puts a histogram), `label` (a title for the words),
-`quiet`, and `format` (a property only: the Atlas's scores). Colours come from the host's tokens (`--text-muted`,
+`quiet`, `scale`, `scale-modes`, `scale-context`, `scale-note` (0.10.0), and `format` (a property only: the Atlas's scores). Colours come from the host's tokens (`--text-muted`,
 `--border-strong`, `--overlay-bg`, `--bg-tint`, `--focus`, ...) or `--om-ramp-<role>`, else the brand values in both
 themes; `--om-ramp-height` (12px) and `--om-ramp-font-size` (12px) size it. The rules are plain functions:
 `rampNumber` (0 decimals from 100, 1 from 10, else 2; two significant digits under 0.01; never "-0"), `rampTicks`,
@@ -623,7 +643,7 @@ themes; `--om-ramp-height` (12px) and `--om-ramp-font-size` (12px) size it. The 
 
 ### The colour scale's range (`@oceanmetrics/map/scale`, 0.8.0; `/scale/read`, 0.9.0)
 
-What a grid's colours stretch over, chosen beside its `<om-ramp>`. Four modes, one link key:
+What a grid's colours stretch over, chosen in its `<om-ramp>`'s chooser (0.10.0; beside it before). Four modes, one link key:
 
 | mode | `scale=` | the range | from |
 |---|---|---|---|
@@ -748,6 +768,12 @@ entries' are. `rampNumber.js` moved out of `rampScale.js` and stays on the `map/
 (`src/scaleRead.ts`, hyparquet and fzstd external; fzstd is `import()`ed only for a file read by its columns) **3 159 B**, budget **4 200 B**; what a first load pays for `scale=` from
 `./layers` **425 B**, budget **600 B**; `map/cmems` 10 752 B of 11 000 B (the custom range). The new dist files
 (`scaleLink`, `scaleRead`, `statsItem`) are left out of the `map` line, which reads 50 250 B (`parquetCodecs.js` split out of `parquetFile.js`).
+
+0.10.0: `map/ramp` 8 550 B (the chooser: the colour scale's state and event, a tap on `pointerup`; the define and
+`rampNumber` as two chunks, as an app's bundler splits them), budget 9 500 B unchanged; the colour scale's section,
+`rampScaleMenu.ts` with `scale.ts`, is a chunk the element `import()`s: **3 201 B**, a new line `map/ramp scale`, budget
+**4 400 B** (`scripts/ramp-size.mjs`, `src/ramp.size.test.ts`). `rampScaleMenu.js` joins the files left out of the `map` line.
+`map/cmems` 10 849 B of 11 000 B (`CmemsSlot.ownRange()`).
 
 Measured in a Vite 8 app (step 2a, `spikes/map-consumer/results/bundle.json`, minified, gzip -9, `maplibre-gl` and
 `pmtiles` bundled): the base (setup, `composeStyle`, the codec) +5.1 kB over `maplibre-gl` with the pmtiles protocol;

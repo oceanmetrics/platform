@@ -1,5 +1,31 @@
 # Changelog
 
+## 0.10.0 (2026-12-23)
+
+One control in every app (Ben: "We need consistency across apps"). A click or a tap on the colour bar opens one chooser:
+the palettes, Reversed, and the colour scale, the same in the places pages, the Dashboards Map and the Atlas. Nothing is
+removed; a host of 0.9.0 that sets only `choose` gets the palettes as before.
+
+- `<om-ramp>`'s menu is a chooser (`role="dialog"`, the palettes its `listbox`). Given `scale-modes` (`day place dataset
+  custom`, or a tile layer's `dataset custom`), it adds the colour scale under the palettes: each mode with its range and
+  where it comes from, in `@oceanmetrics/map/scale`'s words; a mode that cannot be had disabled with the reason; Custom
+  opens two fields filled with the range drawn, checked (`checkCustom`) before they apply. A choice sends **`scalechange`**
+  (`detail.scale`: the link value, `place`, `dataset`, `20:30`, or null for this day) and closes the chooser. The host
+  keeps the link and the slot and hands back `scale` (the value drawn), `scale-context` (the ranges it read: a
+  `ScaleContext`, as a property or JSON) and `scale-note` (why no mode can be chosen now: the difference of two periods).
+  `chooseropen` says it opened (a moment to read the ranges). A bar with `scale-modes` and without `choose` opens the
+  colour scale alone.
+- The colour scale's section is `rampScaleMenu.ts`, its own chunk, `import()`ed the first time an element is given scale
+  modes, so `@oceanmetrics/map/ramp/define` stays in its budget (a new line, `map/ramp scale`).
+- On a phone: a tap opens the chooser on `pointerup` (touch and pen), not on a click a browser may hold back; the click
+  that follows is not a second press. The bar's hit area is 12 px taller than the bar. The chooser is never taller than the
+  room above or below the bar and scrolls inside; with a colour scale it is up to 20 rem wide (`100vw - 16px` on a phone).
+- Hardening: the focus moves into the chooser without scrolling the page (`preventScroll`), and a scroll inside it (the long
+  list of All palettes) no longer closes it; a page scroll or resize still does, unless a custom field is being typed in.
+- `ScaleChangeDetail` is exported by `./ramp`.
+- Copernicus Marine: `CmemsSlot.ownRange()`, the layer's own range beside a custom one (its GetLegend for the style without
+  `range:`, else the capabilities'), so a chooser can show the Whole dataset range while a custom pair is drawn.
+
 ## 0.9.0 (2026-12-23)
 
 The colour scale in every app: what the Dashboards Map and the Atlas need beyond map 0.8.0, and one reader of a place's

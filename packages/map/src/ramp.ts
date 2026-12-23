@@ -3,6 +3,6 @@
 export { flipRamp, isReversed, rampGradient, rampKindOf, rampLabel, rampMenu, rampNumber, rampTicks, rampWords } from './rampScale.js'
 export type { RampGroup, RampOption, RampTick } from './rampScale.js'
 export { OmRamp, defineRamp } from './rampElement.js'
-export type { PaletteChangeDetail } from './rampElement.js'
+export type { PaletteChangeDetail, ScaleChangeDetail } from './rampElement.js'
 export { RAMPS, RAMP_IDS, rampHex, parseRamp, defaultRampFor } from './ramps.js'
 export type { Ramp, RampKind } from './ramps.js'

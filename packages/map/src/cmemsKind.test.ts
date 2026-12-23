@@ -165,6 +165,7 @@ describe('the cmems slot', () => {
     expect(sources.get(CMEMS_SOURCE)!.tiles[0]).not.toContain('range')
     s.setRange([2, 30])
     expect(sources.get(CMEMS_SOURCE)!.tiles[0]).toContain('range%3A2%2F30')
+    expect(s.ownRange()).toEqual([0.0026, 0.66])                     // the layer's own range beside the custom one (0.10.0)
     s.setRange(null)
     expect(sources.get(CMEMS_SOURCE)!.tiles[0]).toContain('STYLE=cmap%3Ahaline&')
     await tick(); await tick()

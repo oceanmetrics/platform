@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.8.5 (2026-12-23)
+
+- Changed: the optional peer `@oceanmetrics/map` accepts ^0.10.0 too. `/style` reads only map's `ramps.js`, unchanged.
+
 ## 0.8.4 (2026-12-23)
 
 - New in `/alias`: `earlierPlaceIds(id)`, the ids a place had before the gazetteer renamed it (`ONMS:FKNMS` was
