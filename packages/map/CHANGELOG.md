@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.10.2 (2026-12-23)
+
+- Fixed: `<om-ramp>`'s boolean properties (`choose`, `quiet`, `noReverse`) read `''` as on, as the attribute's presence is.
+  Svelte sets a defined element's property in place of its attribute, so `choose=""` became `!!''`, false: the bar did not open
+  its chooser when the element was defined before the host rendered it (seen in the Atlas, whose layer legend loads the element
+  first; on the places pages and the Dashboards Map it hung on which loaded first). `'false'`, `false`, `null` and `undefined`
+  are off. Nothing else changes.
+
 ## 0.10.1 (2026-12-23)
 
 - Fixed: with the layer's own palette drawn (no palette chosen), **Reversed** turned only the list round and left the map as it

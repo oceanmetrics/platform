@@ -109,6 +109,12 @@ const TOP_LAYER = typeof HTMLElement !== 'undefined' && typeof (HTMLElement.prot
 const num = (v: unknown): number | null => (v == null || v === '' ? null : Number.isFinite(Number(v)) ? Number(v) : null)
 const colorList = (v: unknown): string[] => (Array.isArray(v) ? v.map(String) : typeof v === 'string' ? v.split(/[\s,]+/).filter(Boolean) : [])
 const flag = (v: unknown): boolean => v === true || v === '' || v === 'true'
+/**
+ * a boolean property set as a host sets it (map 0.10.2): '' is on, as the attribute's presence is. Svelte, and any host that
+ * sets a defined element's property in place of its attribute, passes an attribute's value: `choose=""` became `!!''`, false,
+ * so a chooser written as an empty attribute never opened once the element was defined before the host rendered it.
+ */
+const on = (v: unknown): boolean => v === '' || (v !== 'false' && !!v)
 
 /** HTMLElement, or a stand-in where there is no DOM, so the module loads in plain Node (scripts/esm-load.test.ts), as the timebar's */
 const Base = (globalThis.HTMLElement ?? class {}) as typeof HTMLElement
@@ -209,9 +215,9 @@ export class OmRamp extends Base {
   set palettes(v: string[] | string | null) { this.#v.palettes = v; this.#schedule() }
   /** no Reversed switch (a server that cannot draw a palette reversed) */
   get noReverse(): boolean { return flag(this.#v.noReverse) }
-  set noReverse(v: boolean) { this.#v.noReverse = !!v; this.#schedule() }
+  set noReverse(v: boolean | string | null) { this.#v.noReverse = on(v); this.#schedule() }
   get choose(): boolean { return flag(this.#v.choose) }
-  set choose(v: boolean) { this.#v.choose = !!v; this.#schedule() }
+  set choose(v: boolean | string | null) { this.#v.choose = on(v); this.#schedule() }
   get marker(): number | null { return num(this.#v.marker) }
   set marker(v: number | null) { this.#v.marker = v; this.#schedule() }
   get markerLabel(): string { return String(this.#v.markerLabel ?? '') }
@@ -219,7 +225,7 @@ export class OmRamp extends Base {
   get label(): string { return String(this.#v.label ?? '') }
   set label(v: string | null) { this.#v.label = v; this.#schedule() }
   get quiet(): boolean { return flag(this.#v.quiet) }
-  set quiet(v: boolean) { this.#v.quiet = !!v; this.#schedule() }
+  set quiet(v: boolean | string | null) { this.#v.quiet = on(v); this.#schedule() }
   /** the colour scale drawn, as its link value (`place`, `dataset`, `20:30`); '' or null: this day (map 0.10.0) */
   get scale(): string | null { const v = this.#v.scale; return v == null || v === '' ? null : String(v) }
   set scale(v: string | null) { this.#v.scale = v; this.#schedule() }
