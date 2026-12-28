@@ -4,10 +4,21 @@ The public bucket lives twice: S3 `oceanmetrics.io-public` and R2 `oceanmetrics-
 `om-gazetteer` Worker at `https://storage.oceanmetrics.io/`. `scripts/om-publish.sh` writes R2 then S3, and an hourly
 job on the Mac mini copies S3 to R2 for the writers that still write S3 alone. Ben decided that R2 becomes the only
 store. This page is the ordered list of steps, each with what it changes, who can run it and how to undo it.
-**Nothing here has been run.** It was written on 2026-12-03 from the state read that day (section 1); read the state
-again before starting.
+It was written on 2026-12-03 from the state read that day (section 1).
 
-The code it needs is on two branches, neither merged:
+**Run on 2026-12-28, on Ben's word:**
+
+- Step 0: 1,262,223 objects on S3, all on R2, 0 different (8 without a checksum compared byte for byte); no writer to S3
+  alone; the mirror's last 48 runs had copied nothing.
+- Step a: the Worker, with the keyless share links of `atlas-restricted/` (oceanmetrics/places#61).
+- Step b: the mini's checkout is at `main`.
+- Step c: the mirror is unloaded and disabled, its plist renamed `.off`. **It must not be loaded again** (section 10).
+- Step d: the script's default store is `r2` (platform#43). The runner `.env` files and `~/.zshenv` were not touched: the
+  default covers them.
+- Step e: one real publish, `issues/_cutover/r2-only.txt`, is on R2 and not on S3.
+- Step f, the bucket itself: not done by the steps above; see the log of the day.
+
+The code it needed was on these branches, all merged since:
 
 | repo | branch | what |
 | --- | --- | --- |
