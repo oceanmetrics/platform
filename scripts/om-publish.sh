@@ -7,7 +7,7 @@
 # (~/.config/oceanmetrics/rclone-r2.sh sources r2.env), the AWS keys from the host's profile.
 #
 # usage:
-#   om-publish.sh [options] <local dir|file> <prefix>      (<prefix> `/` is the bucket root: only the key index.html)
+#   om-publish.sh [options] <local dir|file> <prefix>      (<prefix> `/` is the bucket root: only the keys index.html, README.md)
 #   om-publish.sh get [--only-s3] <key> [<dest>|-]         one object straight from the store (R2), to a file or stdout
 #   om-publish.sh ls [--recursive] [--only-s3] <prefix>    keys, sizes and modified times straight from the store (R2)
 #   om-publish.sh rewrite --from <host> --to <host> [options] <key.json|prefix>...
@@ -82,7 +82,7 @@ HDATE="${OM_HISTORY_DATE:-$(date -u +%F)}"
 TAB=$'\t'
 # the bucket root is not a prefix: it is refused, except for these exact keys (the browse page the generator in
 # oceanmetrics/places writes at the root), and only as the prefix `/`. the rule is not widened by a pattern.
-ROOT_KEYS="index.html"
+ROOT_KEYS="index.html README.md"
 die() { echo "om-publish: $*" >&2; exit 2; }
 usage() { sed -n '9,13p' "$0" | sed 's/^# \{0,3\}//' >&2; exit 2; }
 

@@ -174,19 +174,20 @@ describe('om-publish.sh: upload', () => {
       expect(r.calls).toEqual([])
     }
   })
-  it('the bucket root: refused for any folder or key but the exact key index.html (the browse page of places)', () => {
+  it('the bucket root: refused for any folder or key but the exact keys index.html and README.md', () => {
     const d = catalog()
-    for (const args of [[d, '/'], [join(d, 'README.md'), '/'], [join(d, 'indicators.json'), '/', '--as', 'indicators.json'],
+    for (const args of [[d, '/'], [join(d, 'README.md'), '/', '--as', 'readme.md'], [join(d, 'indicators.json'), '/', '--as', 'indicators.json'],
       [join(d, 'README.md'), '/', '--as', 'gazetteer/index.html'], [join(d, 'README.md'), '/', '--as', 'index.html.bak'], [join(d, 'README.md'), '/', '--as', 'xindex.html']]) {
       const r = run(args)
       expect(r.code, args.join(' ')).toBe(2)
-      expect(r.err).toContain('the bucket root takes only the keys: index.html')
+      expect(r.err).toContain('the bucket root takes only the keys: index.html README.md')
       expect(r.calls).toEqual([])
     }
     // a folder holding index.html and anything else is refused too, even with --include of a wider glob
     writeFileSync(join(d, 'index.html'), '<html/>')
     expect(run([d, '/', '--include', '*index.html']).code).toBe(0)   // matches index.html only: the other files have other names
-    expect(run([d, '/', '--include', '*.html', '--include', 'README.md']).code).toBe(2)
+    expect(run([join(d, 'README.md'), '/']).code).toBe(0)
+    expect(run([d, '/', '--include', '*.html', '--include', '*.json']).code).toBe(2)
     expect(run([d, '/']).code).toBe(2)
     // no history folder at the root, and a prefix that merely looks like it is still a prefix
     const h = run([join(d, 'index.html'), '/', '--keep-history'])

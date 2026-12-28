@@ -65,7 +65,7 @@ Rscript packages/status/fixtures/ecoidx/build_iea_sd_fixtures.R ~/Github/noaa-ie
 - **`catalog/storage` is the one storage url rule** (0.5.1): the hosts as constants, `DEFAULT_STORAGE_HOST` (path-style
   S3 until the DNS cutover flips it), `storageUrl()`, `rewriteStorageUrls()`; no app keeps a base url of its own. The
   python twin `om_extract.storage` runs the same `fixtures/storage/cases.json`. Uploads go through
-  `scripts/om-publish.sh` (both stores, never a delete; tested with the fakes in `scripts/om-publish/fake/`); its `get` and `ls`
+  `scripts/om-publish.sh` (R2 alone since 2026-12-28, never a delete; tested with the fakes in `scripts/om-publish/fake/`); its `get` and `ls`
   read the store itself (R2), and `docs/storage-r2-only.md` is the runbook for the end of the S3 bucket.
 - **`map` is the map stack** (0.3.0): the `LayerSlot` contract (`slot.ts`, moved from indicators), `setupMapLibre`, the
   basemap (`composeStyle`, ported from CalCOFI explore), the ramps, and the `grid`, `cog` and `h3` providers; the `h3`
